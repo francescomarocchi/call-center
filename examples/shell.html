@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MyCarSafe — shell example</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Roboto, sans-serif;
+        background: #070d17;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(60% 45% at 50% 0%, rgba(52, 211, 153, 0.08), transparent 70%),
+          #070d17;
+        color: #94a3b8;
+      }
+
+      .shell {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 48px 20px;
+      }
+
+      .shell h1 {
+        margin: 0 0 8px;
+        color: #f1f5f9;
+        font-size: 24px;
+        letter-spacing: -0.02em;
+      }
+
+      .shell p {
+        margin: 0;
+        font-size: 14px;
+      }
+
+      .shell code {
+        color: #a7f3d0;
+      }
+
+      /* The dialer panel and the launcher belong to the shell, not to the web component. */
+      .dialer-panel {
+        position: fixed;
+        right: 20px;
+        bottom: 92px;
+        z-index: 20;
+        width: min(360px, calc(100vw - 32px));
+        animation: shell-rise 0.18s ease-out;
+      }
+
+      .dialer-panel[hidden] {
+        display: none;
+      }
+
+      .launcher {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 21;
+        display: grid;
+        width: 56px;
+        height: 56px;
+        padding: 0;
+        place-items: center;
+        border: 0;
+        border-radius: 50%;
+        background: linear-gradient(180deg, #34d399, #059669);
+        box-shadow: 0 14px 30px -10px rgba(52, 211, 153, 0.55);
+        color: #04120c;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+      }
+
+      .launcher:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+      }
+
+      .launcher:active {
+        transform: scale(0.96);
+      }
+
+      .launcher:focus-visible {
+        outline: 2px solid #a7f3d0;
+        outline-offset: 3px;
+      }
+
+      .launcher[aria-expanded="true"] {
+        background: linear-gradient(180deg, #334155, #1e293b);
+        box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.7);
+        color: #e2e8f0;
+      }
+
+      .launcher svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      @keyframes shell-rise {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .dialer-panel,
+        .launcher {
+          animation: none;
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <h1>Shell di esempio</h1>
+      <p>
+        Il pulsante in basso a destra è fuori da <code>&lt;mycarsafe-dialer&gt;</code>: è la
+        shell a decidere quando mostrare il componente. In questo esempio viene usato
+        l'attributo <code>hidden</code> per non perdere lo stato del dialer.
+      </p>
+      <p>
+        Dopo <code>npm run build</code>, servi la root del progetto con un qualsiasi static
+        server e apri <code>/examples/shell.html</code>.
+      </p>
+    </main>
+
+    <div id="dialer-panel" class="dialer-panel" hidden>
+      <mycarsafe-dialer
+        api-base-url="http://localhost:8787"
+        title="MyCarSafe"
+        subtitle="Componi un numero e avvia la chiamata"
+        theme="auto"
+      ></mycarsafe-dialer>
+    </div>
+
+    <button
+      id="dialer-launcher"
+      class="launcher"
+      type="button"
+      aria-controls="dialer-panel"
+      aria-expanded="false"
+      aria-label="Apri il dialer"
+      title="Apri il dialer"
+    >
+      <svg id="icon-phone" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path
+          d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2Z"
+        />
+      </svg>
+      <svg
+        id="icon-close"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        style="display: none"
+      >
+        <path
+          d="M6 6l12 12M18 6L6 18"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+
+    <script src="../dist/dialer.js"></script>
+    <script>
+      const launcher = document.getElementById('dialer-launcher');
+      const panel = document.getElementById('dialer-panel');
+      const phoneIcon = document.getElementById('icon-phone');
+      const closeIcon = document.getElementById('icon-close');
+
+      launcher.addEventListener('click', () => {
+        const open = panel.hidden;
+        panel.hidden = !open;
+        launcher.setAttribute('aria-expanded', String(open));
+        launcher.setAttribute('aria-label', open ? 'Chiudi il dialer' : 'Apri il dialer');
+        launcher.title = open ? 'Chiudi il dialer' : 'Apri il dialer';
+        phoneIcon.style.display = open ? 'none' : '';
+        closeIcon.style.display = open ? '' : 'none';
+      });
+    </script>
+  </body>
+</html>
