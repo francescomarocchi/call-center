@@ -3,9 +3,15 @@ import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { config } from './config.js';
 import { ThreeCxClient } from './threecx.js';
+import { createCommandHandler } from './ws/commands.js';
 
 const app = express();
 const client = new ThreeCxClient(config);
+const handleCommand = createCommandHandler({
+  client,
+  config,
+  send: (socket, payload) => sendJson(socket, payload),
+});
 
 let lastStatusKey = '';
 
@@ -82,8 +88,8 @@ app.get('/api/status', (_request, response) => {
   response.json(client.getStatus());
 });
 
-app.get('/api/extensions', (_request, response) => {
-  response.json({ targets: client.getAvailableTargets() });
+app.get('/api/extensions', async (_request, response) => {
+  response.json({ targets: await client.refreshAvailableTargets(true) });
 });
 
 app.use((_request, response) => {
@@ -168,147 +174,6 @@ wss.on('connection', (socket, request) => {
   });
 });
 
-async function handleCommand(socket: WebSocket, raw: string): Promise<void> {
-  let message: Record<string, unknown>;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') throw new Error('payload non valido');
-    message = parsed as Record<string, unknown>;
-  } catch {
-    sendJson(socket, {
-      type: 'call-result',
-      ok: false,
-      error: 'Comando non valido: invia un oggetto JSON.',
-    });
-    return;
-  }
-
-  const requestId = readString(message.requestId, message.RequestID);
-  const action = readString(message.type, message.action);
-
-  if (action === 'hangup') {
-    console.log('[ws] hangup chiamata attiva');
-
-    try {
-      const result = await client.hangup();
-      sendJson(socket, {
-        type: 'hangup-result',
-        requestId,
-        ok: true,
-        result: result ?? null,
-      });
-    } catch (error) {
-      const text = error instanceof Error ? error.message : 'Errore sconosciuto.';
-      console.error('[ws] chiusura chiamata fallita:', text);
-      sendJson(socket, {
-        type: 'hangup-result',
-        requestId,
-        ok: false,
-        error: text,
-      });
-    }
-    return;
-  }
-
-  if (action === 'divert-call') {
-    const participantId = Number(message.participantId);
-    const destination = normalizeDestination(message.destination);
-
-    if (!Number.isInteger(participantId) || participantId <= 0) {
-      sendJson(socket, {
-        type: 'divert-result',
-        requestId,
-        ok: false,
-        error: 'ID partecipante non valido.',
-      });
-      return;
-    }
-
-    if (!destination || !config.routeTargets.includes(destination)) {
-      sendJson(socket, {
-        type: 'divert-result',
-        requestId,
-        participantId,
-        destination: destination ?? null,
-        ok: false,
-        error: `Interno non valido. Valori ammessi: ${config.routeTargets.join(', ')}.`,
-      });
-      return;
-    }
-
-    console.log(`[ws] routeto participant ${participantId} -> ${destination}`);
-
-    try {
-      const result = await client.divertIncomingCall(participantId, destination);
-      sendJson(socket, {
-        type: 'divert-result',
-        requestId,
-        ok: true,
-        participantId,
-        destination,
-        result: result ?? null,
-      });
-    } catch (error) {
-      const text = error instanceof Error ? error.message : 'Errore sconosciuto.';
-      console.error('[ws] inoltro chiamata fallito:', text);
-      sendJson(socket, {
-        type: 'divert-result',
-        requestId,
-        ok: false,
-        participantId,
-        destination,
-        error: text,
-      });
-    }
-    return;
-  }
-
-  if (action !== 'makecall') {
-    sendJson(socket, {
-      type: 'call-result',
-      requestId,
-      ok: false,
-      error: `Comando non supportato: ${action ?? '(mancante)'}.`,
-    });
-    return;
-  }
-
-  const destination = normalizeDestination(message.destination);
-  if (!destination) {
-    sendJson(socket, {
-      type: 'call-result',
-      requestId,
-      ok: false,
-      error: 'Numero non valido: usa da 1 a 32 caratteri tra cifre, +, * e #.',
-    });
-    return;
-  }
-
-  console.log(`[ws] makecall ${config.extension} -> ${destination}`);
-
-  try {
-    const result = await client.makeCall(destination);
-    sendJson(socket, {
-      type: 'call-result',
-      requestId,
-      ok: true,
-      destination,
-      extension: config.extension,
-      result: result ?? null,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Errore sconosciuto.';
-    console.error('[ws] makecall fallita:', message);
-    sendJson(socket, {
-      type: 'call-result',
-      requestId,
-      ok: false,
-      destination,
-      error: message,
-    });
-  }
-}
-
 function broadcast(payload: unknown): void {
   for (const socket of wss.clients) sendJson(socket, payload);
 }
@@ -357,16 +222,3 @@ function shutdown(signal: string): void {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-function readString(...values: unknown[]): string | undefined {
-  for (const value of values) {
-    if (typeof value === 'string' && value.trim()) return value.trim();
-  }
-  return undefined;
-}
-
-function normalizeDestination(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const normalized = value.replace(/[\s().-]/g, '').trim();
-  if (!/^\+?[0-9*#]{1,32}$/.test(normalized)) return null;
-  return normalized;
-}

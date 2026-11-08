@@ -1,8 +1,15 @@
-import { For, Show } from "solid-js";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useStore } from "zustand";
 import type { MakeCallResult } from "../api";
-import { createDialerController } from "../dialer/createDialerController";
-import { createDialerTheme } from "../dialer/createDialerTheme";
-import { callStateDetail, callStateLabel } from "../dialer/selectors";
+import { createDialerStore } from "../dialer/createDialerStore";
+import {
+  callStateDetail,
+  callStateLabel,
+  lineLabel,
+  lineTone,
+  statusLabel,
+  statusTone,
+} from "../dialer/selectors";
 import { DIALER_THEMES, type DialerTheme } from "../theme";
 import dialerCss from "../styles/dialer.css?inline";
 
@@ -38,6 +45,22 @@ const KEYS = [
 ] as const;
 
 export default function Dialer(props: DialerProps) {
+  // Keep the latest props available to the store without recreating it.
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const [store] = useState(() =>
+    createDialerStore({
+      apiBaseUrl: () => propsRef.current.apiBaseUrl,
+      storageKey: () => propsRef.current.storageKey,
+      onCallStarted: (result) => propsRef.current.onCallStarted?.(result),
+      onError: (message) => propsRef.current.onError?.(message),
+      theme: () => propsRef.current.theme,
+      themeStorageKey: () => propsRef.current.themeStorageKey,
+      onThemeChange: (next) => propsRef.current.onThemeChange?.(next),
+    }),
+  );
+
   const {
     number,
     phase,
@@ -45,6 +68,7 @@ export default function Dialer(props: DialerProps) {
     lastResult,
     recent,
     pbx,
+    pbxOffline,
     callState,
     incomingCall,
     routeTarget,
@@ -52,12 +76,7 @@ export default function Dialer(props: DialerProps) {
     divertFeedback,
     hangingUp,
     hangupFeedback,
-    canSubmit,
-    lineActive,
-    statusTone,
-    statusLabel,
-    lineTone,
-    lineLabel,
+    theme,
     append,
     backspace,
     clear,
@@ -67,20 +86,23 @@ export default function Dialer(props: DialerProps) {
     startCall,
     hangup,
     divertIncoming,
-  } = createDialerController({
-    apiBaseUrl: () => props.apiBaseUrl,
-    storageKey: () => props.storageKey,
-    onCallStarted: (result) => props.onCallStarted?.(result),
-    onError: (message) => props.onError?.(message),
-  });
+    chooseTheme,
+    syncTheme,
+    connect,
+  } = useStore(store);
 
-  const { theme, chooseTheme } = createDialerTheme({
-    theme: () => props.theme,
-    themeStorageKey: () => props.themeStorageKey,
-    onChange: (next) => props.onThemeChange?.(next),
-  });
+  useEffect(() => connect(), [connect]);
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  // A theme explicitly set by the host after mount takes over (and is
+  // persisted). The initial prop is read by the store instead.
+  const previousTheme = useRef(props.theme);
+  useEffect(() => {
+    if (props.theme === previousTheme.current) return;
+    previousTheme.current = props.theme;
+    syncTheme(props.theme);
+  }, [props.theme, syncTheme]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
       void startCall();
@@ -90,164 +112,166 @@ export default function Dialer(props: DialerProps) {
     }
   };
 
-  return (
-    <div class="mcs-dialer" data-theme={theme()}>
-      <style>{dialerCss}</style>
+  const lineActive = Boolean(incomingCall || callState);
+  const currentStatusTone = statusTone(pbx, pbxOffline);
+  const currentStatusLabel = statusLabel(pbx, pbxOffline);
+  const currentLineTone = lineTone(incomingCall, callState);
+  const currentLineLabel = lineLabel(incomingCall, callState);
 
-      <header class="mcs-header">
+  return (
+    <div className="mcs-dialer" data-theme={theme}>
+      <style dangerouslySetInnerHTML={{ __html: dialerCss }} />
+
+      <header className="mcs-header">
         <div>
-          <h2 class="mcs-title">{props.title?.trim() || "Centralino"}</h2>
-          <p class="mcs-subtitle">
+          <h2 className="mcs-title">{props.title?.trim() || "Centralino"}</h2>
+          <p className="mcs-subtitle">
             {props.subtitle?.trim() || "Componi un numero e avvia la chiamata"}
           </p>
         </div>
-        <div class="mcs-header-actions">
+        <div className="mcs-header-actions">
           <span
-            class={`mcs-status mcs-status--${lineTone()}`}
+            className={`mcs-status mcs-status--${currentLineTone}`}
             title="Stato della linea"
           >
-            <span class="mcs-status-dot" aria-hidden="true" />
-            {lineLabel()}
+            <span className="mcs-status-dot" aria-hidden="true" />
+            {currentLineLabel}
           </span>
           <span
-            class={`mcs-status mcs-status--${statusTone()}`}
-            title={pbx()?.lastError ?? "Stato del collegamento al PBX"}
+            className={`mcs-status mcs-status--${currentStatusTone}`}
+            title={pbx?.lastError ?? "Stato del collegamento al PBX"}
           >
-            <span class="mcs-status-dot" aria-hidden="true" />
-            {statusLabel()}
+            <span className="mcs-status-dot" aria-hidden="true" />
+            {currentStatusLabel}
           </span>
-          <div class="mcs-theme" role="group" aria-label="Tema">
-            <For each={DIALER_THEMES}>
-              {(option) => (
-                <button
-                  type="button"
-                  class="mcs-theme-button"
-                  aria-label={`Tema ${option.label}`}
-                  aria-pressed={theme() === option.value}
-                  title={`Tema ${option.label}`}
-                  onClick={() => chooseTheme(option.value)}
-                >
-                  {option.value === "auto" ? (
-                    <AutoIcon />
-                  ) : option.value === "dark" ? (
-                    <MoonIcon />
-                  ) : (
-                    <SunIcon />
-                  )}
-                </button>
-              )}
-            </For>
+          <div className="mcs-theme" role="group" aria-label="Tema">
+            {DIALER_THEMES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="mcs-theme-button"
+                aria-label={`Tema ${option.label}`}
+                aria-pressed={theme === option.value}
+                title={`Tema ${option.label}`}
+                onClick={() => chooseTheme(option.value)}
+              >
+                {option.value === "auto" ? (
+                  <AutoIcon />
+                ) : option.value === "dark" ? (
+                  <MoonIcon />
+                ) : (
+                  <SunIcon />
+                )}
+              </button>
+            ))}
           </div>
         </div>
       </header>
 
-      <Show when={incomingCall()}>
-        {(call) => (
-          <div class="mcs-incoming" role="alert">
-            <div class="mcs-incoming-head">
-              <span class="mcs-incoming-pulse" aria-hidden="true" />
-              <div class="mcs-incoming-info">
-                <strong>Chiamata in ingresso</strong>
-                <span>
-                  {call().callerName || call().callerId || "Numero sconosciuto"}
-                </span>
-              </div>
+      {incomingCall && (
+        <div className="mcs-incoming" role="alert">
+          <div className="mcs-incoming-head">
+            <span className="mcs-incoming-pulse" aria-hidden="true" />
+            <div className="mcs-incoming-info">
+              <strong>Chiamata in ingresso</strong>
+              <span>
+                {incomingCall.callerName ||
+                  incomingCall.callerId ||
+                  "Numero sconosciuto"}
+              </span>
             </div>
-
-            <p class="mcs-incoming-did">
-              DID <strong>{call().did || "—"}</strong> · scegli l’interno
-            </p>
-
-            <div
-              class="mcs-incoming-targets"
-              role="group"
-              aria-label="Interno di destinazione"
-            >
-              <For each={call().targets}>
-                {(target) => (
-                  <button
-                    type="button"
-                    class="mcs-target"
-                    classList={{
-                      "mcs-target--selected": routeTarget() === target,
-                    }}
-                    aria-pressed={routeTarget() === target}
-                    onClick={() => setRouteTarget(target)}
-                  >
-                    {target}
-                  </button>
-                )}
-              </For>
-            </div>
-
-            <button
-              type="button"
-              class="mcs-divert"
-              disabled={diverting() || !routeTarget()}
-              onClick={() => void divertIncoming()}
-            >
-              {diverting() ? "Inoltro…" : `Inoltra a ${routeTarget() || "…"}`}
-            </button>
           </div>
-        )}
-      </Show>
 
-      <Show when={divertFeedback()}>
-        {(feedback) => (
-          <p
-            class="mcs-feedback"
-            classList={{
-              "mcs-feedback--error": feedback().error,
-              "mcs-feedback--success": !feedback().error,
-            }}
-            role="status"
-          >
-            {feedback().message}
+          <p className="mcs-incoming-did">
+            DID <strong>{incomingCall.did || "—"}</strong> · scegli l’interno
           </p>
-        )}
-      </Show>
 
-      <div class="mcs-display">
+          <div
+            className="mcs-incoming-targets"
+            role="group"
+            aria-label="Interno di destinazione"
+          >
+            {incomingCall.targets.map((target) => (
+              <button
+                key={target}
+                type="button"
+                className={
+                  routeTarget === target
+                    ? "mcs-target mcs-target--selected"
+                    : "mcs-target"
+                }
+                aria-pressed={routeTarget === target}
+                onClick={() => setRouteTarget(target)}
+              >
+                {target}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className="mcs-divert"
+            disabled={diverting || !routeTarget}
+            onClick={() => void divertIncoming()}
+          >
+            {diverting ? "Inoltro…" : `Inoltra a ${routeTarget || "…"}`}
+          </button>
+        </div>
+      )}
+
+      {divertFeedback && (
+        <p
+          className={
+            divertFeedback.error
+              ? "mcs-feedback mcs-feedback--error"
+              : "mcs-feedback mcs-feedback--success"
+          }
+          role="status"
+        >
+          {divertFeedback.message}
+        </p>
+      )}
+
+      <div className="mcs-display">
         <input
-          class="mcs-input"
+          className="mcs-input"
           type="tel"
-          inputmode="tel"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
+          inputMode="tel"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
           aria-label="Numero da chiamare"
           placeholder="Numero da chiamare"
-          value={number()}
-          onInput={(event) => input(event.currentTarget.value)}
+          value={number}
+          onChange={(event) => input(event.currentTarget.value)}
           onKeyDown={onKeyDown}
         />
       </div>
 
-      <div class="mcs-keypad" role="group" aria-label="Tastierino numerico">
-        <For each={KEYS}>
-          {(key) => (
-            <button
-              type="button"
-              class="mcs-key"
-              aria-label={
-                key.value === "*"
-                  ? "asterisco"
-                  : key.value === "#"
-                    ? "cancelletto"
-                    : key.label
-              }
-              onClick={() => append(key.value)}
-            >
-              {key.label}
-            </button>
-          )}
-        </For>
+      <div className="mcs-keypad" role="group" aria-label="Tastierino numerico">
+        {KEYS.map((key) => (
+          <button
+            key={key.value}
+            type="button"
+            className="mcs-key"
+            aria-label={
+              key.value === "*"
+                ? "asterisco"
+                : key.value === "#"
+                  ? "cancelletto"
+                  : key.label
+            }
+            onClick={() => append(key.value)}
+          >
+            {key.label}
+          </button>
+        ))}
       </div>
 
-      <div class="mcs-tools">
+      <div className="mcs-tools">
         <button
           type="button"
-          class="mcs-tool"
+          className="mcs-tool"
           onClick={() => append("+")}
           title="Prefisso internazionale"
         >
@@ -255,7 +279,7 @@ export default function Dialer(props: DialerProps) {
         </button>
         <button
           type="button"
-          class="mcs-tool"
+          className="mcs-tool"
           onClick={backspace}
           title="Cancella ultima cifra"
         >
@@ -263,7 +287,7 @@ export default function Dialer(props: DialerProps) {
         </button>
         <button
           type="button"
-          class="mcs-tool"
+          className="mcs-tool"
           onClick={clear}
           title="Cancella tutto"
         >
@@ -273,103 +297,93 @@ export default function Dialer(props: DialerProps) {
 
       <button
         type="button"
-        class="mcs-call"
-        disabled={lineActive()}
-        aria-busy={phase() === "calling"}
+        className="mcs-call"
+        disabled={lineActive}
+        aria-busy={phase === "calling"}
         onClick={() => void startCall()}
       >
-        <Show
-          when={phase() === "calling"}
-          fallback={
-            <>
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2Z" />
-              </svg>
-              <span>Chiama</span>
-            </>
-          }
-        >
-          <span class="mcs-spinner" aria-hidden="true" />
-          <span>Chiamata in corso…</span>
-        </Show>
+        {phase === "calling" ? (
+          <>
+            <span className="mcs-spinner" aria-hidden="true" />
+            <span>Chiamata in corso…</span>
+          </>
+        ) : (
+          <>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.24.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2Z" />
+            </svg>
+            <span>Chiama</span>
+          </>
+        )}
       </button>
 
-      <Show when={lineActive()}>
+      {lineActive && (
         <button
           type="button"
-          class="mcs-hangup"
-          disabled={hangingUp()}
+          className="mcs-hangup"
+          disabled={hangingUp}
           onClick={() => void hangup()}
         >
           <PhoneOffIcon />
-          <span>{hangingUp() ? "Chiusura…" : "Riaggancia"}</span>
+          <span>{hangingUp ? "Chiusura…" : "Riaggancia"}</span>
         </button>
-      </Show>
+      )}
 
-      <Show when={error()}>
-        {(message) => (
-          <p class="mcs-feedback mcs-feedback--error" role="alert">
-            {message()}
-          </p>
-        )}
-      </Show>
+      {error && (
+        <p className="mcs-feedback mcs-feedback--error" role="alert">
+          {error}
+        </p>
+      )}
 
-      <Show when={hangupFeedback()}>
-        {(message) => (
-          <p class="mcs-feedback mcs-feedback--error" role="alert">
-            {message()}
-          </p>
-        )}
-      </Show>
+      {hangupFeedback && (
+        <p className="mcs-feedback mcs-feedback--error" role="alert">
+          {hangupFeedback}
+        </p>
+      )}
 
-      <Show when={callState() ? null : lastResult()}>
-        {(result) => (
-          <p class="mcs-feedback mcs-feedback--success" role="status">
-            Chiamata avviata da <strong>{result().extension}</strong> verso{" "}
-            <strong>{result().destination}</strong>. Rispondi sull'app 3CX per
-            collegare il numero.
-          </p>
-        )}
-      </Show>
+      {!callState && lastResult && (
+        <p className="mcs-feedback mcs-feedback--success" role="status">
+          Chiamata avviata da <strong>{lastResult.extension}</strong> verso{" "}
+          <strong>{lastResult.destination}</strong>. Rispondi sull'app 3CX per
+          collegare il numero.
+        </p>
+      )}
 
-      <Show when={callState()}>
-        {(state) => (
-          <div
-            class={`mcs-callstate mcs-callstate--${state().phase}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span class="mcs-callstate-dot" aria-hidden="true" />
-            <div class="mcs-callstate-text">
-              <strong>{callStateLabel(state())}</strong>
-              <span>{callStateDetail(state())}</span>
-            </div>
-          </div>
-        )}
-      </Show>
-
-      <Show when={recent().length > 0}>
-        <div class="mcs-recent">
-          <span class="mcs-recent-label">Recenti</span>
-          <div class="mcs-recent-list">
-            <For each={recent()}>
-              {(value) => (
-                <button
-                  type="button"
-                  class="mcs-chip"
-                  onClick={() => selectRecent(value)}
-                >
-                  {value}
-                </button>
-              )}
-            </For>
+      {callState && (
+        <div
+          className={`mcs-callstate mcs-callstate--${callState.phase}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="mcs-callstate-dot" aria-hidden="true" />
+          <div className="mcs-callstate-text">
+            <strong>{callStateLabel(callState)}</strong>
+            <span>{callStateDetail(callState)}</span>
           </div>
         </div>
-      </Show>
+      )}
 
-      <p class="mcs-hint">
+      {recent.length > 0 && (
+        <div className="mcs-recent">
+          <span className="mcs-recent-label">Recenti</span>
+          <div className="mcs-recent-list">
+            {recent.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="mcs-chip"
+                onClick={() => selectRecent(value)}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <p className="mcs-hint">
         La chiamata parte dall'interno{" "}
-        <strong>{pbx()?.extension ?? "…"}</strong>. Rispondi sull'app 3CX per
+        <strong>{pbx?.extension ?? "…"}</strong>. Rispondi sull'app 3CX per
         collegare il numero.
       </p>
     </div>
@@ -382,9 +396,9 @@ function PhoneOffIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
       <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34A19.79 19.79 0 0 1 2.18 4.18 2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91" />
@@ -399,8 +413,8 @@ function SunIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
+      strokeWidth="2"
+      strokeLinecap="round"
       aria-hidden="true"
     >
       <circle cx="12" cy="12" r="4" />
@@ -423,7 +437,7 @@ function AutoIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="2"
+      strokeWidth="2"
       aria-hidden="true"
     >
       <circle cx="12" cy="12" r="9" />

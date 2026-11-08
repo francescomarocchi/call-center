@@ -1,13 +1,18 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import solid from 'vite-plugin-solid';
+import react from '@vitejs/plugin-react';
 
 /**
- * Standalone build: everything (Solid included) is bundled into a single IIFE.
+ * Standalone build: everything (React included) is bundled into a single IIFE.
  * Drop `dialer.js` on any page and use `<mycarsafe-dialer>` immediately.
  */
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [react()],
+  // Library builds do not get Vite's usual NODE_ENV replacement, and the
+  // standalone bundle must not ship React's development build.
+  define: {
+    'process.env.NODE_ENV': JSON.stringify('production'),
+  },
   build: {
     lib: {
       entry: fileURLToPath(new URL('./src/standalone.ts', import.meta.url)),

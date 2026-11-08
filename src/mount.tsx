@@ -1,21 +1,29 @@
-import { createSignal } from 'solid-js';
-import { render } from 'solid-js/web';
+import { createRoot, type Root } from 'react-dom/client';
 import Dialer, { type DialerProps } from './components/Dialer';
-import { isDialerTheme, type DialerTheme } from './theme';
+import { isDialerTheme } from './theme';
 
 /**
  * Mounts the dialer into an existing element and returns a dispose function.
- * This is the integration point for a host Solid/React/Vue app that does not
- * want to use the custom element.
+ * This is the integration point for a host React/Vue/Solid/vanilla app that
+ * does not want to use the custom element.
  */
 export function mountDialer(target: HTMLElement, props: DialerProps = {}): () => void {
   if (!target) throw new Error('mountDialer: a target element is required.');
-  return render(() => <Dialer {...props} />, target);
+  const root = createRoot(target);
+  root.render(<Dialer {...props} />);
+  return () => root.unmount();
 }
 
-interface AttributeSignals {
-  [name: string]: (value: string | undefined) => void;
-}
+const ATTRIBUTE_PROPS = {
+  'api-base-url': 'apiBaseUrl',
+  title: 'title',
+  subtitle: 'subtitle',
+  'storage-key': 'storageKey',
+  theme: 'theme',
+  'theme-storage-key': 'themeStorageKey',
+} as const;
+
+type AttributeName = keyof typeof ATTRIBUTE_PROPS;
 
 /**
  * Registers `<mycarsafe-dialer>` as a custom element with a Shadow DOM.
@@ -28,72 +36,25 @@ export function defineDialerElement(tagName = 'mycarsafe-dialer'): void {
   if (customElements.get(tagName)) return;
 
   class MyCarSafeDialerElement extends HTMLElement {
-    static observedAttributes = [
-      'api-base-url',
-      'title',
-      'subtitle',
-      'storage-key',
-      'theme',
-      'theme-storage-key',
-    ];
+    static observedAttributes = Object.keys(ATTRIBUTE_PROPS);
 
-    private dispose?: () => void;
-    private setters: AttributeSignals = {};
+    private root?: Root;
+    private props: DialerProps = {};
 
     connectedCallback(): void {
-      if (this.dispose) return;
+      if (this.root) return;
 
       const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
       shadow.replaceChildren();
 
-      const themeAttribute = this.readAttribute('theme');
-      const [apiBaseUrl, setApiBaseUrl] = createSignal(this.readAttribute('api-base-url'));
-      const [title, setTitle] = createSignal(this.readAttribute('title'));
-      const [subtitle, setSubtitle] = createSignal(this.readAttribute('subtitle'));
-      const [storageKey, setStorageKey] = createSignal(this.readAttribute('storage-key'));
-      const [theme, setTheme] = createSignal<DialerTheme | undefined>(
-        isDialerTheme(themeAttribute) ? themeAttribute : undefined,
-      );
-      const [themeStorageKey, setThemeStorageKey] = createSignal(
-        this.readAttribute('theme-storage-key'),
-      );
-
-      this.setters = {
-        'api-base-url': setApiBaseUrl,
-        title: setTitle,
-        subtitle: setSubtitle,
-        'storage-key': setStorageKey,
-        theme: (value) => setTheme(isDialerTheme(value) ? value : undefined),
-        'theme-storage-key': setThemeStorageKey,
-      };
-
-      this.dispose = render(
-        () => (
-          <Dialer
-            apiBaseUrl={apiBaseUrl()}
-            title={title()}
-            subtitle={subtitle()}
-            storageKey={storageKey()}
-            theme={theme()}
-            themeStorageKey={themeStorageKey()}
-            onCallStarted={(result) => this.emit('mycarsafe:call-started', result)}
-            onError={(message) => this.emit('mycarsafe:call-error', { message })}
-            onThemeChange={(next) => {
-              // Mirror the selection on the host element so a shell theme
-              // switcher can stay in sync, and notify listeners.
-              this.setAttribute('theme', next);
-              this.emit('mycarsafe:theme-change', { theme: next });
-            }}
-          />
-        ),
-        shadow,
-      );
+      this.props = this.readProps();
+      this.root = createRoot(shadow);
+      this.render();
     }
 
     disconnectedCallback(): void {
-      this.dispose?.();
-      this.dispose = undefined;
-      this.setters = {};
+      this.root?.unmount();
+      this.root = undefined;
     }
 
     attributeChangedCallback(
@@ -102,10 +63,43 @@ export function defineDialerElement(tagName = 'mycarsafe-dialer'): void {
       newValue: string | null,
     ): void {
       if (oldValue === newValue) return;
-      this.setters[name]?.(newValue ?? undefined);
+      if (!(name in ATTRIBUTE_PROPS)) return;
+
+      // Attributes can change before the element is connected; readProps()
+      // merges the full current attribute set, so the next render is correct.
+      this.props = { ...this.props, ...this.readProps() };
+      this.render();
     }
 
-    private readAttribute(name: string): string | undefined {
+    private render(): void {
+      this.root?.render(
+        <Dialer
+          {...this.props}
+          onCallStarted={(result) => this.emit('mycarsafe:call-started', result)}
+          onError={(message) => this.emit('mycarsafe:call-error', { message })}
+          onThemeChange={(next) => {
+            // Mirror the selection on the host element so a shell theme
+            // switcher can stay in sync, and notify listeners.
+            this.setAttribute('theme', next);
+            this.emit('mycarsafe:theme-change', { theme: next });
+          }}
+        />,
+      );
+    }
+
+    private readProps(): DialerProps {
+      const theme = this.readAttribute('theme');
+      return {
+        apiBaseUrl: this.readAttribute('api-base-url'),
+        title: this.readAttribute('title'),
+        subtitle: this.readAttribute('subtitle'),
+        storageKey: this.readAttribute('storage-key'),
+        theme: isDialerTheme(theme) ? theme : undefined,
+        themeStorageKey: this.readAttribute('theme-storage-key'),
+      };
+    }
+
+    private readAttribute(name: AttributeName): string | undefined {
       return this.getAttribute(name) ?? undefined;
     }
 

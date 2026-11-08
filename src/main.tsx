@@ -1,32 +1,31 @@
-import { createSignal } from 'solid-js';
-import { render } from 'solid-js/web';
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import Dialer from './components/Dialer';
 import './demo.css';
 
 const root = document.getElementById('root');
 
 function Demo() {
-  const [open, setOpen] = createSignal(true);
+  const [open, setOpen] = useState(true);
 
   return (
     <>
-      <main class="demo-shell">
-        <div id="demo-dialer-panel" class="demo-dialer" hidden={!open()}>
+      <main className="demo-shell">
+        <div id="demo-dialer-panel" className="demo-dialer" hidden={!open}>
           <Dialer title="MyCarSafe" subtitle="Componi il numero e chiama con 3CX" />
         </div>
       </main>
 
       <button
         type="button"
-        class="demo-launcher"
-        classList={{ 'demo-launcher--active': open() }}
-        title={open() ? 'Chiudi il dialer' : 'Apri il dialer'}
-        aria-label={open() ? 'Chiudi il dialer' : 'Apri il dialer'}
+        className={open ? 'demo-launcher demo-launcher--active' : 'demo-launcher'}
+        title={open ? 'Chiudi il dialer' : 'Apri il dialer'}
+        aria-label={open ? 'Chiudi il dialer' : 'Apri il dialer'}
         aria-controls="demo-dialer-panel"
-        aria-expanded={open()}
+        aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {open() ? <CloseIcon /> : <PhoneIcon />}
+        {open ? <CloseIcon /> : <PhoneIcon />}
       </button>
     </>
   );
@@ -46,13 +45,17 @@ function CloseIcon() {
       <path
         d="M6 6l12 12M18 6L6 18"
         stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
+        strokeWidth="2.2"
+        strokeLinecap="round"
       />
     </svg>
   );
 }
 
 if (root) {
-  render(() => <Demo />, root);
+  createRoot(root).render(
+    <StrictMode>
+      <Demo />
+    </StrictMode>,
+  );
 }

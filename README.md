@@ -1,6 +1,6 @@
 # MyCarSafe Call Center
 
-Dialer SolidJS + bridge Node per la Call Control API di 3CX v20.
+Dialer React + bridge Node per la Call Control API di 3CX v20.
 
 Il browser **non** gestisce audio e **non** apre il WebSocket 3CX: chiede al backend di
 avviare una chiamata. 3CX chiama prima l'interno configurato (es. `201`, cioè l'app 3CX sul
@@ -8,7 +8,7 @@ telefono), poi collega il numero composto quando l'interno risponde.
 
 ```
 ┌──────────────────────────────┐
-│ SolidJS dialer               │  ws://…/ws { type: "makecall" }
+│ React dialer                 │  ws://…/ws { type: "makecall" }
 │ <mycarsafe-dialer> / React   │ ─────────────────────────────────┐
 └──────────────────────────────┘                                  │
                                                                   ▼
@@ -42,6 +42,49 @@ Anche il dialer usa un WebSocket (`/ws`) per inviare i comandi: il BFF li traduc
 formato wire di 3CX (`/callcontrol/{interno}/makecall`) e apre per ogni chiamata un socket
 dedicato verso il PBX, con un token nuovo.
 
+## Struttura del backend
+
+```
+server/
+  index.ts                  # adapter HTTP + WebSocket (endpoint, broadcast, CORS)
+  threecx.ts                # Facade: compone i collaboratori e espone l'API usata dal BFF
+  ws/commands.ts            # protocollo JSON del dialer -> comandi 3CX
+  auth/token-provider.ts    # OAuth client-credentials e rinnovo token
+  callcontrol/
+    connection.ts           # Adapter/Factory del WebSocket 3CX + Observer
+    command.ts              # Command pattern per le RPC (request/response)
+    events.ts               # parser dei pacchetti/eventi 3CX
+    wire.ts                 # tipi del wire 3CX
+    pending-requests.ts     # correlazione RequestID -> risposta
+    errors.ts               # ThreeCxError + utility
+  calls/
+    extensions.ts           # parser delle DN con type "Wextension"
+    extension-directory.ts  # Repository/Observer degli interni (cache + refresh)
+    participants.ts         # classificazione gambe e stati
+    call-state.ts           # tipi e simple factory di CallState
+    call-session.ts         # stato runtime di una chiamata uscente
+    incoming-calls.ts       # stato chiamate in ingresso + routed (manager)
+    outgoing-session.ts     # transizioni di stato della chiamata uscente
+    hangup.ts               # Strategy + Command per la scelta della gamba da chiudere
+    ids.ts                  # utility condivisa per gli id dei partecipanti
+```
+
+`ThreeCxClient` non conosce più il wire, la correlazione delle richieste, il caching degli
+interni, lo stato delle chiamate in ingresso/routed o la strategia di hangup: sono
+collaboratori separati in `callcontrol/` e `calls/`. La logica pura è coperta da test
+(`npm test`, Node test runner via `tsx`). Le modifiche future dovrebbero aggiungere un caso
+lì prima di toccare il ciclo di vita dei socket.
+
+## Stato del frontend
+
+Il dialer è un componente React. Lo stato di ogni istanza vive in uno store
+[Zustand](https://zustand.docs.pmnd.rs/) creato da `src/dialer/createDialerStore.ts`
+(numero, fase della chiamata, recenti, tema, chiamata in ingresso, stato PBX); le
+selezioni derivate restano funzioni pure in `src/dialer/selectors.ts`. Il client
+WebSocket condiviso e il protocollo del BFF restano in `src/api.ts`, fuori dallo
+store, così più dialer embeddati condividono lo stesso socket ma non il proprio
+stato locale.
+
 ## Avvio
 
 ```bash
@@ -66,9 +109,9 @@ Il file `.env` è già presente in questa cartella con i valori forniti, ed è e
 | `PBX_HOST` | — | Host PBX, senza `https://` |
 | `PBX_CLIENT_ID` | — | Client ID del Service Principal |
 | `PBX_CLIENT_SECRET` | — | Client secret (solo backend) |
-| `PBX_EXTENSION` | `201` | Interno che originate la chiamata |
+| `PBX_EXTENSION` | — (obbligatorio) | Interno da cui parte la chiamata. Deve essere controllato dal Service Principal. |
 | `PBX_INCOMING_DID` | `390244401621` | DID delle chiamate in ingresso da offrire al dialer; vuoto = tutte |
-| `PBX_ROUTE_TARGETS` | `201,202` | Fallback se la scoperta automatica degli interni fallisce |
+| `PBX_ROUTE_TARGETS` | — (vuoto) | Fallback di emergenza se `GET /callcontrol` non è disponibile |
 | `PBX_SCOPE` | `xapi` | Scope OAuth; vuoto per ometterlo |
 | `CORS_ORIGINS` | `http://localhost:5173` | Origini frontend ammesse, separate da virgola. Le origini loopback (`localhost`, `127.0.0.1`, `[::1]`) su qualsiasi porta sono sempre ammesse. |
 | `PBX_REQUEST_TIMEOUT_MS` | `15000` | Timeout risposta comandi WS |
@@ -197,9 +240,9 @@ Il dialer lo interroga ogni 15 secondi per mostrare lo stato del PBX.
 
 ### `GET /api/extensions`
 
-Restituisce gli interni scoperti automaticamente da 3CX tramite `GET /callcontrol`
-(esclusa la DN dell'applicazione). Se la scoperta non è ancora riuscita, restituisce il
-fallback `PBX_ROUTE_TARGETS`.
+Restituisce gli interni letti da `GET /callcontrol` (`type === "Wextension"`, esclusa la DN
+dell'applicazione). Se la scoperta non è ancora riuscita, usa il fallback
+`PBX_ROUTE_TARGETS`.
 
 ```json
 { "targets": ["201", "202"] }
@@ -219,8 +262,8 @@ npm run build
 
 Output:
 
-- `dist/dialer.js` — bundle IIFE autonomo (Solid incluso), registra `<mycarsafe-dialer>`
-- `dist/index.js` — libreria ESM, Solid esterno
+- `dist/dialer.js` — bundle IIFE autonomo (React incluso), registra `<mycarsafe-dialer>`
+- `dist/index.js` — libreria ESM, React esterno
 - `dist/index.d.ts` — tipi
 - `dist-server/` — backend compilato
 
@@ -321,15 +364,15 @@ document.querySelector('mycarsafe-dialer').setAttribute('theme', 'light');
 Quindi un theme switcher della shell può controllare sia il proprio tema sia quello del
 dialer, senza entrare nello Shadow DOM.
 
-### Libreria ESM / host già in Solid
+### Libreria ESM / host già in React
 
 ```tsx
 import { Dialer, mountDialer } from 'mycarsafe-call-center';
 
-// Direttamente come componente Solid
+// Direttamente come componente React
 <Dialer apiBaseUrl="https://callcenter-api.example.com" title="MyCarSafe" />;
 
-// Oppure mount imperativo (React/Vue/vanilla)
+// Oppure mount imperativo (Vue/Solid/vanilla)
 const dispose = mountDialer(document.getElementById('dialer')!, {
   apiBaseUrl: 'https://callcenter-api.example.com',
   onCallStarted: (result) => console.log(result),
@@ -431,3 +474,7 @@ corretto come esempio standalone, ma l’app usa il flusso del BFF qui sopra.
 - Non committare `.env`. Ruota il client secret se è stato condiviso.
 - Se il reverse proxy serve frontend e `/api` dallo stesso host, non serve CORS.
 - Il reverse proxy deve inoltrare anche l'upgrade WebSocket su `/ws` (stesso host del BFF).
+- `PBX_EXTENSION` deve essere un interno controllato dal Service Principal, altrimenti
+  `makecall` risponde `403`/`422`.
+- La scoperta degli interni usa `GET /callcontrol` e filtra `type === "Wextension"`; la
+  DN del Service Principal (`a21`) e i route point sono esclusi.

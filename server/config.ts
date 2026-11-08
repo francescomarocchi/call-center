@@ -41,13 +41,17 @@ export const config = {
   pbxHost: normalizeHost(required('PBX_HOST')),
   clientId,
   clientSecret: required('PBX_CLIENT_SECRET'),
-  extension: process.env.PBX_EXTENSION?.trim() || '201',
+  /** Extension the BFF places outbound calls from. Must be controlled by the service principal. */
+  extension: required('PBX_EXTENSION'),
   /** DN of the service principal that receives incoming calls (defaults to the client id). */
   appDn: process.env.PBX_APP_DN?.trim() || clientId,
   /** Only calls to this DID are offered to the dialer. Empty = all incoming calls. */
   incomingDid: normalizeDid(process.env.PBX_INCOMING_DID ?? '390244401621'),
-  /** Internals the operator can choose from when routing an incoming call. */
-  routeTargets: list(process.env.PBX_ROUTE_TARGETS, '201,202'),
+  /**
+   * Emergency fallback if `GET /callcontrol` is unavailable. Normally empty:
+   * the dialer offers the PBX extensions discovered from Call Control.
+   */
+  routeTargets: list(process.env.PBX_ROUTE_TARGETS, ''),
   /** OAuth scope. Set to an empty string to omit it (as the official 3CX SDK does). */
   scope: process.env.PBX_SCOPE?.trim() ?? 'xapi',
   corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')

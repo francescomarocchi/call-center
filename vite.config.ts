@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import solid from 'vite-plugin-solid';
+import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [react()],
   server: {
     port: 5173,
     proxy: {
@@ -19,8 +19,14 @@ export default defineConfig({
       fileName: () => 'index.js',
     },
     rollupOptions: {
-      // Keep the library small: the host app provides Solid.
-      external: ['solid-js', 'solid-js/web'],
+      // Keep the library small: the host app provides React.
+      external: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+      ],
     },
     sourcemap: true,
     emptyOutDir: true,

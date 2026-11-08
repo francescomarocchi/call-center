@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>recent smoke</title></head>
+  <body>
+    <script>
+      localStorage.setItem('mycarsafe-dialer:recent', JSON.stringify(['+393466932939']));
+    </script>
+    <mycarsafe-dialer api-base-url="http://127.0.0.1:8787"></mycarsafe-dialer>
+    <script src="/dist/dialer.js"></script>
+    <script>
+      window.addEventListener('load', () => {
+        setTimeout(() => {
+          const el = document.querySelector('mycarsafe-dialer');
+          const chip = el.shadowRoot.querySelector('.mcs-chip');
+          if (!chip) {
+            document.body.dataset.result = 'no-chip';
+            return;
+          }
+          chip.click();
+          const input = el.shadowRoot.querySelector('.mcs-input');
+          document.body.dataset.result = 'value=' + input.value;
+          document.body.dataset.chips = String(el.shadowRoot.querySelectorAll('.mcs-chip').length);
+        }, 300);
+      });
+    </script>
+  </body>
+</html>
