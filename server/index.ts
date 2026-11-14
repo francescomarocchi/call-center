@@ -2,14 +2,34 @@ import cors from 'cors';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { config } from './config.js';
+import {
+  PromptManager,
+  PromptValidationError,
+} from './prompts/prompt-manager.js';
 import { ThreeCxClient } from './threecx.js';
 import { createCommandHandler } from './ws/commands.js';
+import { createPromptCommandHandler } from './ws/prompts.js';
 
 const app = express();
 const client = new ThreeCxClient(config);
 const handleCommand = createCommandHandler({
   client,
   config,
+  send: (socket, payload) => sendJson(socket, payload),
+});
+
+/**
+ * External systems (typically the PBX) call `POST /api/prompts`. The request
+ * stays open while the prompt is forwarded over `/ws` to every operator
+ * workstation, and is resolved with the first valid answer.
+ */
+const prompts = new PromptManager({
+  broadcast: (payload) => broadcast(payload),
+  defaultTimeoutMs: config.promptTimeoutMs,
+  maxTimeoutMs: config.promptMaxTimeoutMs,
+});
+const handlePromptCommand = createPromptCommandHandler({
+  prompts,
   send: (socket, payload) => sendJson(socket, payload),
 });
 
@@ -92,6 +112,140 @@ app.get('/api/extensions', async (_request, response) => {
   response.json({ targets: await client.refreshAvailableTargets(true) });
 });
 
+/**
+ * Call history for the customer in an open case, read from 3CX XAPI.
+ * The response shape is stable so the workspace does not depend on OData.
+ */
+app.get('/api/calls/history', async (request, response) => {
+  const phone =
+    typeof request.query.phone === 'string' ? request.query.phone.trim() : '';
+
+  if (!phone) {
+    response
+      .status(400)
+      .json({ ok: false, error: 'Parametro phone mancante.' });
+    return;
+  }
+
+  response.set('Cache-Control', 'no-store');
+  response.json(
+    await client.getCallHistory(phone, undefined, request.query.refresh === '1'),
+  );
+});
+
+/**
+ * Externally triggered operator prompt.
+ *
+ * The POST is intentionally long-lived: it resolves when an operator answers
+ * the popup, or with `408` after `timeoutMs`. Because the browser already keeps
+ * a `/ws` connection open, no extra protocol or server-to-browser push channel
+ * is needed.
+ *
+ * Example (incoming PBX call -> choose the internal that should answer):
+ *
+ *   POST /api/prompts
+ *   {
+ *     "title": "Chiamata in ingresso",
+ *     "question": "Da +393466932939. A quale interno inoltro?",
+ *     "options": ["201", "202"],
+ *     "timeoutMs": 30000,
+ *     "meta": { "callId": 42, "caller": "+393466932939" }
+ *   }
+ *
+ * When `options` is omitted, the discovered PBX internals are used.
+ */
+app.post('/api/prompts', async (request, response) => {
+  try {
+    if (!isPromptRequestAuthorized(request)) {
+      response
+        .status(401)
+        .json({ ok: false, error: 'Token della richiesta non valido.' });
+      return;
+    }
+
+    if (wss.clients.size === 0) {
+      response.status(503).json({
+        ok: false,
+        error: 'Nessuna postazione operatore connessa al WebSocket.',
+      });
+      return;
+    }
+
+    const body = isRecord(request.body) ? request.body : {};
+    const options =
+      body.options === undefined
+        ? await resolvePromptOptions()
+        : body.options;
+
+    const { prompt, result } = prompts.request({
+      title: typeof body.title === 'string' ? body.title : undefined,
+      question: typeof body.question === 'string' ? body.question : undefined,
+      options,
+      allowCustom: body.allowCustom === true,
+      timeoutMs: readNumber(body.timeoutMs),
+      meta: isRecord(body.meta) ? body.meta : undefined,
+    });
+
+    // If the PBX/external caller gives up, close the popup instead of making
+    // the operator answer a request nobody is waiting for anymore.
+    const cancelOnDisconnect = () => {
+      if (!response.writableEnded) {
+        prompts.cancel(prompt.requestId, 'caller-disconnected');
+      }
+    };
+    response.once('close', cancelOnDisconnect);
+
+    console.log(
+      `[prompt] ${prompt.requestId} inviato — opzioni: ${prompt.options
+        .map((option) => option.value)
+        .join(', ') || '(testo libero)'}`,
+    );
+
+    const resolution = await result;
+    response.off('close', cancelOnDisconnect);
+
+    if (resolution.status === 'answered') {
+      response.json({
+        ok: true,
+        requestId: resolution.requestId,
+        answer: resolution.answer,
+        status: resolution.status,
+        at: resolution.at,
+        latencyMs: resolution.latencyMs,
+      });
+      return;
+    }
+
+    if (resolution.status === 'timeout') {
+      response.status(408).json({
+        ok: false,
+        requestId: resolution.requestId,
+        status: resolution.status,
+        error: 'Nessuna risposta dall’operatore entro il tempo previsto.',
+      });
+      return;
+    }
+
+    response.status(503).json({
+      ok: false,
+      requestId: resolution.requestId,
+      status: resolution.status,
+      reason: resolution.reason,
+      error: 'Richiesta annullata dal server.',
+    });
+  } catch (error) {
+    if (error instanceof PromptValidationError) {
+      response.status(400).json({ ok: false, error: error.message });
+      return;
+    }
+
+    const message =
+      error instanceof Error ? error.message : 'Errore sconosciuto.';
+    console.error('[prompt] errore:', message);
+    response.status(500).json({ ok: false, error: 'Errore interno del servizio.' });
+  }
+});
+
 app.use((_request, response) => {
   response.status(404).json({ ok: false, error: 'Endpoint non trovato.' });
 });
@@ -160,9 +314,15 @@ wss.on('connection', (socket, request) => {
   for (const call of client.getIncomingCalls()) {
     sendJson(socket, { type: 'incoming-call', call });
   }
+  // A refreshed/reopened workstation must still see unanswered prompts.
+  for (const prompt of prompts.getPending()) {
+    sendJson(socket, { type: 'operator-prompt', prompt });
+  }
 
   socket.on('message', (raw) => {
-    void handleCommand(socket, raw.toString());
+    const text = raw.toString();
+    if (handlePromptCommand(socket, text)) return;
+    void handleCommand(socket, text);
   });
 
   socket.on('close', () => {
@@ -210,8 +370,52 @@ function isLoopbackOrigin(origin: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
 }
 
+function isPromptRequestAuthorized(request: express.Request): boolean {
+  const expected = config.promptApiToken;
+  if (!expected) return true;
+
+  const direct = request.get('x-api-token')?.trim();
+  if (direct === expected) return true;
+
+  const authorization = request.get('authorization')?.trim() ?? '';
+  const bearer = authorization.toLowerCase().startsWith('bearer ')
+    ? authorization.slice(7).trim()
+    : '';
+  return bearer === expected;
+}
+
+async function resolvePromptOptions(): Promise<string[]> {
+  const cached = client.getAvailableTargets();
+  if (cached.length > 0) return cached;
+
+  try {
+    const refreshed = await client.refreshAvailableTargets();
+    if (refreshed.length > 0) return refreshed;
+  } catch {
+    // Fall through to the configured extension.
+  }
+
+  // Last resort: the operator's own extension, so a PBX webhook that omits
+  // `options` still gets a usable popup instead of a 400.
+  return config.extension ? [config.extension] : [];
+}
+
+function readNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function shutdown(signal: string): void {
   console.log(`[api] ${signal} ricevuto, chiusura in corso…`);
+  prompts.cancelAll('server-shutdown');
   client.stop();
   for (const socket of wss.clients) socket.close(1001, 'server shutdown');
   wss.close();

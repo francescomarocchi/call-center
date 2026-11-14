@@ -1,6 +1,9 @@
 # MyCarSafe Call Center
 
-Dialer React + bridge Node per la Call Control API di 3CX v20.
+PoC di postazione operatore per un call center assicurativo: agenda delle pratiche,
+scheda cliente/veicolo/sinistro, chiamata verso il cliente e storico chiamate da 3CX.
+Il progetto contiene anche il dialer React e il bridge Node per la Call Control API di
+3CX v20, che restano la base della parte telefonica.
 
 Il browser **non** gestisce audio e **non** apre il WebSocket 3CX: chiede al backend di
 avviare una chiamata. 3CX chiama prima l'interno configurato (es. `201`, cioè l'app 3CX sul
@@ -49,6 +52,8 @@ server/
   index.ts                  # adapter HTTP + WebSocket (endpoint, broadcast, CORS)
   threecx.ts                # Facade: compone i collaboratori e espone l'API usata dal BFF
   ws/commands.ts            # protocollo JSON del dialer -> comandi 3CX
+  ws/prompts.ts             # risposte UI alle richieste esterne (POST /api/prompts)
+  prompts/prompt-manager.ts # richieste in attesa, timeout e prima risposta valida
   auth/token-provider.ts    # OAuth client-credentials e rinnovo token
   callcontrol/
     connection.ts           # Adapter/Factory del WebSocket 3CX + Observer
@@ -64,6 +69,8 @@ server/
     call-state.ts           # tipi e simple factory di CallState
     call-session.ts         # stato runtime di una chiamata uscente
     incoming-calls.ts       # stato chiamate in ingresso + routed (manager)
+    call-history.ts         # CallHistoryView + fallback ReportCallLogData + journal
+    call-journal.ts         # journal locale delle chiamate reali via Call Control
     outgoing-session.ts     # transizioni di stato della chiamata uscente
     hangup.ts               # Strategy + Command per la scelta della gamba da chiudere
     ids.ts                  # utility condivisa per gli id dei partecipanti
@@ -84,6 +91,125 @@ selezioni derivate restano funzioni pure in `src/dialer/selectors.ts`. Il client
 WebSocket condiviso e il protocollo del BFF restano in `src/api.ts`, fuori dallo
 store, così più dialer embeddati condividono lo stesso socket ma non il proprio
 stato locale.
+
+## PoC call center (postazione operatore)
+
+`npm run dev` serve la nuova workspace operatore su <http://localhost:5173>: agenda
+delle chiamate, scheda pratica, chiamata al cliente e storico chiamate.
+
+- L’agenda è **finta** ed è in `src/workspace/data.ts` (7 pratiche, orari di oggi).
+  Rappresenta il risultato della distribuzione automatica che in produzione arriverà
+  dal BFF.
+- La scheda mostra cliente, veicolo, sinistro, Car Body Center consigliato, vantaggi,
+  scaletta di chiamata ed esito. “Chiama cliente” usa lo stesso flusso `makecall` del
+  dialer, quindi parte dall’interno configurato in `PBX_EXTENSION`.
+- Lo storico ha tre sorgenti reali, unite da `GET /api/calls/history?phone=…`:
+  1. **3CX XAPI** (`CallHistoryView`), quando il Service Principal ha accesso alla
+     **Configuration API** e un ruolo adeguato (es. System Owner).
+  2. **Report CDR** (`ReportCallLogData/Pbx.GetCallLogData`), usato automaticamente
+     quando `CallHistoryView` risponde `200` ma è vuota. Il filtro server-side è
+     `contains(SourceCallerId,'…') or contains(DestinationCallerId,'…')`; in UI il
+     badge è **3CX · CDR report**.
+  3. **Call Control journal**: le chiamate realmente fatte dalla workspace vengono
+     registrate dal BFF mentre 3CX ne segue gli stati (`ringing` → `dialing` →
+     `active` → `ended`) e salvate in `data/call-journal.json`. Funziona anche se
+     XAPI non è disponibile, quindi le chiamate di test compaiono comunque nella
+     scheda con badge **3CX · Call Control**.
+- Se non c’è né storico XAPI né una chiamata registrata, l’interfaccia mostra uno
+  storico demo e lo segnala esplicitamente.
+- In sviluppo Vite inoltra `/api` e `/ws` al BFF sulla 8787. Se la workspace viene
+  servita da un’altra origine, impostare `VITE_API_BASE_URL`.
+- Non avviare più processi o script con lo stesso `PBX_CLIENT_ID`: 3CX invalida i
+  token precedenti quando ne emette uno nuovo. Un solo BFF attivo evita anche
+  richieste inutili al PBX.
+
+Fuori perimetro in questa PoC: autenticazione/ruoli, persistenza dell’agenda, regole di
+distribuzione, sincronizzazione dello stato operatore, scrittura dell’esito nel CRM e
+gestione delle chiamate in ingresso. Il journal Call Control registra le chiamate
+fatte **da questa workspace**: le chiamate avviate direttamente dall’app 3CX o da altri
+interni non passano da qui. Lo storico è inoltre correlato al **numero di telefono**,
+non ancora alla singola pratica: se lo stesso cliente ha più sinistri, le chiamate
+vengono condivise finché non si aggiunge un identificatore di pratica ai dati 3CX
+(participant data/CRM) o una regola di correlazione.
+
+## Test manuale 3CX (wget, senza retry)
+
+Prima ferma il BFF: un nuovo token invalida quello precedente.
+
+```bash
+cd /home/frank/Src/digit/CRSF/call-center
+
+# 1) DNS prima di qualsiasi richiesta
+set -a; . ./.env; set +a
+getent hosts "$PBX_HOST"
+
+# 2) Un solo token, salvato in /tmp (non stamparlo nei log)
+umask 077
+wget -qO /tmp/3cx-token.json \
+  --header='Content-Type: application/x-www-form-urlencoded' \
+  --post-data="grant_type=client_credentials&client_id=${PBX_CLIENT_ID}&client_secret=${PBX_CLIENT_SECRET}&scope=${PBX_SCOPE:-xapi}" \
+  "https://${PBX_HOST}/connect/token"
+
+jq -r '.expires_in' /tmp/3cx-token.json
+TOKEN=$(jq -r '.access_token' /tmp/3cx-token.json)
+
+# 3) Verifica permessi XAPI (una GET economica)
+wget -qO- \
+  --header="Authorization: Bearer $TOKEN" \
+  "https://${PBX_HOST}/xapi/v1/Defs?\$select=Id"
+
+# 4) Storico del numero (ultime 10 cifre)
+PHONE=3466932939
+wget -qO- \
+  --header="Authorization: Bearer $TOKEN" \
+  --header='Accept: application/json' \
+  "https://${PBX_HOST}/xapi/v1/CallHistoryView?\$top=20&\$orderby=SegmentStartTime%20desc&\$filter=contains(SrcDn,'${PHONE}')%20or%20contains(DstDn,'${PHONE}')%20or%20contains(SrcCallerNumber,'${PHONE}')%20or%20contains(DstCallerNumber,'${PHONE}')" | jq .
+```
+
+Oppure lo script equivalente, che fa esattamente una richiesta token, una a `/Defs` e
+una a `CallHistoryView`:
+
+```bash
+./scripts/3cx-history.sh +393466932939
+```
+
+Lo script non ritenta e non stampa il token. Se `Defs` risponde `403`, controlla i
+claim del token con:
+
+```bash
+node -e 'const c=JSON.parse(Buffer.from(process.argv[1].split(".")[1],"base64url")); console.log({unique_name:c.unique_name,role:c.role,roles:c.roles,MaxRole:c.MaxRole,scope:c.scope,sub:c.sub})' "$TOKEN"
+```
+
+`MaxRole` **non è presente in tutte le build 3CX**: se manca, non è un errore.
+Contano il claim `role`/`roles` e, soprattutto, la risposta di `/xapi/v1/Defs`.
+`role` che contiene solo `users` (o `MaxRole: users`) indica un Service Principal senza
+ruolo System Owner: `CallHistoryView` continuerà a rispondere `403`.
+
+Se `CallHistoryView` risponde `200` ma `value` è vuoto, su alcune build V20 lo storico
+non è popolato in quella vista. Usa il report CDR (una sola GET, riusa lo stesso token):
+
+```bash
+FROM=$(date -u -d '7 days ago' +%Y-%m-%dT00:00:00Z)
+TO=$(date -u +%Y-%m-%dT23:59:59Z)
+REPORT="https://${PBX_HOST}/xapi/v1/ReportCallLogData/Pbx.GetCallLogData(periodFrom=${FROM},periodTo=${TO},sourceType=0,sourceFilter='',destinationType=0,destinationFilter='',callsType=1,callTimeFilterType=0,callTimeFilterFrom='0:00:0',callTimeFilterTo='0:00:0',hidePcalls=false)?\$top=200&\$orderby=StartTime%20desc"
+
+wget -qO /tmp/3cx-report.json \
+  --header="Authorization: Bearer $TOKEN" \
+  --header='Accept: application/json' \
+  "$REPORT"
+
+jq --arg p "$PHONE" '
+  (.value // [])[]
+  | select(
+      [.SourceCallerId, .DestinationCallerId, .SourceDn, .DestinationDn, .ActionDnCallerId]
+      | map(tostring)
+      | any(contains($p))
+    )
+  | {StartTime, Direction, Answered, SourceCallerId, SourceDn,
+     DestinationCallerId, DestinationDn, TalkingDuration, RingingDuration,
+     Status, Reason}
+' /tmp/3cx-report.json
+```
 
 ## Avvio
 
@@ -116,6 +242,8 @@ Il file `.env` è già presente in questa cartella con i valori forniti, ed è e
 | `CORS_ORIGINS` | `http://localhost:5173` | Origini frontend ammesse, separate da virgola. Le origini loopback (`localhost`, `127.0.0.1`, `[::1]`) su qualsiasi porta sono sempre ammesse. |
 | `PBX_REQUEST_TIMEOUT_MS` | `15000` | Timeout risposta comandi WS |
 | `PBX_TOKEN_TIMEOUT_MS` | `10000` | Timeout richiesta token |
+| `CALL_JOURNAL_FILE` | `data/call-journal.json` | Journal locale delle chiamate reali osservate via Call Control |
+| `CALL_HISTORY_DAYS` | `90` | Finestra temporale del fallback `ReportCallLogData` |
 
 ## API del BFF
 
@@ -247,6 +375,47 @@ dell'applicazione). Se la scoperta non è ancora riuscita, usa il fallback
 ```json
 { "targets": ["201", "202"] }
 ```
+
+### `GET /api/calls/history?phone=…`
+
+Storico chiamate del cliente letto da 3CX XAPI (`/xapi/v1/CallHistoryView`).
+Il telefono viene normalizzato sugli ultimi 10 caratteri numerici, così `+39…`,
+`0039…` e `…` trovano lo stesso cliente.
+
+```json
+{
+  "source": "3cx",
+  "phone": "+393466932939",
+  "calls": [
+    {
+      "id": "1234",
+      "startedAt": "2026-11-11T15:42:00Z",
+      "endedAt": "2026-11-11T15:44:00Z",
+      "direction": "outbound",
+      "phone": "+393466932939",
+      "operator": "Giulia Ferri",
+      "extension": "201",
+      "durationSeconds": 118,
+      "answered": true,
+      "outcome": "Risposta",
+      "recordingId": 90412
+    }
+  ]
+}
+```
+
+`source` può essere:
+
+- `3cx` — storico da `CallHistoryView`, eventualmente completato dal journal Call
+  Control;
+- `3cx-report` — `CallHistoryView` vuota, dati dal report CDR
+  (`ReportCallLogData`), badge **3CX · CDR report**;
+- `journal` — XAPI non disponibile, ma ci sono chiamate reali registrate via Call
+  Control (badge **3CX · Call Control**);
+- `unavailable` — nessuna fonte reale; la workspace mostra uno storico demo marcato
+  “Demo”.
+
+In tutti i casi di errore il campo `warning` spiega il motivo.
 
 ### `GET /health`
 
@@ -465,6 +634,76 @@ Il vecchio `receive-call.js` non funzionava perché mandava
 `Path: "/callcontrol/a21/participants/96"` (senza azione), usava
 `RequestData: { action: "divert", … }` e `RequestId` invece di `RequestID`. È stato
 corretto come esempio standalone, ma l’app usa il flusso del BFF qui sopra.
+
+### `POST /api/prompts`
+
+Endpoint pensato per un sistema esterno (tipicamente il PBX o un webhook) che deve
+chiedere una decisione all’operatore e **attenderne la risposta**. La richiesta HTTP resta
+aperta mentre il BFF invia un popup a tutte le postazioni collegate al `/ws`; la prima
+risposta valida chiude il popup sulle altre postazioni e sblocca la risposta HTTP.
+
+Richiesta:
+
+```json
+{
+  "title": "Chiamata in ingresso",
+  "question": "Da +393466932939. A quale interno inoltro?",
+  "options": ["201", "202"],
+  "timeoutMs": 30000,
+  "meta": { "callId": 42, "caller": "+393466932939" }
+}
+```
+
+- `options` è opzionale: se manca, il BFF usa gli interni scoperti da `/callcontrol`
+  (con `PBX_ROUTE_TARGETS` come fallback, poi `PBX_EXTENSION`). Ogni voce può essere una
+  stringa oppure `{ "value": "201", "label": "Interno 201" }`.
+- `timeoutMs` è opzionale ed è limitato da `PROMPT_MAX_TIMEOUT_MS` (default 120 s).
+- `allowCustom: true` permette all’operatore di digitare una risposta libera.
+- `meta` viene restituito al browser nel popup, utile per correlare la chiamata.
+
+Risposta quando l’operatore sceglie:
+
+```json
+{
+  "ok": true,
+  "requestId": "prompt-…",
+  "answer": "201",
+  "status": "answered",
+  "at": "2026-11-12T14:30:05.000Z",
+  "latencyMs": 4200
+}
+```
+
+Timeout (`408`) o nessuna postazione connessa (`503`):
+
+```json
+{
+  "ok": false,
+  "requestId": "prompt-…",
+  "status": "timeout",
+  "error": "Nessuna risposta dall’operatore entro il tempo previsto."
+}
+```
+
+Se `PROMPT_API_TOKEN` è impostato, il chiamante deve inviare lo stesso valore in
+`X-Api-Token: …` oppure `Authorization: Bearer …`. Le richieste senza `Origin` (chiamate
+server-to-server come il PBX) sono accettate dalla policy CORS.
+
+Protocollo WebSocket aggiuntivo:
+
+```json
+// BFF -> browser
+{ "type": "operator-prompt", "prompt": { "requestId": "…", "title": "…", "question": "…", "options": [], "allowCustom": false, "createdAt": "…", "expiresAt": "…" } }
+{ "type": "operator-prompt-closed", "requestId": "…", "reason": "answered", "answer": "201", "at": "…" }
+
+// browser -> BFF
+{ "type": "operator-prompt-answer", "requestId": "…", "value": "201" }
+{ "type": "operator-prompt-result", "requestId": "…", "ok": true, "answer": "201" }
+```
+
+Alla connessione (o riconnessione) il BFF reinvia i prompt ancora senza risposta, così un
+refresh della postazione non perde la richiesta. Le richieste in sospeso vengono annullate
+con `503` durante lo shutdown del server.
 
 ## Note di produzione
 

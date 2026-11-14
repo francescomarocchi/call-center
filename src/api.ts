@@ -43,6 +43,27 @@ export type IncomingCallEvent =
   | { type: 'incoming'; call: IncomingCall }
   | { type: 'ended'; participantId: number };
 
+export interface OperatorPromptOption {
+  value: string;
+  label: string;
+}
+
+/** Question pushed by the BFF and answered from the operator workspace. */
+export interface OperatorPrompt {
+  requestId: string;
+  title: string;
+  question: string;
+  options: OperatorPromptOption[];
+  allowCustom: boolean;
+  createdAt: string;
+  expiresAt: string;
+  meta?: Record<string, unknown>;
+}
+
+export type OperatorPromptEvent =
+  | { type: 'prompt'; prompt: OperatorPrompt }
+  | { type: 'closed'; requestId: string; reason: string };
+
 export class ApiError extends Error {
   readonly status?: number;
 
@@ -132,6 +153,9 @@ interface CallResultMessage {
   state?: CallState;
   call?: IncomingCall;
   participantId?: number;
+  prompt?: OperatorPrompt;
+  reason?: string;
+  answer?: string;
 }
 
 interface PendingCall {
@@ -150,6 +174,12 @@ let reconnectAttempts = 0;
 const pendingCalls = new Map<string, PendingCall>();
 const callStateListeners = new Set<(state: CallState) => void>();
 const incomingCallListeners = new Set<(event: IncomingCallEvent) => void>();
+const operatorPromptListeners = new Set<(event: OperatorPromptEvent) => void>();
+
+interface PendingPromptAnswer {
+  resolve: (answer: string) => void;
+  reject: (error: Error) => void;
+}
 
 interface PendingDivert {
   resolve: (result: { participantId: number; destination: string }) => void;
@@ -163,6 +193,7 @@ interface PendingHangup {
 
 const pendingDiverts = new Map<string, PendingDivert>();
 const pendingHangups = new Map<string, PendingHangup>();
+const pendingPromptAnswers = new Map<string, PendingPromptAnswer>();
 
 /**
  * Listens for real call-state updates sent by the BFF while a call progresses
@@ -180,7 +211,11 @@ export function subscribeCallState(
   try {
     const url = websocketEndpoint(baseUrl);
     void getCallSocket(url).catch(() => {
-      if (callStateListeners.size > 0 || incomingCallListeners.size > 0) {
+      if (
+        callStateListeners.size > 0 ||
+        incomingCallListeners.size > 0 ||
+        operatorPromptListeners.size > 0
+      ) {
         scheduleReconnect(url);
       }
     });
@@ -214,6 +249,102 @@ export function subscribeIncomingCalls(
   return () => {
     incomingCallListeners.delete(listener);
   };
+}
+
+/**
+ * Listens for prompts pushed by the BFF. Prompts are also re-sent when the
+ * socket reconnects, so a refreshed workstation does not miss an open request.
+ */
+export function subscribeOperatorPrompts(
+  baseUrl: string | undefined,
+  listener: (event: OperatorPromptEvent) => void,
+): () => void {
+  operatorPromptListeners.add(listener);
+
+  try {
+    const url = websocketEndpoint(baseUrl);
+    void getCallSocket(url).catch(() => {
+      if (
+        callStateListeners.size > 0 ||
+        incomingCallListeners.size > 0 ||
+        operatorPromptListeners.size > 0
+      ) {
+        scheduleReconnect(url);
+      }
+    });
+  } catch {
+    // Keep the subscription; a later makeCall can still open the socket.
+  }
+
+  return () => {
+    operatorPromptListeners.delete(listener);
+  };
+}
+
+/**
+ * Answers an external operator prompt. The BFF resolves the waiting HTTP
+ * request with this value and tells every other workstation to close it.
+ */
+export async function answerOperatorPrompt(
+  baseUrl: string | undefined,
+  requestId: string,
+  value: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const socket = await getCallSocket(websocketEndpoint(baseUrl), signal);
+
+  if (signal?.aborted) throw abortError();
+
+  return new Promise<string>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const pending: PendingPromptAnswer = {
+      resolve: (answer) => {
+        cleanup();
+        pendingPromptAnswers.delete(requestId);
+        resolve(answer);
+      },
+      reject: (error) => {
+        cleanup();
+        pendingPromptAnswers.delete(requestId);
+        reject(error);
+      },
+    };
+
+    const onAbort = () => pending.reject(abortError());
+
+    if (signal?.aborted) {
+      pending.reject(abortError());
+      return;
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    timer = setTimeout(() => {
+      pending.reject(
+        new ApiError('Il servizio chiamate non ha risposto in tempo. Riprova.'),
+      );
+    }, CALL_TIMEOUT_MS);
+
+    pendingPromptAnswers.set(requestId, pending);
+
+    try {
+      socket.send(
+        JSON.stringify({
+          type: 'operator-prompt-answer',
+          requestId,
+          value,
+        }),
+      );
+    } catch {
+      pending.reject(new ApiError('Invio della risposta non riuscito.'));
+    }
+  });
 }
 
 /**
@@ -516,6 +647,47 @@ function wireCallSocket(socket: WebSocket): void {
       return;
     }
 
+    if (message.type === 'operator-prompt' && message.prompt) {
+      for (const listener of operatorPromptListeners) {
+        listener({ type: 'prompt', prompt: message.prompt });
+      }
+      return;
+    }
+
+    if (
+      message.type === 'operator-prompt-closed' &&
+      typeof message.requestId === 'string'
+    ) {
+      // The answer ack also resolves the pending promise; removing it here keeps
+      // the UI in sync when another workstation answered first.
+      const pending = pendingPromptAnswers.get(message.requestId);
+      if (pending && message.reason === 'answered') {
+        pending.resolve(message.answer ?? '');
+      }
+
+      for (const listener of operatorPromptListeners) {
+        listener({
+          type: 'closed',
+          requestId: message.requestId,
+          reason: message.reason ?? 'closed',
+        });
+      }
+      return;
+    }
+
+    if (message.type === 'operator-prompt-result' && message.requestId) {
+      const pending = pendingPromptAnswers.get(message.requestId);
+      if (!pending) return;
+
+      if (message.ok === false) {
+        pending.reject(new ApiError(message.error ?? 'Risposta non riuscita.'));
+        return;
+      }
+
+      pending.resolve(message.answer ?? '');
+      return;
+    }
+
     if (message.type === 'divert-result' && message.requestId) {
       const pending = pendingDiverts.get(message.requestId);
       if (!pending) return;
@@ -571,10 +743,18 @@ function wireCallSocket(socket: WebSocket): void {
     rejectPending(new ApiError('Connessione al servizio chiamate interrotta.'));
     rejectPendingDiverts(new ApiError('Connessione al servizio chiamate interrotta.'));
     rejectPendingHangups(new ApiError('Connessione al servizio chiamate interrotta.'));
+    rejectPendingPromptAnswers(
+      new ApiError('Connessione al servizio chiamate interrotta.'),
+    );
 
     // The BFF socket also carries incoming-call notifications. Keep it alive
     // across backend restarts/network blips while somebody is listening.
-    if (url && (callStateListeners.size > 0 || incomingCallListeners.size > 0)) {
+    if (
+      url &&
+      (callStateListeners.size > 0 ||
+        incomingCallListeners.size > 0 ||
+        operatorPromptListeners.size > 0)
+    ) {
       scheduleReconnect(url);
     }
   });
@@ -632,6 +812,11 @@ function rejectPendingDiverts(error: Error): void {
 function rejectPendingHangups(error: Error): void {
   for (const pending of [...pendingHangups.values()]) pending.reject(error);
   pendingHangups.clear();
+}
+
+function rejectPendingPromptAnswers(error: Error): void {
+  for (const pending of [...pendingPromptAnswers.values()]) pending.reject(error);
+  pendingPromptAnswers.clear();
 }
 
 function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {

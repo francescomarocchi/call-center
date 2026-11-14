@@ -8,7 +8,20 @@ export type {
   DialerStoreOptions,
   Phase,
 } from './dialer/createDialerStore';
-export { makeCall, fetchStatus, normalizeDestination, ApiError } from './api';
-export type { MakeCallResult, PbxStatus } from './api';
+export {
+  makeCall,
+  fetchStatus,
+  normalizeDestination,
+  ApiError,
+  answerOperatorPrompt,
+  subscribeOperatorPrompts,
+} from './api';
+export type {
+  MakeCallResult,
+  PbxStatus,
+  OperatorPrompt,
+  OperatorPromptEvent,
+  OperatorPromptOption,
+} from './api';
 export { isDialerTheme, DIALER_THEMES } from './theme';
 export type { DialerTheme } from './theme';

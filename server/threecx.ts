@@ -15,6 +15,8 @@ import {
   parseParticipantEntity,
 } from './callcontrol/events.js';
 import { extractDnParticipants, type CallParticipant } from './callcontrol/wire.js';
+import { CallHistoryService, type CallHistoryResult } from './calls/call-history.js';
+import { CallJournal } from './calls/call-journal.js';
 import { createCallState } from './calls/call-state.js';
 import type { CallSession } from './calls/call-session.js';
 import { ExtensionDirectory } from './calls/extension-directory.js';
@@ -69,6 +71,8 @@ export class ThreeCxClient extends EventEmitter {
   private readonly connectionFactory: CallControlConnectionFactory;
   private readonly extensions: ExtensionDirectory;
   private readonly hangupService: HangupService;
+  private readonly callHistory: CallHistoryService;
+  private readonly callJournal: CallJournal;
   private lastError: string | null = null;
   private stopped = false;
   private readonly callConnections = new Set<CallControlConnection>();
@@ -112,6 +116,12 @@ export class ThreeCxClient extends EventEmitter {
         { resolve: () => this.resolveOutgoingHangup() },
       ],
     });
+    this.callJournal = new CallJournal(config.callJournalFile);
+    this.callHistory = new CallHistoryService(
+      config,
+      () => this.tokenProvider.get(),
+      this.callJournal,
+    );
   }
 
   getStatus(): ThreeCxStatus {
@@ -148,6 +158,18 @@ export class ThreeCxClient extends EventEmitter {
   /** Refreshes the extension list; the repository owns the cache and policy. */
   refreshAvailableTargets(force = false): Promise<string[]> {
     return this.extensions.refresh(force);
+  }
+
+  /**
+   * Historical calls involving a customer number, read from 3CX XAPI
+   * (`CallHistoryView`). The workspace uses this timeline inside a case.
+   */
+  getCallHistory(
+    phone: string,
+    limit?: number,
+    force = false,
+  ): Promise<CallHistoryResult> {
+    return this.callHistory.byPhone(phone, limit, force);
   }
 
   /**
@@ -237,7 +259,14 @@ export class ThreeCxClient extends EventEmitter {
       ).execute(connection);
 
       const session = this.callSessions.get(connection);
-      if (session) this.startCallPolling(session);
+      if (session) {
+        // Record the real call as soon as 3CX accepts the makecall command.
+        session.journalId = await this.callJournal.start({
+          phone: destination,
+          extension: this.config.extension,
+        });
+        this.startCallPolling(session);
+      }
 
       return result;
     } catch (error) {
@@ -491,6 +520,7 @@ export class ThreeCxClient extends EventEmitter {
       return;
     }
 
+    this.callJournal.phase(session.journalId, transition.phase);
     this.emit(
       'call-state',
       createCallState({
@@ -516,6 +546,10 @@ export class ThreeCxClient extends EventEmitter {
       clearInterval(session.pollTimer);
       session.pollTimer = undefined;
     }
+
+    // Finalize before broadcasting `ended` so the workspace's immediate
+    // history refresh already sees the real call.
+    this.callJournal.end(session.journalId);
 
     this.emit(
       'call-state',

@@ -17,4 +17,6 @@ export interface CallSession {
   hadTargetLeg: boolean;
   lastPhase?: CallPhase;
   ended: boolean;
+  /** Local Call Control journal entry for this real call. */
+  journalId?: string;
 }

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import 'dotenv/config';
 
 function required(name: string): string {
@@ -60,6 +61,22 @@ export const config = {
     .filter(Boolean),
   requestTimeoutMs: positiveInt('PBX_REQUEST_TIMEOUT_MS', 15_000),
   tokenTimeoutMs: positiveInt('PBX_TOKEN_TIMEOUT_MS', 10_000),
+  /** Local journal of real calls observed through Call Control. */
+  callJournalFile:
+    process.env.CALL_JOURNAL_FILE?.trim() ||
+    path.resolve('data', 'call-journal.json'),
+  /** Lookback window for the CDR report fallback. */
+  callHistoryDays: positiveInt('CALL_HISTORY_DAYS', 90),
+  /**
+   * Optional shared secret for the externally triggered `POST /api/prompts`.
+   * When empty the endpoint is open, which is fine for local experiments but
+   * should be protected in production.
+   */
+  promptApiToken: process.env.PROMPT_API_TOKEN?.trim() || '',
+  /** How long a popup waits for an operator answer. */
+  promptTimeoutMs: positiveInt('PROMPT_TIMEOUT_MS', 30_000),
+  /** Upper bound accepted from the external caller. */
+  promptMaxTimeoutMs: positiveInt('PROMPT_MAX_TIMEOUT_MS', 120_000),
 } as const;
 
 export type AppConfig = typeof config;

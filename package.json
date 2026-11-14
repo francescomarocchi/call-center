@@ -27,7 +27,7 @@
     "start": "node dist-server/index.js",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test": "tsx --test server/callcontrol/wire.test.ts server/callcontrol/events.test.ts server/calls/participants.test.ts server/calls/call-state.test.ts server/calls/extensions.test.ts server/calls/hangup.test.ts server/calls/outgoing-session.test.ts server/calls/incoming-calls.test.ts"
+    "test": "tsx --test server/callcontrol/wire.test.ts server/callcontrol/events.test.ts server/calls/participants.test.ts server/calls/call-state.test.ts server/calls/extensions.test.ts server/calls/hangup.test.ts server/calls/outgoing-session.test.ts server/calls/incoming-calls.test.ts server/calls/call-history.test.ts server/calls/call-journal.test.ts server/calls/call-history-report.test.ts server/prompts/prompt-manager.test.ts"
   },
   "author": "",
   "license": "ISC",
