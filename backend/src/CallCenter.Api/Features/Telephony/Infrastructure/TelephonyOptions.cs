@@ -1,0 +1,57 @@
+namespace CallCenter.Api.Infrastructure.Telephony;
+
+public sealed class TelephonyOptions
+{
+    public const string SectionName = "Telephony";
+
+    public bool Enabled { get; set; }
+    public string Host { get; set; } = string.Empty;
+    public string ClientId { get; set; } = string.Empty;
+    public string ClientSecret { get; set; } = string.Empty;
+    public string Scope { get; set; } = "xapi";
+
+    /// <summary>Extension the service uses for outbound calls (not used yet).</summary>
+    public string Extension { get; set; } = string.Empty;
+
+    /// <summary>DN that receives incoming calls; defaults to the OAuth client id.</summary>
+    public string AppDn { get; set; } = string.Empty;
+
+    /// <summary>Only calls to this DID are routed. Empty = every incoming call.</summary>
+    public string IncomingDid { get; set; } = string.Empty;
+
+    /// <summary>Optional extension used when no operator can be resolved.</summary>
+    public string FallbackExtension { get; set; } = string.Empty;
+
+    public int RequestTimeoutMs { get; set; } = 15_000;
+    public int TokenTimeoutMs { get; set; } = 10_000;
+
+    /// <summary>
+    /// When false, the Call Control listener only observes; routing is left to
+    /// the 3CX Call Script through /api/callflow. Prevents double routing.
+    /// </summary>
+    public bool AutoRouteIncoming { get; set; } = true;
+
+    public string ResolvedAppDn => string.IsNullOrWhiteSpace(AppDn) ? ClientId.Trim() : AppDn.Trim();
+
+    public string NormalizedHost =>
+        Host.Trim()
+            .Replace("https://", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("http://", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .TrimEnd('/');
+
+    public string NormalizedDid => new(IncomingDid.Where(char.IsDigit).ToArray());
+
+    public bool IsConfigured =>
+        Enabled
+        && !string.IsNullOrWhiteSpace(NormalizedHost)
+        && !string.IsNullOrWhiteSpace(ClientId)
+        && !string.IsNullOrWhiteSpace(ClientSecret);
+}
+
+public sealed record TelephonyStatusSnapshot(
+    bool Enabled,
+    bool Connected,
+    string AppDn,
+    string Extension,
+    string? LastError,
+    DateTime UpdatedAtUtc);

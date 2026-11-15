@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CallCenter.Api/CallCenter.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CallCenter.Api.Tests/CallCenter.Api.Tests.csproj" />
+  </Folder>
+</Solution>

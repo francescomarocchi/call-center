@@ -1,0 +1,143 @@
+import axios from 'axios';
+import { engineConfig, isDevAuth } from './config';
+import { getToken } from './session';
+import type { CallRecord, CaseItem, Insurance, Me } from './types';
+
+const http = axios.create({ baseURL: '/api', timeout: 15000 });
+
+http.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (isDevAuth) {
+    config.headers['X-Dev-User'] = engineConfig.devUser;
+  }
+  return config;
+});
+
+type LoginResponse = {
+  token?: string;
+  responseType?: string;
+};
+
+export async function login(username: string, password: string): Promise<string> {
+  const { data } = await axios.post<LoginResponse>(
+    '/auth-api/v2/login',
+    { username, password },
+    { withCredentials: true },
+  );
+
+  if (!data.token) {
+    throw new Error(
+      data.responseType
+        ? `Login incomplete (${data.responseType}). Complete the required step in the CRM.`
+        : 'Login failed: no token returned.',
+    );
+  }
+
+  return data.token;
+}
+
+export async function getMe(): Promise<Me | null> {
+  const response = await http.get<Me>('/me', {
+    validateStatus: (status) => status === 200 || status === 404,
+  });
+  return response.status === 200 ? response.data : null;
+}
+
+export async function listInsurances(): Promise<Insurance[]> {
+  const { data } = await http.get<Insurance[]>('/insurances');
+  return data;
+}
+
+export async function activate(insuranceCode: string, extension: string): Promise<Me> {
+  const { data } = await http.post<Me>('/me/activate', { insuranceCode, extension });
+  return data;
+}
+
+export async function setExtension(extension: string): Promise<Me> {
+  const { data } = await http.put<Me>('/me/extension', { extension });
+  return data;
+}
+
+export type CaseFilters = {
+  assignedToMe: boolean;
+  status: string;
+  search: string;
+};
+
+export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
+  const { data } = await http.get<CaseItem[]>('/cases', {
+    params: {
+      assignedToMe: filters.assignedToMe || undefined,
+      status: filters.status || undefined,
+      search: filters.search.trim() || undefined,
+    },
+  });
+  return data;
+}
+
+export async function assignCase(caseId: number, operatorId: number | null): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>(`/cases/${caseId}/assignment`, { operatorId });
+  return data;
+}
+
+export async function getCase(caseId: number): Promise<CaseItem> {
+  const { data } = await http.get<CaseItem>(`/cases/${caseId}`);
+  return data;
+}
+
+export type CallFilters = {
+  direction?: string;
+  caseId?: number;
+  take?: number;
+};
+
+export async function listCalls(filters: CallFilters = {}): Promise<CallRecord[]> {
+  const { data } = await http.get<CallRecord[]>('/calls', {
+    params: {
+      direction: filters.direction || undefined,
+      caseId: filters.caseId ?? undefined,
+      take: filters.take ?? undefined,
+    },
+  });
+  return data;
+}
+
+export async function startOutbound(caseId: number): Promise<{ id: number; phone: string; extension: string }> {
+  const { data } = await http.post<{ id: number; phone: string; extension: string }>(
+    '/calls/outbound',
+    { caseId },
+    { timeout: 30_000 },
+  );
+  return data;
+}
+
+export function errorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const payload = error.response?.data as
+      | { title?: string; detail?: string; errors?: Record<string, string[]> }
+      | undefined;
+
+    if (payload?.errors) {
+      const first = Object.values(payload.errors).flat()[0];
+      if (first) {
+        return first;
+      }
+    }
+
+    if (payload?.detail) {
+      return payload.detail;
+    }
+    if (payload?.title) {
+      return payload.title;
+    }
+    if (error.response?.status === 401) {
+      return 'Not authenticated. Sign in again.';
+    }
+    return error.message;
+  }
+
+  return error instanceof Error ? error.message : 'Unexpected error.';
+}

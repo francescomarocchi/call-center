@@ -1,0 +1,366 @@
+import { create } from 'zustand';
+import * as api from './api';
+import { getToken, setToken } from './session';
+import type {
+  CaseItem,
+  IncomingCall,
+  Me,
+  OperatorPrompt,
+  OutboundCall,
+  RoutingAlert,
+  SocketStatus,
+  TelephonyStatus,
+} from './types';
+import { sendRealtime } from './realtime';
+import { isDevAuth } from './config';
+import { applyTheme, getTheme, type Theme } from './theme';
+
+type RealtimeMessage = {
+  type?: string;
+  me?: Me;
+  status?: unknown;
+  call?: unknown;
+  participantId?: number;
+  interactionId?: string;
+  recordId?: number;
+  requestId?: string;
+  reason?: string;
+  phone?: string;
+  caseId?: number | null;
+  detail?: string;
+  atUtc?: string;
+  durationSeconds?: number;
+  prompt?: OperatorPrompt;
+  ok?: boolean;
+  error?: string;
+};
+
+type EngineState = {
+  token: string | null;
+  me: Me | null;
+  meLoaded: boolean;
+  cases: CaseItem[];
+  loadingMe: boolean;
+  loadingCases: boolean;
+  error: string | null;
+  socketStatus: SocketStatus;
+  telephony: TelephonyStatus | null;
+  incomingCall: IncomingCall | null;
+  outboundCall: OutboundCall | null;
+  routingAlert: RoutingAlert | null;
+  callsRevision: number;
+  theme: Theme;
+  prompt: OperatorPrompt | null;
+  promptBusy: boolean;
+  promptError: string | null;
+
+  init: () => Promise<void>;
+  signIn: (username: string, password: string) => Promise<void>;
+  signOut: () => void;
+  activate: (insuranceCode: string, extension: string) => Promise<void>;
+  changeExtension: (extension: string) => Promise<void>;
+  loadCases: (filters: api.CaseFilters) => Promise<void>;
+  assign: (caseId: number, operatorId: number | null) => Promise<void>;
+  startOutbound: (caseItem: CaseItem) => Promise<void>;
+  clearError: () => void;
+  setSocketStatus: (status: SocketStatus) => void;
+  handleRealtimeMessage: (message: unknown) => void;
+  dismissIncoming: () => void;
+  dismissOutbound: () => void;
+  dismissAlert: () => void;
+  toggleTheme: () => void;
+  answerPrompt: (value: string) => void;
+};
+
+export const useEngineStore = create<EngineState>((set, get) => ({
+  token: getToken(),
+  me: null,
+  meLoaded: false,
+  cases: [],
+  loadingMe: false,
+  loadingCases: false,
+  error: null,
+  socketStatus: 'closed',
+  telephony: null,
+  incomingCall: null,
+  outboundCall: null,
+  routingAlert: null,
+  callsRevision: 0,
+  theme: getTheme(),
+  prompt: null,
+  promptBusy: false,
+  promptError: null,
+
+  init: async () => {
+    if (!isDevAuth && !getToken()) {
+      set({ meLoaded: true });
+      return;
+    }
+
+    set({ loadingMe: true, error: null });
+    try {
+      const me = await api.getMe();
+      set({ me, meLoaded: true });
+    } catch (error) {
+      set({ error: api.errorMessage(error), meLoaded: true });
+    } finally {
+      set({ loadingMe: false });
+    }
+  },
+
+  signIn: async (username, password) => {
+    set({ error: null });
+    try {
+      const token = await api.login(username, password);
+      setToken(token);
+      set({ token });
+      await get().init();
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  signOut: () => {
+    setToken(null);
+    set({
+      token: null,
+      me: null,
+      meLoaded: true,
+      cases: [],
+      error: null,
+      socketStatus: 'closed',
+      telephony: null,
+      incomingCall: null,
+      outboundCall: null,
+      routingAlert: null,
+      prompt: null,
+      promptBusy: false,
+      promptError: null,
+    });
+  },
+
+  activate: async (insuranceCode, extension) => {
+    set({ error: null });
+    try {
+      const me = await api.activate(insuranceCode, extension);
+      set({ me });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  changeExtension: async (extension) => {
+    set({ error: null });
+    try {
+      const me = await api.setExtension(extension);
+      set({ me });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  loadCases: async (filters) => {
+    set({ loadingCases: true, error: null });
+    try {
+      const cases = await api.listCases(filters);
+      set({ cases });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    } finally {
+      set({ loadingCases: false });
+    }
+  },
+
+  assign: async (caseId, operatorId) => {
+    set({ error: null });
+    try {
+      const updated = await api.assignCase(caseId, operatorId);
+      set({ cases: get().cases.map((item) => (item.id === caseId ? updated : item)) });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  startOutbound: async (caseItem) => {
+    set({ error: null });
+    try {
+      const response = await api.startOutbound(caseItem.id);
+      set({
+        outboundCall: {
+          recordId: response.id,
+          caseId: caseItem.id,
+          externalRef: caseItem.externalRef,
+          firstName: caseItem.firstName,
+          lastName: caseItem.lastName,
+          phone: response.phone,
+          extension: response.extension,
+          status: 'Dialing',
+          startedAtUtc: new Date().toISOString(),
+        },
+      });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  clearError: () => set({ error: null }),
+
+  setSocketStatus: (socketStatus) => set({ socketStatus }),
+
+  handleRealtimeMessage: (payload) => {
+    if (!payload || typeof payload !== 'object') {
+      return;
+    }
+
+    const message = payload as RealtimeMessage;
+
+    switch (message.type) {
+      case 'hello': {
+        if (message.me) {
+          set({ me: message.me, meLoaded: true });
+        }
+        break;
+      }
+      case 'telephony-status': {
+        if (message.status && typeof message.status === 'object') {
+          set({ telephony: message.status as TelephonyStatus });
+        }
+        break;
+      }
+      case 'call-state': {
+        const callStatus = typeof message.status === 'string' ? message.status : null;
+        if (!callStatus) {
+          break;
+        }
+
+        const incoming = get().incomingCall;
+        const matchesIncoming =
+          incoming !== null &&
+          ((message.participantId !== undefined && message.participantId === incoming.participantId) ||
+            (message.interactionId !== undefined && message.interactionId === incoming.interactionId));
+
+        if (matchesIncoming) {
+          set({ incomingCall: { ...incoming, status: callStatus } });
+          break;
+        }
+
+        if (message.recordId !== undefined) {
+          const outbound = get().outboundCall;
+          if (outbound && outbound.recordId === message.recordId) {
+            set({ outboundCall: { ...outbound, status: callStatus } });
+          }
+        }
+        break;
+      }
+      case 'incoming-call': {
+        if (message.call && typeof message.call === 'object') {
+          set({
+            incomingCall: message.call as IncomingCall,
+            routingAlert: null,
+            callsRevision: get().callsRevision + 1,
+          });
+        }
+        break;
+      }
+      case 'outbound-call': {
+        if (message.call && typeof message.call === 'object') {
+          set({
+            outboundCall: message.call as OutboundCall,
+            callsRevision: get().callsRevision + 1,
+          });
+        }
+        break;
+      }
+      case 'call-ended': {
+        const incoming = get().incomingCall;
+        const outbound = get().outboundCall;
+        const next: Partial<EngineState> = {
+          callsRevision: get().callsRevision + 1,
+        };
+
+        const matchesIncoming =
+          incoming !== null &&
+          ((message.participantId !== undefined && incoming.participantId === message.participantId) ||
+            (message.interactionId !== undefined && incoming.interactionId === message.interactionId));
+
+        if (matchesIncoming) {
+          next.incomingCall = null;
+        }
+        if (outbound && message.recordId !== undefined && outbound.recordId === message.recordId) {
+          next.outboundCall = null;
+        }
+
+        set(next);
+        break;
+      }
+      case 'operator-prompt': {
+        if (message.prompt) {
+          set({ prompt: message.prompt, promptBusy: false, promptError: null });
+        }
+        break;
+      }
+      case 'operator-prompt-result': {
+        const current = get().prompt;
+        if (current && message.requestId === current.requestId) {
+          set({
+            promptBusy: false,
+            promptError: message.ok ? null : (message.error ?? 'Risposta non valida.')
+          });
+        }
+        break;
+      }
+      case 'operator-prompt-closed': {
+        const current = get().prompt;
+        if (current && current.requestId === message.requestId) {
+          set({ prompt: null, promptBusy: false, promptError: null });
+        }
+        break;
+      }
+      case 'routing-alert': {
+        set({
+          routingAlert: {
+            reason: message.reason ?? 'UNKNOWN',
+            phone: message.phone ?? '',
+            caseId: message.caseId ?? null,
+            detail: message.detail ?? '',
+            atUtc: message.atUtc ?? new Date().toISOString(),
+          },
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  },
+
+  dismissIncoming: () => set({ incomingCall: null }),
+
+  dismissOutbound: () => set({ outboundCall: null }),
+
+  dismissAlert: () => set({ routingAlert: null }),
+
+  toggleTheme: () => {
+    const next: Theme = get().theme === 'darcula' ? 'light' : 'darcula';
+    applyTheme(next);
+    set({ theme: next });
+  },
+
+  answerPrompt: (value) => {
+    const current = get().prompt;
+    if (!current || !value.trim()) {
+      return;
+    }
+
+    const sent = sendRealtime({
+      type: 'operator-prompt-answer',
+      requestId: current.requestId,
+      value: value.trim()
+    });
+
+    set(
+      sent
+        ? { promptBusy: true, promptError: null }
+        : { promptError: 'WebSocket non connesso.' }
+    );
+  },
+}));

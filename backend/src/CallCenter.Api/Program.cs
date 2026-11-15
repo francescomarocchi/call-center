@@ -1,0 +1,211 @@
+using CallCenter.Api.Features.Auth;
+using CallCenter.Api.Features.Callflow;
+using CallCenter.Api.Features.Cases;
+using CallCenter.Api.Features.Calls;
+using CallCenter.Api.Features.Insurances;
+using CallCenter.Api.Features.Prompts;
+using CallCenter.Api.Features.Telephony;
+using CallCenter.Api.Infrastructure.Auth;
+using CallCenter.Api.Infrastructure.Callflow;
+using CallCenter.Api.Infrastructure.Persistence;
+using CallCenter.Api.Infrastructure.Prompts;
+using CallCenter.Api.Infrastructure.Realtime;
+using CallCenter.Api.Infrastructure.Seed;
+using CallCenter.Api.Infrastructure.Telephony;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.AddOpenApi();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+
+var connectionString = builder.Configuration.GetConnectionString("MySql")
+    ?? throw new InvalidOperationException("ConnectionStrings:MySql is required.");
+
+builder.Services.AddDbContext<CallCenterDbContext>(options =>
+    options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 4, 0)))
+        .UseSnakeCaseNamingConvention());
+
+builder.Services.Configure<TelephonyOptions>(
+    builder.Configuration.GetSection(TelephonyOptions.SectionName));
+builder.Services.Configure<CallflowOptions>(
+    builder.Configuration.GetSection(CallflowOptions.SectionName));
+builder.Services.Configure<PromptOptions>(
+    builder.Configuration.GetSection(PromptOptions.SectionName));
+builder.Services.AddHttpClient("threecx");
+builder.Services.AddSingleton<ThreeCxTokenProvider>();
+builder.Services.AddSingleton<TelephonyGateway>();
+builder.Services.AddSingleton<ITelephonyGateway>(sp => sp.GetRequiredService<TelephonyGateway>());
+builder.Services.AddSingleton<RoutingResolver>();
+builder.Services.AddSingleton<RealtimeConnections>();
+builder.Services.AddSingleton<IncomingCallRegistry>();
+builder.Services.AddSingleton<IncomingCallRouter>();
+builder.Services.AddSingleton<OutboundCallService>();
+builder.Services.AddSingleton<CallflowService>();
+builder.Services.AddSingleton<PromptManager>();
+builder.Services.AddSingleton<RealtimeHub>();
+builder.Services.AddHostedService<ThreeCxConnector>();
+
+var authMode = builder.Configuration["Auth:Mode"] ?? "Dev";
+var useCognito = authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase);
+
+var authBuilder = builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultScheme = useCognito
+            ? JwtBearerDefaults.AuthenticationScheme
+            : DevAuthenticationHandler.SchemeName;
+        options.DefaultChallengeScheme = options.DefaultScheme;
+        options.DefaultAuthenticateScheme = options.DefaultScheme;
+    })
+    .AddScheme<AuthenticationSchemeOptions, DevAuthenticationHandler>(
+        DevAuthenticationHandler.SchemeName,
+        _ => { });
+
+if (useCognito)
+{
+    var authority = builder.Configuration["Cognito:Authority"];
+    if (string.IsNullOrWhiteSpace(authority))
+    {
+        throw new InvalidOperationException("Cognito:Authority is required when Auth:Mode=Cognito.");
+    }
+
+    authBuilder.AddJwtBearer(options =>
+    {
+        options.Authority = authority;
+        options.RequireHttpsMetadata = builder.Configuration.GetValue("Cognito:RequireHttpsMetadata", true);
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = authority,
+            ValidateAudience = false,
+            ValidateIssuerSigningKey = true,
+            NameClaimType = "username",
+            RoleClaimType = "cognito:groups"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                // The browser cannot set an Authorization header on a WebSocket.
+                if (context.HttpContext.Request.Path.StartsWithSegments("/ws"))
+                {
+                    var token = context.Request.Query["access_token"].FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(token))
+                    {
+                        context.Token = token;
+                    }
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    });
+}
+
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()
+            .WithOrigins(allowedOrigins);
+    });
+});
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseWebSockets();
+
+app.MapOpenApi();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", timeUtc = DateTime.UtcNow })).AllowAnonymous();
+
+app.Map("/ws", branch =>
+{
+    branch.Run(context => context.RequestServices.GetRequiredService<RealtimeHub>().HandleAsync(context));
+});
+
+var api = app.MapGroup("/api");
+api.MapGet("/me", GetMe.Handle);
+api.MapPost("/me/activate", ActivateMe.Handle);
+api.MapPut("/me/extension", SetMyExtension.Handle);
+
+api.MapGet("/insurances", ListInsurances.Handle);
+
+api.MapGet("/cases", ListCases.Handle);
+api.MapGet("/cases/{id:int}", GetCase.Handle);
+api.MapPost("/cases", CreateCase.Handle);
+api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
+
+api.MapGet("/telephony/status", GetTelephonyStatus.Handle);
+api.MapGet("/telephony/resolve", ResolveRouting.Handle);
+
+api.MapGet("/calls", ListCalls.Handle);
+api.MapPost("/calls/outbound", StartOutboundCall.Handle);
+
+// PBX-facing prompt endpoint (same path/contract as the old BFF).
+api.MapPost("/prompts", PostPrompt.Handle).AllowAnonymous();
+
+// Contract used by the 3CX Call Script. The script has no user identity, so
+// these endpoints are anonymous and guarded by Callflow:ApiKey.
+foreach (var prefix in new[] { "/api/callflow", "/v1/callflow" })
+{
+    var callflow = app.MapGroup(prefix).AllowAnonymous();
+    callflow.MapPost("/calls", CallflowEndpoints.Register);
+    callflow.MapGet("/calls/{interactionId:guid}/decision", CallflowEndpoints.Decision);
+    callflow.MapPost("/calls/{interactionId:guid}/events", CallflowEndpoints.Events);
+    callflow.MapPost("/calls/{interactionId:guid}/end", CallflowEndpoints.End);
+}
+
+await InitializeDatabaseAsync(app);
+
+app.Run();
+
+static async Task InitializeDatabaseAsync(WebApplication app)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+
+    const int maxAttempts = 15;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++)
+    {
+        try
+        {
+            await db.Database.MigrateAsync();
+            break;
+        }
+        catch (Exception ex) when (attempt < maxAttempts)
+        {
+            logger.LogWarning(ex, "Database not ready (attempt {Attempt}/{Max}). Retrying in 2s.", attempt, maxAttempts);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    if (app.Configuration.GetValue("Seed:Enabled", false))
+    {
+        await DbSeeder.SeedAsync(db, app.Configuration);
+        logger.LogInformation("Seed completed.");
+    }
+}

@@ -1,13 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import Workspace from './components/Workspace';
+import { EngineApp } from './engine/EngineApp';
 
 const root = document.getElementById('root');
 
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <Workspace />
+      <EngineApp />
     </StrictMode>,
   );
 }

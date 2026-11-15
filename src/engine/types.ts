@@ -1,0 +1,116 @@
+export type Insurance = {
+  id: number;
+  code: string;
+  name: string;
+};
+
+export type Me = {
+  id: number;
+  displayName: string;
+  email: string | null;
+  extension: string | null;
+  insurance: Insurance;
+  isActive: boolean;
+};
+
+export type CaseItem = {
+  id: number;
+  externalRef: string | null;
+  firstName: string;
+  lastName: string;
+  taxCode: string | null;
+  birthDate: string | null;
+  phone: string;
+  email: string | null;
+  status: string;
+  priority: string;
+  insuranceCode: string;
+  assignedOperatorId: number | null;
+  assignedOperatorName: string | null;
+  createdAtUtc: string;
+};
+
+export type TelephonyStatus = {
+  enabled: boolean;
+  connected: boolean;
+  appDn: string;
+  extension: string;
+  lastError: string | null;
+  updatedAtUtc: string;
+};
+
+export type IncomingCall = {
+  participantId: number;
+  callId: number;
+  phone: string;
+  callerName: string;
+  did: string;
+  status: string;
+  atUtc: string;
+  caseId: number | null;
+  externalRef: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  taxCode: string | null;
+  operatorId: number;
+  operatorName: string;
+  extension: string;
+  reason: string;
+  interactionId: string | null;
+};
+
+export type RoutingAlert = {
+  reason: string;
+  phone: string;
+  caseId: number | null;
+  detail: string;
+  atUtc: string;
+};
+
+export type CallRecord = {
+  id: number;
+  caseId: number | null;
+  externalRef: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string;
+  direction: 'Inbound' | 'Outbound' | string;
+  status: string;
+  operatorName: string | null;
+  extension: string;
+  startedAtUtc: string;
+  answeredAtUtc: string | null;
+  endedAtUtc: string | null;
+  durationSeconds: number | null;
+  error: string | null;
+};
+
+export type OutboundCall = {
+  recordId: number;
+  caseId: number;
+  externalRef: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string;
+  extension: string;
+  status: string;
+  startedAtUtc: string;
+};
+
+export type SocketStatus = 'connecting' | 'open' | 'closed';
+
+export type PromptOption = {
+  value: string;
+  label: string;
+};
+
+export type OperatorPrompt = {
+  requestId: string;
+  title: string;
+  question: string;
+  options: PromptOption[];
+  allowCustom: boolean;
+  createdAt: string;
+  expiresAt: string;
+  meta?: Record<string, unknown> | null;
+};

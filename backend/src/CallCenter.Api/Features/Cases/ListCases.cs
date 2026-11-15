@@ -1,0 +1,61 @@
+using CallCenter.Api.Domain;
+using CallCenter.Api.Infrastructure.Auth;
+using CallCenter.Api.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace CallCenter.Api.Features.Cases;
+
+public static class ListCases
+{
+    public static async Task<IResult> Handle(
+        CallCenterDbContext db,
+        ICurrentUser user,
+        bool? assignedToMe,
+        CaseStatus? status,
+        string? search,
+        int? take,
+        CancellationToken ct)
+    {
+        var op = await OperatorContext.FindAsync(db, user.Sub, ct);
+        if (op is null)
+        {
+            return Results.Problem(
+                title: "Operator not activated",
+                detail: "Call POST /api/me/activate first.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var query = db.Cases
+            .AsNoTracking()
+            .Where(x => x.InsuranceId == op.InsuranceId);
+
+        if (assignedToMe == true)
+        {
+            query = query.Where(x => x.AssignedOperatorId == op.Id);
+        }
+
+        if (status is not null)
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x =>
+                x.FirstName.Contains(term) ||
+                x.LastName.Contains(term) ||
+                x.Phone.Contains(term) ||
+                (x.ExternalRef != null && x.ExternalRef.Contains(term)));
+        }
+
+        var limit = Math.Clamp(take ?? 100, 1, 500);
+        var items = await query
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Take(limit)
+            .Select(CaseProjection.Value)
+            .ToListAsync(ct);
+
+        return Results.Ok(items);
+    }
+}

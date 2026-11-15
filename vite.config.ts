@@ -1,34 +1,31 @@
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080';
+const authTarget = process.env.VITE_AUTH_API_URL;
 
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://localhost:8787', changeOrigin: true },
-      '/health': { target: 'http://localhost:8787', changeOrigin: true },
-      '/ws': { target: 'ws://localhost:8787', ws: true },
+      '/api': { target: apiTarget, changeOrigin: true },
+      '/health': { target: apiTarget, changeOrigin: true },
+      '/ws': { target: apiTarget.replace(/^http/, 'ws'), ws: true },
+      ...(authTarget
+        ? {
+            '/auth-api': {
+              target: authTarget,
+              changeOrigin: true,
+              secure: false,
+              cookieDomainRewrite: 'localhost',
+              rewrite: (path: string) => path.replace(/^\/auth-api/, '/api/auth'),
+            },
+          }
+        : {}),
     },
   },
   build: {
-    lib: {
-      entry: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
-      formats: ['es'],
-      fileName: () => 'index.js',
-    },
-    rollupOptions: {
-      // Keep the library small: the host app provides React.
-      external: [
-        'react',
-        'react-dom',
-        'react-dom/client',
-        'react/jsx-runtime',
-        'react/jsx-dev-runtime',
-      ],
-    },
     sourcemap: true,
-    emptyOutDir: true,
   },
 });

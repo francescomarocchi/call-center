@@ -1,0 +1,42 @@
+using System.Linq.Expressions;
+using CallCenter.Api.Domain;
+
+namespace CallCenter.Api.Features.Calls;
+
+public sealed record CallRecordDto(
+    long Id,
+    int? CaseId,
+    string? ExternalRef,
+    string? FirstName,
+    string? LastName,
+    string Phone,
+    string Direction,
+    string Status,
+    string? OperatorName,
+    string Extension,
+    DateTime StartedAtUtc,
+    DateTime? AnsweredAtUtc,
+    DateTime? EndedAtUtc,
+    int? DurationSeconds,
+    string? Error);
+
+public static class CallRecordProjection
+{
+    public static readonly Expression<Func<CallRecord, CallRecordDto>> Value =
+        c => new CallRecordDto(
+            c.Id,
+            c.CaseId,
+            c.Case != null ? c.Case.ExternalRef : null,
+            c.Case != null ? c.Case.FirstName : null,
+            c.Case != null ? c.Case.LastName : null,
+            c.Phone,
+            c.Direction.ToString(),
+            c.Status.ToString(),
+            c.Operator != null ? c.Operator.DisplayName : null,
+            c.Extension,
+            c.StartedAtUtc,
+            c.AnsweredAtUtc,
+            c.EndedAtUtc,
+            c.DurationSeconds,
+            c.Error);
+}

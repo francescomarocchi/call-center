@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-server
+data
+.git
+*.log
+.env
+backend/src/**/bin
+backend/src/**/obj
+backend/**/bin
+backend/**/obj

@@ -1,0 +1,61 @@
+export const STATUS_LABELS: Record<string, string> = {
+  New: 'Nuova',
+  Assigned: 'Assegnata',
+  InProgress: 'In lavorazione',
+  Closed: 'Chiusa',
+};
+
+export const PRIORITY_LABELS: Record<string, string> = {
+  Low: 'Bassa',
+  Normal: 'Normale',
+  High: 'Alta',
+};
+
+export const CALL_STATUS_LABELS: Record<string, string> = {
+  Dialing: 'Composizione',
+  Ringing: 'Squillo',
+  Active: 'In corso',
+  Held: 'In attesa',
+  Ended: 'Terminata',
+  Failed: 'Fallita',
+};
+
+export const DIRECTION_LABELS: Record<string, string> = {
+  Outbound: 'Effettuata',
+  Inbound: 'Ricevuta',
+};
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium' }).format(date);
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat('it-IT', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) {
+    return '—';
+  }
+  const total = Math.max(0, seconds);
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}

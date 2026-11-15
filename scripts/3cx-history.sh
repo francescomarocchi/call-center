@@ -9,8 +9,8 @@
 # The token is saved to /tmp/3cx-token.json (mode 600) and reused if you run
 # wget yourself; the script never prints the token.
 #
-# Run this only while the BFF is stopped: a new token invalidates the previous
-# one, and the BFF would need to reconnect.
+# Run this only while the C# API connector is stopped: a new token invalidates
+# the previous one, and the connector would need to reconnect.
 
 set -euo pipefail
 
