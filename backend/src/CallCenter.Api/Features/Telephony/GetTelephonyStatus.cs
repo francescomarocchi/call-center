@@ -1,4 +1,4 @@
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 
 namespace CallCenter.Api.Features.Telephony;
 

@@ -10,10 +10,26 @@ the CRM API, MySQL, minimal APIs) but its lifecycle is independent.
 ## Stack
 
 - .NET 10, ASP.NET Core minimal APIs, vertical slices (`Features/<UseCase>`)
+- each feature owns its `Domain/` and `Infrastructure/` folders; cross-cutting technical
+  concerns live in `Features/Shared/`
 - EF Core 9 + Pomelo MySQL
 - JWT bearer validation for Cognito (solution a: the frontend logs in through the existing
   Auth API, this API only validates the token)
-- xUnit tests for the domain validation
+- xUnit tests for domain validation, Call Control parsing, status mapping, XAPI matching and prompts
+
+```text
+src/CallCenter.Api/
+  Features/
+    Auth/           Domain/ + Infrastructure/
+    Cases/          Domain/
+    Calls/          Domain/ + Infrastructure/
+    Insurances/     Domain/
+    Prompts/        Domain/ + Infrastructure/
+    Telephony/      Domain/ + Infrastructure/
+    Shared/         Domain/ + Infrastructure/ (persistence, realtime, seed)
+  Program.cs
+  appsettings.json
+```
 
 ## Run with Docker Compose (recommended)
 
@@ -32,6 +48,16 @@ docker compose up --build
 
 Migrations and seed run automatically on startup (`Seed:Enabled=true`).
 The seed creates three insurances, the dev operator and eight cases.
+
+### Operator scoping
+
+Cases, calls and routing are strictly scoped to the operator's active insurance.
+An operator who works for more than one company switches the active company with
+`PUT /api/me/company { "insuranceCode": "GENERALI" }`; the extension is unchanged
+and the case list reloads for the new company.
+
+When the PBX sends the list of extensions it can route to, the resolver only picks
+an available operator whose extension is in that list.
 
 ### Dev auth (default)
 
@@ -88,7 +114,7 @@ Then, from the repository root: `npm run dev:web` (Vite proxies `/api` to 8080).
 
 ## Telephony (C# Call Control) and realtime
 
-The API connects to 3CX itself, using the same wire protocol proven by the Node PoC:
+The API connects to 3CX itself:
 
 - OAuth client-credentials token (`/connect/token`), cached and refreshed per connect;
 - one persistent `wss://{host}/callcontrol/ws` listener (single active instance, single token issuer);
@@ -97,8 +123,8 @@ The API connects to 3CX itself, using the same wire protocol proven by the Node 
   match the caller DID, resolve case → operator → current extension, then `routeto`;
 - outbound calls from the case detail: `makecall` from the operator's current extension,
   a dedicated socket for the call, polling `/callcontrol` for ringing/active/ended;
-- every routing decision is stored in `routing_decisions`; every real call is stored in
-  `call_records` (direction, status, answered/ended, duration, operator, extension);
+- every real call is stored in `call_records` (direction, status, answered/ended,
+  duration, operator, extension);
 - the operator receives `incoming-call`, `call-state`, `call-ended` and
   `telephony-status` messages on `/ws`; unmatched calls produce a `routing-alert`
   broadcast.
@@ -118,7 +144,7 @@ Configuration (environment variables, mapped in `docker-compose.yml`):
 | `PBX_FALLBACK_EXTENSION` | optional extension used when no operator resolves |
 
 **Only one process may connect to 3CX with the same client id**: 3CX invalidates the
-previous token. Stop the Node BFF (`npm run dev:api`) before starting this API.
+previous token.
 
 Inspect the telephony state and the routing decision for a number without placing a call:
 
@@ -128,15 +154,40 @@ curl 'http://localhost:8080/api/telephony/resolve?phone=%2B393466932939'
 ```
 
 The second endpoint returns `CASE_OWNER`, `INSURANCE_POOL`, `NO_OPERATOR`, `NO_CASE`
-or `NO_CALLER_ID`, with the operator and extension that would be used.
+or `NO_CALLER_ID`, with the operator and extension that would be used. When several
+assigned open cases match the same phone number, the resolver evaluates all of them
+and picks one whose owner or insurance pool has an online operator with no active
+call. Unassigned cases are skipped and go to the fallback path.
 
 
 
 ## PBX prompt API (`POST /api/prompts`)
 
-This is the endpoint the existing PBX Call Script calls. It works exactly like the
-old Node BFF: the HTTP request stays open until an operator answers on `/ws` (first
-valid answer wins), or until the timeout/disconnect.
+The endpoint the PBX queue/script calls. The backend chooses the operator; the
+operator then chooses how to receive the call.
+
+Flow:
+
+1. The script sends `meta.caller` and the registered extensions it would accept.
+2. The backend resolves `caller → assigned open matching cases → available operator`.
+   Unassigned cases are skipped. For each assigned case it checks the owner, then
+   the insurance pool. An operator is available only when active, with a current
+   extension, an open browser session and no active call. Owners win; otherwise
+   the least recently called operator is chosen.
+3. The prompt is sent **only to that operator's workstation** as a blocking modal.
+   It lists every open case of the caller for the operator's insurance, including
+   unassigned cases.
+4. The operator can:
+   - receive the call with one of the cases (the case is attached to the call and
+     an unassigned case is taken by the operator);
+   - receive the call without a case;
+   - decline.
+5. Receive → `200 { ok: true, answer: "<ext>", caseId }` → the script routes the call.
+   Decline/timeout/no case/operator offline → non-2xx → the script falls back to
+   its queue.
+6. The `options` sent by the script are only a guard: the target extension must
+   be among them, because the script validates the answer locally. They are no
+   longer shown to the operator.
 
 ```bash
 curl -X POST http://localhost:8080/api/prompts \
@@ -147,105 +198,83 @@ curl -X POST http://localhost:8080/api/prompts \
     "question": "Da +393466932939. A quale interno inoltro?",
     "options": ["201", "202"],
     "timeoutMs": 30000,
-    "meta": { "callId": 42, "caller": "+393466932939" }
+    "meta": { "callId": "abc", "caller": "+393466932939", "dn": "a21" }
   }'
 ```
-
-`options` accepts strings or `{ "value": "201", "label": "201 · Giulia" }`.
-If omitted, the current extensions of active operators are used. `allowCustom`
-lets the operator type a free value. `timeoutMs` defaults to 30 s, max 120 s.
 
 Responses:
 
-- `200 { ok: true, requestId, answer, status: "answered", at, latencyMs }`
-- `408 { ok: false, requestId, status: "timeout", error }`
-- `503 { ok: false, ... }` when no operator workstation is connected or the
-  request was cancelled (PBX disconnected)
+- `200 { ok: true, requestId, answer, caseId, status: "answered", at, latencyMs }`
+- `409` operator declined, `NO_CASE`, `NO_OPERATOR`, or extension not offered
+- `408` timeout
+- `503` target operator offline or request cancelled (PBX disconnected)
 - `401` when `PROMPT_API_TOKEN` is set and `X-Api-Token` / `Bearer` is wrong
-- `400` for invalid options
 
-WebSocket protocol (same as the old dialer):
+WebSocket protocol:
 
-- server → browser: `operator-prompt`, then `operator-prompt-closed`
-- browser → server: `{ "type": "operator-prompt-answer", "requestId": "...", "value": "201" }`
+- server → target browser: `operator-prompt`, then `operator-prompt-closed`
+- browser → server:
+  `{ "type": "operator-prompt-answer", "requestId": "...", "value": "201", "caseId": 42 }`
+  (`caseId` is optional; omit it to receive without a case, or use
+  `"value": "__decline__"` for Rifiuta)
 - server → answering browser: `operator-prompt-result`
 
-The operator UI now renders this popup (`PromptCard`), including `meta.caller`
-when present. Unanswered prompts are re-sent to a reconnecting workstation.
+`meta.caller`, `extension` and the full `cases` array are added by the backend.
+Unanswered prompts are re-sent only to the target operator on reconnect.
 
-If the PBX script owns routing, set `PBX_AUTOROUTE=false` so the C# Call
-Control listener does not route the same call in parallel.
+No PBX script change is required for consent: the returned answer is one of the
+extensions the script offered, and a non-2xx response already triggers its 805
+fallback.
 
-## 3CX Call Script routing API (alternative)
+On receive the backend also sends an `incoming-call` message with
+`reason: "CONSENT"` to the operator. The UI uses it as the "busy" state and
+disables assign/release, call and extension change. If the operator selected a
+case, the UI opens that case; otherwise no case detail is opened. When the
+operator clicks **Ho finito**, the browser sends `dismiss-call`; the backend
+removes the pending notification and broadcasts `call-dismissed` to all tabs.
 
-This is the contract the PBX script uses when 3CX owns the call and asks the
-backend where to route it. It is exposed both as `/api/callflow` and `/v1/callflow`.
+On consent accept the backend also creates an inbound `call_records` row and
+starts `InboundCallTracker`. Both inbound and outbound tracking use **XAPI
+`/xapi/v1/ActiveCalls`** (Call Control participant queries only see the
+application DN on this PBX): `Dialing → Ringing → Active/Held → Ended`, with the
+3CX call id and conversation duration. The busy state clears automatically when
+the call disappears. If no active call involving the operator appears within
+20 seconds, the record is marked `Failed`.
 
-Authentication: set `CALLFLOW_API_KEY` and send `X-Callflow-Key: <key>`.
-If the key is empty the endpoints are open (local experiments only).
-HMAC signing is not implemented yet.
+The UI localises the states: `Dialing → Composizione`, `Ringing → Squillo`,
+`Active → In corso`, `Held → In attesa`, `Ended → Terminata`.
 
-**Register + decide**
+Outbound calls clear the busy state automatically on `call-ended`. Inbound
+consent calls expose:
 
-```bash
-curl -X POST http://localhost:8080/api/callflow/calls \
-  -H 'Content-Type: application/json' \
-  -H 'X-Callflow-Key: change-me' \
-  -d '{
-    "callflowCallId": "cf_01J...",
-    "startedAt": "2026-11-14T09:14:00Z",
-    "direction": "inbound",
-    "caller": { "number": "+393466932939", "name": "Mario Rossi" },
-    "did": "390244401621"
-  }'
-# -> { "interactionId": "...", "pollAfterMs": 0 }
+- **Rifiuta** while ringing / **Termina** while active: both call
+  `POST /api/calls/hangup { kind: "inbound", id: "<interactionId>", mode }`.
+  The backend queries the operator's extension participants and sends the 3CX
+  `drop` command. If no leg is found the call is considered already ended; if
+  3CX refuses the drop (e.g. `403`) the endpoint returns `409` and the busy
+  state is kept.
+- **Ho finito**: manual unlock when the operator hung up on the phone (the
+  tracker keeps updating the ledger either way).
 
-curl http://localhost:8080/api/callflow/calls/<interactionId>/decision \
-  -H 'X-Callflow-Key: change-me'
-# -> {
-#      "decisionId": "dec_...",
-#      "interactionId": "...",
-#      "action": "route",
-#      "targets": [{ "type": "extension", "value": "201", "timeoutSec": 15 }],
-#      "fallback": null,
-#      "reasonCode": "CASE_OWNER",
-#      "ttlSec": 60
-#    }
-```
+For outbound calls the same endpoint uses `{ kind: "outbound", id: "<recordId>" }`
+and updates the call record to `Ended`.
 
-`reasonCode` is one of `CASE_OWNER`, `INSURANCE_POOL`, `NO_CASE`, `NO_OPERATOR`,
-`NO_CALLER_ID`. If no operator exists and `PBX_FALLBACK_EXTENSION` is set, the
-fallback is returned as the target; otherwise `action` is `reject`.
+Caveat: dropping a call leg that was already routed to a normal extension may
+end the caller or make the Call Script fall back to 805, depending on 3CX. Test
+it on a live call; a `403` means the service principal/device does not allow
+direct control.
 
-**Report events / end**
+`PBX_AUTOROUTE=false` must stay set so the C# Call Control listener does not
+route in parallel.
 
-```bash
-curl -X POST http://localhost:8080/api/callflow/calls/<interactionId>/events \
-  -H 'Content-Type: application/json' -H 'X-Callflow-Key: change-me' \
-  -d '{"event":"route_succeeded","at":"2026-11-14T09:14:02Z"}'
+## Routing ownership
 
-curl -X POST http://localhost:8080/api/callflow/calls/<interactionId>/events \
-  -H 'Content-Type: application/json' -H 'X-Callflow-Key: change-me' \
-  -d '{"event":"answered","at":"2026-11-14T09:14:10Z"}'
+- `PBX_AUTOROUTE=true`: the C# Call Control listener resolves incoming calls and
+  routes them itself with `routeto`.
+- `PBX_AUTOROUTE=false`: the listener does not route. The 3CX queue/script owns
+  routing and calls `POST /api/prompts` for the operator consent.
 
-curl -X POST http://localhost:8080/api/callflow/calls/<interactionId>/end \
-  -H 'Content-Type: application/json' -H 'X-Callflow-Key: change-me' \
-  -d '{"reason":"caller_hangup","endedAt":"2026-11-14T09:16:31Z"}'
-```
-
-Accepted events: `route_attempt`, `route_succeeded`, `route_failed`,
-`fallback_used`, `answered`, `connected`, `caller_hangup`, `call_ended`, `error`.
-Registration is idempotent by `callflowCallId`; a retried POST returns the same
-`interactionId` without creating a second call record.
-
-**Choose one routing owner**
-
-- `PBX_AUTOROUTE=true` (default): the C# Call Control listener routes incoming
-  calls itself (`routeto`). Do not also point the Call Script at `/api/callflow`
-  for the same calls, or the call is routed twice.
-- `PBX_AUTOROUTE=false`: the listener only observes; the Call Script is the
-  routing owner. The callflow API resolves the target, creates the call record
-  and notifies the operator over `/ws`; the script calls `RouteToAsync`.
+The queue configuration, prompts and fallback remain in 3CX.
 
 ## Endpoints
 
@@ -255,6 +284,7 @@ All endpoints require an authenticated principal.
 |---|---|---|
 | GET | `/api/me` | Operator profile, current extension, insurance. `404` if not activated |
 | POST | `/api/me/activate` | First login: link subject to insurance + set extension |
+| PUT | `/api/me/company` | Switch the active insurance company |
 | PUT | `/api/me/extension` | Change today's extension (history is kept) |
 | GET | `/api/insurances` | Active insurances for the activation form |
 | GET | `/api/cases` | Cases of the operator's insurance. Filters: `assignedToMe`, `status`, `search`, `take` |
@@ -265,6 +295,7 @@ All endpoints require an authenticated principal.
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision for a caller |
 | GET | `/api/calls` | Call ledger (`direction`, `caseId`, `take`) scoped to the insurance |
 | POST | `/api/calls/outbound` | Call the customer from the operator's current extension |
+| POST | `/api/calls/hangup` | Drop the operator's active call (`kind`, `id`, `mode`) |
 | WS | `/ws` | Operator realtime channel (auth via token or dev user) |
 
 Examples:
@@ -285,9 +316,6 @@ curl -X POST http://localhost:8080/api/cases/1/assignment \
 - `cases` — `id`, `external_ref` (unique), `insurance_id`, citizen data
   (`first_name`, `last_name`, `tax_code`, `birth_date`, `phone`, `email`),
   `status`, `priority`, `assigned_operator_id`
-- `routing_decisions` — caller phone, DID, case/operator, extension, reason
-  (`CASE_OWNER`/`INSURANCE_POOL`/`NO_CASE`/`NO_OPERATOR`), outcome, call and
-  participant ids, error, timestamp
 - `call_records` — direction, status (`Dialing`/`Ringing`/`Active`/`Held`/`Ended`/`Failed`),
   phone, operator, extension, started/answered/ended, duration, 3CX call and participant ids
 
@@ -298,13 +326,38 @@ Business rules enforced now:
 - phone numbers are normalised to E.164 (`+393466932939`);
 - an extension is 2-6 digits; the previous one is closed, not overwritten.
 
+
+## Inspect the database with Harlequin
+
+Harlequin needs the MySQL adapter:
+
+```bash
+pipx install harlequin
+pipx inject harlequin harlequin-mysql
+```
+
+Then, from the repository root:
+
+```bash
+./scripts/harlequin.sh            # Darcula theme, writable
+./scripts/harlequin.sh --read-only
+HARLEQUIN_THEME=catppuccin-mocha ./scripts/harlequin.sh
+```
+
+The script connects to `127.0.0.1:3307`, database `callcenter`, user
+`callcenter`. It reads `MYSQL_PASSWORD` from `.env` when present and falls back
+to the compose default. It checks that the port is reachable and passes
+`--profile None` so a personal Harlequin profile (for example a Postgres one)
+does not break the MySQL adapter. Start the database first with
+`docker compose up -d db`.
+
 ## Migrations
 
 ```bash
 cd backend
 dotnet ef migrations add <Name> \
   --project src/CallCenter.Api --startup-project src/CallCenter.Api \
-  --output-dir Infrastructure/Persistence/Migrations
+  --output-dir Features/Shared/Infrastructure/Persistence/Migrations
 ```
 
 `DesignTimeDbContextFactory` keeps migrations independent from `Program.cs`.
@@ -320,7 +373,6 @@ npm run test:cs
 
 ## Deliberately not in this slice
 
-- Hanging up from the web app: the operator hangs up on the 3CX client/phone.
 - Importing calls made outside this app (XAPI `CallHistoryView`/CDR). The ledger covers
   calls started or routed by this backend.
 - Queue routing/callbacks: the route point is still the destination; queues come later.
@@ -331,6 +383,6 @@ npm run test:cs
 ## Next slice candidates
 
 1. Operator list + assignment picker (supervisor-lite) and a "new case" form.
-2. SignalR notifications with a ticket endpoint, then incoming-call events.
-3. Port the 3CX Call Control connector and place calls from the case row.
+2. SignalR notifications with a ticket endpoint.
+3. XAPI call history (`CallHistoryView`/CDR) merged with the local ledger.
 4. Partner batch ingestion with idempotency and run reports.

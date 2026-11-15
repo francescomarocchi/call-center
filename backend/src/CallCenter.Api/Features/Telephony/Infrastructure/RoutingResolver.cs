@@ -1,8 +1,10 @@
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Persistence;
+using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
 
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 public sealed record RoutingCase(
     int Id,
@@ -12,9 +14,17 @@ public sealed record RoutingCase(
     string? ExternalRef,
     string FirstName,
     string LastName,
-    string? TaxCode);
+    string? TaxCode,
+    DateTime CreatedAtUtc);
 
-public sealed record RoutingOperator(int Id, string DisplayName, string? Extension);
+public sealed record RoutingOperator(
+    int Id,
+    string DisplayName,
+    string? Extension,
+    int InsuranceId,
+    bool IsOnline,
+    bool IsBusy,
+    DateTime? LastCallAtUtc);
 
 public sealed record RoutingResolution(
     RoutingCase? Case,
@@ -22,12 +32,28 @@ public sealed record RoutingResolution(
     string Reason);
 
 /// <summary>
-/// Pure(ish) routing policy: caller phone -> open case -> owner, else the
-/// first active operator of the case insurance with a current extension.
+/// Routing policy: caller phone -> every assigned open matching case -> the
+/// first case that has an available operator. Unassigned cases are skipped.
+/// Availability requires an active operator with a current extension, an open
+/// browser session and no active call. Owners win over the insurance pool;
+/// among equals, the operator with the oldest last call is selected.
 /// </summary>
-public sealed class RoutingResolver(IServiceScopeFactory scopes)
+public sealed class RoutingResolver(
+    IServiceScopeFactory scopes,
+    RealtimeConnections realtime)
 {
-    public async Task<RoutingResolution> ResolveAsync(string phone, CancellationToken ct)
+    private static readonly List<CallLifecycle> BusyStatuses =
+    [
+        CallLifecycle.Dialing,
+        CallLifecycle.Ringing,
+        CallLifecycle.Active,
+        CallLifecycle.Held
+    ];
+
+    public async Task<RoutingResolution> ResolveAsync(
+        string phone,
+        CancellationToken ct,
+        IReadOnlyCollection<string>? allowedExtensions = null)
     {
         var digits = Digits(phone);
         if (digits.Length < 6)
@@ -44,7 +70,6 @@ public sealed class RoutingResolver(IServiceScopeFactory scopes)
             .AsNoTracking()
             .Where(c => c.Status != CaseStatus.Closed && EF.Functions.Like(c.Phone, $"%{suffix}"))
             .OrderByDescending(c => c.CreatedAtUtc)
-            .Take(5)
             .Select(c => new RoutingCase(
                 c.Id,
                 c.InsuranceId,
@@ -53,32 +78,29 @@ public sealed class RoutingResolver(IServiceScopeFactory scopes)
                 c.ExternalRef,
                 c.FirstName,
                 c.LastName,
-                c.TaxCode))
+                c.TaxCode,
+                c.CreatedAtUtc))
             .ToListAsync(ct);
 
-        var caseRow = candidates.FirstOrDefault(c =>
-            Digits(c.Phone).EndsWith(suffix, StringComparison.Ordinal));
+        var matchingCases = candidates
+            .Where(c => Digits(c.Phone).EndsWith(suffix, StringComparison.Ordinal))
+            .ToList();
 
-        if (caseRow is null)
+        if (matchingCases.Count == 0)
         {
             return new RoutingResolution(null, null, "NO_CASE");
         }
 
-        if (caseRow.AssignedOperatorId is int ownerId)
-        {
-            var owner = await LoadOperatorAsync(db, ownerId, caseRow.InsuranceId, ct);
-            if (owner is not null && !string.IsNullOrWhiteSpace(owner.Extension))
-            {
-                return new RoutingResolution(caseRow, owner, "CASE_OWNER");
-            }
-        }
+        var insuranceIds = matchingCases
+            .Select(c => c.InsuranceId)
+            .Distinct()
+            .ToList();
 
-        var pooled = await db.Operators
+        var operatorRows = await db.Operators
             .AsNoTracking()
             .Where(o => o.IsActive
-                && o.InsuranceId == caseRow.InsuranceId
+                && insuranceIds.Contains(o.InsuranceId)
                 && o.Extensions.Any(e => e.ValidToUtc == null))
-            .OrderBy(o => o.Id)
             .Select(o => new RoutingOperator(
                 o.Id,
                 o.DisplayName,
@@ -86,31 +108,105 @@ public sealed class RoutingResolver(IServiceScopeFactory scopes)
                     .Where(e => e.ValidToUtc == null)
                     .OrderByDescending(e => e.ValidFromUtc)
                     .Select(e => e.Extension)
-                    .FirstOrDefault()))
-            .FirstOrDefaultAsync(ct);
+                    .FirstOrDefault(),
+                o.InsuranceId,
+                false,
+                false,
+                null))
+            .ToListAsync(ct);
 
-        return pooled is not null && !string.IsNullOrWhiteSpace(pooled.Extension)
-            ? new RoutingResolution(caseRow, pooled, "INSURANCE_POOL")
-            : new RoutingResolution(caseRow, null, "NO_OPERATOR");
+        var operatorIds = operatorRows.Select(o => o.Id).ToList();
+        var busyOperatorIds = operatorIds.Count == 0
+            ? new List<int>()
+            : await db.CallRecords
+                .AsNoTracking()
+                .Where(r => r.OperatorId != null
+                    && operatorIds.Contains(r.OperatorId.Value)
+                    && r.EndedAtUtc == null
+                    && BusyStatuses.Contains(r.Status))
+                .Select(r => r.OperatorId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+
+        var lastCalls = operatorIds.Count == 0
+            ? new Dictionary<int, DateTime>()
+            : await db.CallRecords
+                .AsNoTracking()
+                .Where(r => r.OperatorId != null && operatorIds.Contains(r.OperatorId.Value))
+                .GroupBy(r => r.OperatorId!.Value)
+                .Select(g => new { OperatorId = g.Key, LastAt = g.Max(x => x.StartedAtUtc) })
+                .ToDictionaryAsync(x => x.OperatorId, x => x.LastAt, ct);
+
+        var busySet = busyOperatorIds.ToHashSet();
+        var availableOperators = operatorRows
+            .Select(o => o with
+            {
+                IsOnline = realtime.HasOperator(o.Id),
+                IsBusy = busySet.Contains(o.Id),
+                LastCallAtUtc = lastCalls.TryGetValue(o.Id, out var lastCall) ? lastCall : null
+            })
+            .ToList();
+
+        var allowed = allowedExtensions is { Count: > 0 }
+            ? allowedExtensions.Select(x => x.Trim()).ToHashSet(StringComparer.Ordinal)
+            : null;
+
+        return SelectBest(matchingCases, availableOperators, allowed)
+            ?? new RoutingResolution(matchingCases[0], null, "NO_OPERATOR");
     }
 
-    private static Task<RoutingOperator?> LoadOperatorAsync(
-        CallCenterDbContext db,
-        int operatorId,
-        int insuranceId,
-        CancellationToken ct) =>
-        db.Operators
-            .AsNoTracking()
-            .Where(o => o.Id == operatorId && o.IsActive && o.InsuranceId == insuranceId)
-            .Select(o => new RoutingOperator(
-                o.Id,
-                o.DisplayName,
-                o.Extensions
-                    .Where(e => e.ValidToUtc == null)
-                    .OrderByDescending(e => e.ValidFromUtc)
-                    .Select(e => e.Extension)
-                    .FirstOrDefault()))
-            .FirstOrDefaultAsync(ct);
+    internal static RoutingResolution? SelectBest(
+        IReadOnlyList<RoutingCase> cases,
+        IReadOnlyList<RoutingOperator> operators,
+        IReadOnlySet<string>? allowedExtensions = null)
+    {
+        var candidates = new List<RoutingCandidate>();
+
+        foreach (var caseRow in cases)
+        {
+            // Unassigned cases are never offered to the pool. An operator must
+            // first take ownership from the case list.
+            if (caseRow.AssignedOperatorId is null)
+            {
+                continue;
+            }
+
+            var eligible = operators
+                .Where(o => o.InsuranceId == caseRow.InsuranceId
+                    && o.IsOnline
+                    && !o.IsBusy
+                    && !string.IsNullOrWhiteSpace(o.Extension)
+                    && (allowedExtensions is null || allowedExtensions.Contains(o.Extension!)))
+                .ToList();
+
+            var owner = caseRow.AssignedOperatorId is int ownerId
+                ? eligible.FirstOrDefault(o => o.Id == ownerId)
+                : null;
+
+            if (owner is not null)
+            {
+                candidates.Add(new RoutingCandidate(caseRow, owner, IsOwner: true, "CASE_OWNER"));
+                continue;
+            }
+
+            candidates.AddRange(eligible.Select(o =>
+                new RoutingCandidate(caseRow, o, IsOwner: false, "INSURANCE_POOL")));
+        }
+
+        return candidates
+            .OrderBy(c => c.IsOwner ? 0 : 1)
+            .ThenBy(c => c.Operator.LastCallAtUtc ?? DateTime.MinValue)
+            .ThenByDescending(c => c.Case.CreatedAtUtc)
+            .ThenBy(c => c.Operator.Id)
+            .Select(c => new RoutingResolution(c.Case, c.Operator, c.Reason))
+            .FirstOrDefault();
+    }
 
     public static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());
+
+    private sealed record RoutingCandidate(
+        RoutingCase Case,
+        RoutingOperator Operator,
+        bool IsOwner,
+        string Reason);
 }

@@ -49,6 +49,7 @@ type EngineState = {
   outboundCall: OutboundCall | null;
   routingAlert: RoutingAlert | null;
   callsRevision: number;
+  companyRevision: number;
   theme: Theme;
   prompt: OperatorPrompt | null;
   promptBusy: boolean;
@@ -58,6 +59,7 @@ type EngineState = {
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => void;
   activate: (insuranceCode: string, extension: string) => Promise<void>;
+  changeCompany: (insuranceCode: string) => Promise<void>;
   changeExtension: (extension: string) => Promise<void>;
   loadCases: (filters: api.CaseFilters) => Promise<void>;
   assign: (caseId: number, operatorId: number | null) => Promise<void>;
@@ -65,11 +67,9 @@ type EngineState = {
   clearError: () => void;
   setSocketStatus: (status: SocketStatus) => void;
   handleRealtimeMessage: (message: unknown) => void;
-  dismissIncoming: () => void;
-  dismissOutbound: () => void;
   dismissAlert: () => void;
   toggleTheme: () => void;
-  answerPrompt: (value: string) => void;
+  answerPrompt: (value: string, caseId?: number | null) => boolean;
 };
 
 export const useEngineStore = create<EngineState>((set, get) => ({
@@ -86,6 +86,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
   outboundCall: null,
   routingAlert: null,
   callsRevision: 0,
+  companyRevision: 0,
   theme: getTheme(),
   prompt: null,
   promptBusy: false,
@@ -149,6 +150,21 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     }
   },
 
+  changeCompany: async (insuranceCode) => {
+    set({ error: null });
+    try {
+      const me = await api.setCompany(insuranceCode);
+      set({
+        me,
+        cases: [],
+        companyRevision: get().companyRevision + 1,
+        callsRevision: get().callsRevision + 1,
+      });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
   changeExtension: async (extension) => {
     set({ error: null });
     try {
@@ -197,6 +213,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
           status: 'Dialing',
           startedAtUtc: new Date().toISOString(),
         },
+        callsRevision: get().callsRevision + 1,
       });
     } catch (error) {
       set({ error: api.errorMessage(error) });
@@ -216,9 +233,19 @@ export const useEngineStore = create<EngineState>((set, get) => ({
 
     switch (message.type) {
       case 'hello': {
-        if (message.me) {
-          set({ me: message.me, meLoaded: true });
-        }
+        // Reconnect is authoritative: clear transient local state. The server
+        // immediately re-sends pending incoming calls and prompts that are
+        // still open; anything that ended while offline stays cleared.
+        set({
+          incomingCall: null,
+          outboundCall: null,
+          prompt: null,
+          promptBusy: false,
+          promptError: null,
+          // Force the call tables to reload from the server on reconnect.
+          callsRevision: get().callsRevision + 1,
+          ...(message.me ? { me: message.me, meLoaded: true } : {})
+        });
         break;
       }
       case 'telephony-status': {
@@ -232,6 +259,10 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         if (!callStatus) {
           break;
         }
+
+        // Every transition must refresh the server-rendered call tables.
+        // This was missing, so rows only changed on call-ended.
+        set({ callsRevision: get().callsRevision + 1 });
 
         const incoming = get().incomingCall;
         const matchesIncoming =
@@ -299,6 +330,18 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         }
         break;
       }
+      case 'call-dismissed': {
+        const current = get().incomingCall;
+        const matches =
+          current !== null &&
+          ((message.interactionId !== undefined && current.interactionId === message.interactionId) ||
+            (message.participantId !== undefined && current.participantId === message.participantId));
+
+        if (matches) {
+          set({ incomingCall: null });
+        }
+        break;
+      }
       case 'operator-prompt-result': {
         const current = get().prompt;
         if (current && message.requestId === current.requestId) {
@@ -333,10 +376,6 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     }
   },
 
-  dismissIncoming: () => set({ incomingCall: null }),
-
-  dismissOutbound: () => set({ outboundCall: null }),
-
   dismissAlert: () => set({ routingAlert: null }),
 
   toggleTheme: () => {
@@ -345,16 +384,17 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     set({ theme: next });
   },
 
-  answerPrompt: (value) => {
+  answerPrompt: (value, caseId = null) => {
     const current = get().prompt;
     if (!current || !value.trim()) {
-      return;
+      return false;
     }
 
     const sent = sendRealtime({
       type: 'operator-prompt-answer',
       requestId: current.requestId,
-      value: value.trim()
+      value: value.trim(),
+      caseId,
     });
 
     set(
@@ -362,5 +402,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         ? { promptBusy: true, promptError: null }
         : { promptError: 'WebSocket non connesso.' }
     );
+
+    return sent;
   },
 }));

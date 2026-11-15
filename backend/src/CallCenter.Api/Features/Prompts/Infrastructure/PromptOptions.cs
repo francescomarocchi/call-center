@@ -1,4 +1,4 @@
-namespace CallCenter.Api.Infrastructure.Prompts;
+namespace CallCenter.Api.Features.Prompts.Infrastructure;
 
 public sealed class PromptOptions
 {

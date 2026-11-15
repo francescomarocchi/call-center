@@ -1,5 +1,5 @@
-using CallCenter.Api.Infrastructure.Auth;
-using CallCenter.Api.Infrastructure.Persistence;
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 
 namespace CallCenter.Api.Features.Auth;
 

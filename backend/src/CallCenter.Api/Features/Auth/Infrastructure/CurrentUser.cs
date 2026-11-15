@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using System.Text.Encodings.Web;
 
-namespace CallCenter.Api.Infrastructure.Auth;
+namespace CallCenter.Api.Features.Auth.Infrastructure;
 
 public interface ICurrentUser
 {

@@ -6,9 +6,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 public sealed record ParticipantEvent(string Dn, int ParticipantId, bool Upserted);
+
+internal sealed record CallControlPacket(int EventType, string? Entity, JsonElement? AttachedData);
 
 /// <summary>
 /// Adapter around the 3CX Call Control WebSocket: envelope, RequestID
@@ -209,50 +211,94 @@ public sealed class CallControlConnection : IAsyncDisposable
         _sendLock.Dispose();
     }
 
+    internal static CallControlPacket? ParsePacket(byte[] packet)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(packet);
+            if (!document.RootElement.TryGetProperty("event", out var packetEvent)
+                || packetEvent.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var eventType = packetEvent.TryGetProperty("event_type", out var typeElement)
+                && typeElement.TryGetInt32(out var type)
+                    ? type
+                    : -1;
+
+            var entity = packetEvent.TryGetProperty("entity", out var entityElement)
+                && entityElement.ValueKind == JsonValueKind.String
+                    ? entityElement.GetString()
+                    : null;
+
+            JsonElement? attachedData = null;
+            if (packetEvent.TryGetProperty("attached_data", out var attached)
+                && attached.ValueKind == JsonValueKind.Object)
+            {
+                attachedData = attached.Clone();
+            }
+
+            return new CallControlPacket(eventType, entity, attachedData);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool TryParseParticipantEntity(
+        string? path,
+        out string dn,
+        out int participantId)
+    {
+        dn = string.Empty;
+        participantId = 0;
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        var match = EntityPattern.Match(path);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        dn = match.Groups[1].Value;
+        participantId = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        return true;
+    }
+
     private async Task HandlePacketAsync(
         byte[] packet,
         Func<ParticipantEvent, ValueTask> onEvent,
         CancellationToken ct)
     {
-        using var document = JsonDocument.Parse(packet);
-        if (!document.RootElement.TryGetProperty("event", out var packetEvent))
+        var parsed = ParsePacket(packet);
+        if (parsed is null)
         {
             return;
         }
 
-        var eventType = packetEvent.TryGetProperty("event_type", out var typeElement)
-            && typeElement.TryGetInt32(out var type)
-                ? type
-                : -1;
-
-        if (eventType == 4
-            && packetEvent.TryGetProperty("attached_data", out var attached)
-            && attached.ValueKind == JsonValueKind.Object)
+        if (parsed.EventType == 4 && parsed.AttachedData is { } attached)
         {
             CompleteRequest(attached);
             return;
         }
 
-        if (!packetEvent.TryGetProperty("entity", out var entityElement)
-            || entityElement.ValueKind != JsonValueKind.String)
+        if (parsed.Entity is null
+            || !TryParseParticipantEntity(parsed.Entity, out var dn, out var participantId))
         {
             return;
         }
 
-        var match = EntityPattern.Match(entityElement.GetString() ?? string.Empty);
-        if (!match.Success)
-        {
-            return;
-        }
-
-        var dn = match.Groups[1].Value;
-        var participantId = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-
-        if (eventType == 0)
+        if (parsed.EventType == 0)
         {
             await onEvent(new ParticipantEvent(dn, participantId, Upserted: true));
         }
-        else if (eventType == 1)
+        else if (parsed.EventType == 1)
         {
             await onEvent(new ParticipantEvent(dn, participantId, Upserted: false));
         }

@@ -1,12 +1,13 @@
 using System.Text.Json;
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Persistence;
-using CallCenter.Api.Infrastructure.Realtime;
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 /// <summary>
 /// Turns an incoming Call Control participant into a routing decision:
@@ -67,7 +68,7 @@ public sealed class IncomingCallRouter(
     {
         if (!options.Value.AutoRouteIncoming)
         {
-            // The 3CX Call Script owns routing in this mode; see /api/callflow.
+            // The PBX queue/script owns routing and uses POST /api/prompts.
             return;
         }
 
@@ -123,7 +124,6 @@ public sealed class IncomingCallRouter(
 
         if (RoutingResolver.Digits(phone).Length < 6)
         {
-            await RecordAsync(null, null, incoming, RoutingOutcome.NoOperator, "NO_CALLER_ID", null, ct);
             await AlertAsync("NO_CALLER_ID", incoming, null, "Caller number is empty or invalid.", ct);
             return;
         }
@@ -131,43 +131,19 @@ public sealed class IncomingCallRouter(
         var resolution = await resolver.ResolveAsync(phone, ct);
         if (resolution.Case is null)
         {
-            await RecordAsync(null, null, incoming, RoutingOutcome.NoOperator, "NO_CASE", null, ct);
             await AlertAsync("NO_CASE", incoming, null, "No open case matches the caller number.", ct);
             return;
         }
 
         if (resolution.Operator is null || string.IsNullOrWhiteSpace(resolution.Operator.Extension))
         {
-            var fallback = options.Value.FallbackExtension?.Trim();
-            if (!string.IsNullOrWhiteSpace(fallback))
-            {
-                try
-                {
-                    await RouteAsync(incoming, fallback, ct);
-                    await RecordAsync(resolution.Case, null, incoming, RoutingOutcome.Fallback, resolution.Reason, null, ct);
-                    await AlertAsync("FALLBACK", incoming, resolution.Case.Id,
-                        $"No operator available; routed to fallback {fallback}.", ct);
-                }
-                catch (Exception ex)
-                {
-                    await RecordAsync(resolution.Case, null, incoming, RoutingOutcome.Failed, resolution.Reason, ex.Message, ct);
-                    await AlertAsync("ROUTE_FAILED", incoming, resolution.Case.Id, ex.Message, ct);
-                }
-            }
-            else
-            {
-                await RecordAsync(resolution.Case, null, incoming, RoutingOutcome.NoOperator, resolution.Reason, null, ct);
-                await AlertAsync("NO_OPERATOR", incoming, resolution.Case.Id,
-                    "The case has no active operator with a current extension.", ct);
-            }
-
+            await HandleUnavailableOperatorAsync(resolution.Case, incoming, ct);
             return;
         }
 
         try
         {
             var result = await RouteAsync(incoming, resolution.Operator.Extension, ct);
-            await RecordAsync(resolution.Case, resolution.Operator, incoming, RoutingOutcome.Routed, resolution.Reason, null, ct);
             var recordId = await CreateInboundRecordAsync(incoming, resolution, ct);
 
             var view = new IncomingCallView(
@@ -222,9 +198,33 @@ public sealed class IncomingCallRouter(
         }
         catch (Exception ex)
         {
-            await RecordAsync(resolution.Case, resolution.Operator, incoming, RoutingOutcome.Failed, resolution.Reason, ex.Message, ct);
             await AlertAsync("ROUTE_FAILED", incoming, resolution.Case.Id, ex.Message, ct);
             logger.LogError(ex, "Failed to route incoming call from {Phone}.", incoming.Phone);
+        }
+    }
+
+    private async Task HandleUnavailableOperatorAsync(
+        RoutingCase caseRow,
+        IncomingState incoming,
+        CancellationToken ct)
+    {
+        var fallback = options.Value.FallbackExtension?.Trim();
+        if (string.IsNullOrWhiteSpace(fallback))
+        {
+            await AlertAsync("NO_OPERATOR", incoming, caseRow.Id,
+                "The case has no active operator with a current extension.", ct);
+            return;
+        }
+
+        try
+        {
+            await RouteAsync(incoming, fallback, ct);
+            await AlertAsync("FALLBACK", incoming, caseRow.Id,
+                $"No operator available; routed to fallback {fallback}.", ct);
+        }
+        catch (Exception ex)
+        {
+            await AlertAsync("ROUTE_FAILED", incoming, caseRow.Id, ex.Message, ct);
         }
     }
 
@@ -492,7 +492,7 @@ public sealed class IncomingCallRouter(
         }
     }
 
-    private static CallLifecycle MapLifecycle(string? status) =>
+    internal static CallLifecycle MapLifecycle(string? status) =>
         status?.ToLowerInvariant() switch
         {
             "connected" or "answered" or "talking" or "established" => CallLifecycle.Active,
@@ -500,42 +500,6 @@ public sealed class IncomingCallRouter(
             "ringing" => CallLifecycle.Ringing,
             _ => CallLifecycle.Dialing
         };
-
-    private async Task RecordAsync(
-        RoutingCase? caseRow,
-        RoutingOperator? operatorTarget,
-        IncomingState incoming,
-        RoutingOutcome outcome,
-        string reason,
-        string? error,
-        CancellationToken ct)
-    {
-        try
-        {
-            using var scope = scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
-            db.RoutingDecisions.Add(new RoutingDecision
-            {
-                CaseId = caseRow?.Id,
-                InsuranceId = caseRow?.InsuranceId,
-                OperatorId = operatorTarget?.Id,
-                Extension = operatorTarget?.Extension,
-                CallerPhone = incoming.Phone,
-                Did = incoming.Did,
-                Reason = reason,
-                Outcome = outcome,
-                ParticipantId = incoming.ParticipantId,
-                CallId = incoming.CallId == 0 ? null : incoming.CallId,
-                Error = error is { Length: > 500 } ? error[..500] : error,
-                CreatedAtUtc = DateTime.UtcNow
-            });
-            await db.SaveChangesAsync(ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not persist the routing decision.");
-        }
-    }
 
     private Task AlertAsync(
         string reason,
@@ -555,7 +519,7 @@ public sealed class IncomingCallRouter(
             },
             ct);
 
-    private static bool IsRoutable(string? status) =>
+    internal static bool IsRoutable(string? status) =>
         status is not null
         && (status.Equals("Ringing", StringComparison.OrdinalIgnoreCase)
             || status.Equals("Connected", StringComparison.OrdinalIgnoreCase)

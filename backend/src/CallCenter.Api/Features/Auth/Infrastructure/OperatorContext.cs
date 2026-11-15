@@ -1,7 +1,9 @@
-using CallCenter.Api.Domain;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
 using Microsoft.EntityFrameworkCore;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 
-namespace CallCenter.Api.Infrastructure.Persistence;
+namespace CallCenter.Api.Features.Auth.Infrastructure;
 
 public static class OperatorContext
 {

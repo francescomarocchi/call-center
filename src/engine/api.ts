@@ -61,6 +61,11 @@ export async function setExtension(extension: string): Promise<Me> {
   return data;
 }
 
+export async function setCompany(insuranceCode: string): Promise<Me> {
+  const { data } = await http.put<Me>('/me/company', { insuranceCode });
+  return data;
+}
+
 export type CaseFilters = {
   assignedToMe: boolean;
   status: string;

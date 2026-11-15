@@ -1,4 +1,4 @@
-using CallCenter.Api.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 
 namespace CallCenter.Api.Tests;
 

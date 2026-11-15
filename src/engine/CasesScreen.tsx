@@ -21,7 +21,9 @@ export function CasesScreen() {
   const cases = useEngineStore((s) => s.cases);
   const loadingCases = useEngineStore((s) => s.loadingCases);
   const loadCases = useEngineStore((s) => s.loadCases);
+  const companyRevision = useEngineStore((s) => s.companyRevision);
   const assign = useEngineStore((s) => s.assign);
+  const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
 
   const [assignedToMe, setAssignedToMe] = useState(false);
   const [status, setStatus] = useState('');
@@ -33,7 +35,7 @@ export function CasesScreen() {
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [assignedToMe, status, search, loadCases]);
+  }, [assignedToMe, status, search, loadCases, companyRevision]);
 
   const mineCount = useMemo(
     () => cases.filter((item) => item.assignedOperatorId === me?.id).length,
@@ -101,6 +103,7 @@ export function CasesScreen() {
           <thead>
             <tr>
               <th>Pratica</th>
+              <th>Compagnia</th>
               <th>Cittadino</th>
               <th>Contatto</th>
               <th>Priorità</th>
@@ -112,13 +115,13 @@ export function CasesScreen() {
           <tbody>
             {loadingCases ? (
               <tr>
-                <td colSpan={7} className="cc-empty">
+                <td colSpan={8} className="cc-empty">
                   Caricamento…
                 </td>
               </tr>
             ) : cases.length === 0 ? (
               <tr>
-                <td colSpan={7} className="cc-empty">
+                <td colSpan={8} className="cc-empty">
                   Nessuna pratica con questi filtri.
                 </td>
               </tr>
@@ -132,6 +135,9 @@ export function CasesScreen() {
                         <strong>{item.externalRef ?? `#${item.id}`}</strong>
                       </a>
                       <small className="cc-muted">#{item.id}</small>
+                    </td>
+                    <td>
+                      <span className="cc-badge">{item.insuranceCode}</span>
                     </td>
                     <td>
                       <strong>
@@ -161,6 +167,8 @@ export function CasesScreen() {
                         <button
                           type="button"
                           className="cc-secondary cc-small"
+                          disabled={busy}
+                          title={busy ? 'Chiamata in corso' : undefined}
                           onClick={() => void assign(item.id, null)}
                         >
                           Rilascia
@@ -169,6 +177,8 @@ export function CasesScreen() {
                         <button
                           type="button"
                           className="cc-primary cc-small"
+                          disabled={busy}
+                          title={busy ? 'Chiamata in corso' : undefined}
                           onClick={() => void assign(item.id, me.id)}
                         >
                           Assegna a me

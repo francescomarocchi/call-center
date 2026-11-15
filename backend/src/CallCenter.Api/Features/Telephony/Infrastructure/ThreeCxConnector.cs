@@ -1,8 +1,8 @@
 using System.Threading.Channels;
-using CallCenter.Api.Infrastructure.Realtime;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 /// <summary>
 /// Owns the single active Call Control connection: token, socket, reconnect

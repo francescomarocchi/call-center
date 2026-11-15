@@ -1,4 +1,8 @@
-namespace CallCenter.Api.Domain;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
+
+namespace CallCenter.Api.Features.Calls.Domain;
 
 public enum CallDirection
 {

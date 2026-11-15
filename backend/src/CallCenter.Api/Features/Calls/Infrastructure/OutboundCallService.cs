@@ -1,11 +1,14 @@
 using System.Text.Json;
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Persistence;
-using CallCenter.Api.Infrastructure.Realtime;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Calls.Infrastructure;
 
 /// <summary>
 /// Places an outbound call from the operator's current extension and tracks it
@@ -15,6 +18,7 @@ namespace CallCenter.Api.Infrastructure.Telephony;
 public sealed class OutboundCallService(
     IServiceScopeFactory scopes,
     ThreeCxTokenProvider tokens,
+    ActiveCallsService activeCalls,
     RealtimeConnections realtime,
     IOptions<TelephonyOptions> options,
     ILogger<OutboundCallService> logger)
@@ -104,7 +108,15 @@ public sealed class OutboundCallService(
             },
             ct);
 
-        _ = Task.Run(() => TrackAsync(connection, record.Id, op.Id, extension, CancellationToken.None), CancellationToken.None);
+        _ = Task.Run(
+            () => TrackAsync(
+                connection,
+                record.Id,
+                op.Id,
+                extension,
+                caseFile.Phone,
+                CancellationToken.None),
+            CancellationToken.None);
         return record;
     }
 
@@ -113,6 +125,7 @@ public sealed class OutboundCallService(
         long recordId,
         int operatorId,
         string extension,
+        string phone,
         CancellationToken appStopping)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(appStopping);
@@ -131,6 +144,74 @@ public sealed class OutboundCallService(
             while (!timeout.IsCancellationRequested && connection.IsOpen)
             {
                 await Task.Delay(PollInterval, timeout.Token);
+
+                // XAPI ActiveCalls is the reliable source for calls on user
+                // extensions; the Call Control participant endpoint only sees
+                // the application DN on this PBX.
+                var active = await activeCalls.GetActiveCallsAsync(timeout.Token);
+                if (active is not null)
+                {
+                    var activeMatch = ActiveCallsService.Find(
+                        active,
+                        extension,
+                        phone,
+                        allowPhoneOnly: true);
+                    if (activeMatch is null)
+                    {
+                        if (seenLegs)
+                        {
+                            break;
+                        }
+
+                        if (DateTime.UtcNow - noLegSince > NoLegGrace)
+                        {
+                            failed = true;
+                            break;
+                        }
+
+                        continue;
+                    }
+
+                    seenLegs = true;
+                    callId ??= activeMatch.Id;
+
+                    var activeStatus = MapActiveStatus(activeMatch.Status);
+                    if (activeStatus == CallLifecycle.Active && answeredAt is null)
+                    {
+                        answeredAt = activeMatch.EstablishedAt ?? DateTime.UtcNow;
+                    }
+
+                    if (activeStatus != lastStatus)
+                    {
+                        logger.LogInformation(
+                            "Outbound {RecordId}: XAPI {RawStatus} -> {Status}.",
+                            recordId,
+                            activeMatch.Status,
+                            activeStatus);
+                        lastStatus = activeStatus;
+                        await UpdateAsync(
+                            recordId,
+                            activeStatus,
+                            answeredAt,
+                            null,
+                            null,
+                            callId,
+                            null,
+                            timeout.Token);
+                        await realtime.SendToOperatorAsync(
+                            operatorId,
+                            new
+                            {
+                                type = "call-state",
+                                recordId,
+                                callId,
+                                status = activeStatus.ToString()
+                            },
+                            timeout.Token);
+                    }
+
+                    continue;
+                }
 
                 JsonElement? response;
                 try
@@ -290,7 +371,7 @@ public sealed class OutboundCallService(
         }
     }
 
-    private static List<OutboundParticipant> ExtractParticipants(JsonElement? response, string extension)
+    internal static List<OutboundParticipant> ExtractParticipants(JsonElement? response, string extension)
     {
         var result = new List<OutboundParticipant>();
         if (response is not { ValueKind: JsonValueKind.Array } entries)
@@ -300,6 +381,11 @@ public sealed class OutboundCallService(
 
         foreach (var entry in entries.EnumerateArray())
         {
+            if (entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
             if (!entry.TryGetProperty("dn", out var dn)
                 || dn.ValueKind != JsonValueKind.String
                 || !string.Equals(dn.GetString(), extension, StringComparison.OrdinalIgnoreCase))
@@ -315,6 +401,11 @@ public sealed class OutboundCallService(
 
             foreach (var participant in participants.EnumerateArray())
             {
+                if (participant.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
                 result.Add(new OutboundParticipant(
                     ReadInt(participant, "id"),
                     ReadLong(participant, "callid"),
@@ -325,14 +416,25 @@ public sealed class OutboundCallService(
         return result;
     }
 
-    private static CallLifecycle MapStatus(IReadOnlyList<OutboundParticipant> participants)
+    internal static CallLifecycle MapActiveStatus(string? status) =>
+        status?.ToLowerInvariant() switch
+        {
+            "connected" or "answered" or "talking" or "established" or "active"
+                => CallLifecycle.Active,
+            "hold" or "held" => CallLifecycle.Held,
+            "ringing" => CallLifecycle.Ringing,
+            _ => CallLifecycle.Dialing
+        };
+
+    internal static CallLifecycle MapStatus(IReadOnlyList<OutboundParticipant> participants)
     {
         var statuses = participants.Select(x => x.Status ?? string.Empty).ToArray();
 
         if (statuses.Any(s => s.Equals("Connected", StringComparison.OrdinalIgnoreCase)
             || s.Equals("Answered", StringComparison.OrdinalIgnoreCase)
             || s.Equals("Talking", StringComparison.OrdinalIgnoreCase)
-            || s.Equals("Established", StringComparison.OrdinalIgnoreCase)))
+            || s.Equals("Established", StringComparison.OrdinalIgnoreCase)
+            || s.Equals("Active", StringComparison.OrdinalIgnoreCase)))
         {
             return CallLifecycle.Active;
         }
@@ -372,5 +474,5 @@ public sealed class OutboundCallService(
             ? number
             : null;
 
-    private sealed record OutboundParticipant(int? Id, long? CallId, string? Status);
+    internal sealed record OutboundParticipant(int? Id, long? CallId, string? Status);
 }

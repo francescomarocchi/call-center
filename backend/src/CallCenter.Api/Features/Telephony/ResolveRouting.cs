@@ -1,4 +1,4 @@
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 
 namespace CallCenter.Api.Features.Telephony;
 
@@ -27,7 +27,10 @@ public static class ResolveRouting
             lastName = resolution.Case?.LastName,
             operatorId = resolution.Operator?.Id,
             operatorName = resolution.Operator?.DisplayName,
-            extension = resolution.Operator?.Extension
+            extension = resolution.Operator?.Extension,
+            operatorOnline = resolution.Operator?.IsOnline,
+            operatorBusy = resolution.Operator?.IsBusy,
+            lastCallAtUtc = resolution.Operator?.LastCallAtUtc
         });
     }
 }

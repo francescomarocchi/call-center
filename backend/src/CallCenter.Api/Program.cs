@@ -1,17 +1,16 @@
 using CallCenter.Api.Features.Auth;
-using CallCenter.Api.Features.Callflow;
 using CallCenter.Api.Features.Cases;
 using CallCenter.Api.Features.Calls;
 using CallCenter.Api.Features.Insurances;
 using CallCenter.Api.Features.Prompts;
 using CallCenter.Api.Features.Telephony;
-using CallCenter.Api.Infrastructure.Auth;
-using CallCenter.Api.Infrastructure.Callflow;
-using CallCenter.Api.Infrastructure.Persistence;
-using CallCenter.Api.Infrastructure.Prompts;
-using CallCenter.Api.Infrastructure.Realtime;
-using CallCenter.Api.Infrastructure.Seed;
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Prompts.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
+using CallCenter.Api.Features.Telephony.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Seed;
+using CallCenter.Api.Features.Calls.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -35,8 +34,6 @@ builder.Services.AddDbContext<CallCenterDbContext>(options =>
 
 builder.Services.Configure<TelephonyOptions>(
     builder.Configuration.GetSection(TelephonyOptions.SectionName));
-builder.Services.Configure<CallflowOptions>(
-    builder.Configuration.GetSection(CallflowOptions.SectionName));
 builder.Services.Configure<PromptOptions>(
     builder.Configuration.GetSection(PromptOptions.SectionName));
 builder.Services.AddHttpClient("threecx");
@@ -48,7 +45,9 @@ builder.Services.AddSingleton<RealtimeConnections>();
 builder.Services.AddSingleton<IncomingCallRegistry>();
 builder.Services.AddSingleton<IncomingCallRouter>();
 builder.Services.AddSingleton<OutboundCallService>();
-builder.Services.AddSingleton<CallflowService>();
+builder.Services.AddSingleton<ActiveCallHangupService>();
+builder.Services.AddSingleton<InboundCallTracker>();
+builder.Services.AddSingleton<ActiveCallsService>();
 builder.Services.AddSingleton<PromptManager>();
 builder.Services.AddSingleton<RealtimeHub>();
 builder.Services.AddHostedService<ThreeCxConnector>();
@@ -149,6 +148,7 @@ app.Map("/ws", branch =>
 var api = app.MapGroup("/api");
 api.MapGet("/me", GetMe.Handle);
 api.MapPost("/me/activate", ActivateMe.Handle);
+api.MapPut("/me/company", SetMyCompany.Handle);
 api.MapPut("/me/extension", SetMyExtension.Handle);
 
 api.MapGet("/insurances", ListInsurances.Handle);
@@ -160,23 +160,15 @@ api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
 
 api.MapGet("/telephony/status", GetTelephonyStatus.Handle);
 api.MapGet("/telephony/resolve", ResolveRouting.Handle);
+api.MapGet("/telephony/participants", GetParticipants.Handle);
+api.MapGet("/telephony/active-calls", GetActiveCalls.Handle);
 
 api.MapGet("/calls", ListCalls.Handle);
 api.MapPost("/calls/outbound", StartOutboundCall.Handle);
+api.MapPost("/calls/hangup", HangupCall.Handle);
 
 // PBX-facing prompt endpoint (same path/contract as the old BFF).
 api.MapPost("/prompts", PostPrompt.Handle).AllowAnonymous();
-
-// Contract used by the 3CX Call Script. The script has no user identity, so
-// these endpoints are anonymous and guarded by Callflow:ApiKey.
-foreach (var prefix in new[] { "/api/callflow", "/v1/callflow" })
-{
-    var callflow = app.MapGroup(prefix).AllowAnonymous();
-    callflow.MapPost("/calls", CallflowEndpoints.Register);
-    callflow.MapGet("/calls/{interactionId:guid}/decision", CallflowEndpoints.Decision);
-    callflow.MapPost("/calls/{interactionId:guid}/events", CallflowEndpoints.Events);
-    callflow.MapPost("/calls/{interactionId:guid}/end", CallflowEndpoints.End);
-}
 
 await InitializeDatabaseAsync(app);
 

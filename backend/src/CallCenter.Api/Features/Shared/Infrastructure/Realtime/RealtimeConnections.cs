@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
 
-namespace CallCenter.Api.Infrastructure.Realtime;
+namespace CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 
 /// <summary>
 /// Registry of authenticated operator sockets. Messages are addressed to one

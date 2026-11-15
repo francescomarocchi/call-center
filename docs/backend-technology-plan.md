@@ -15,7 +15,7 @@ This document turns the v0.2 requirements into a concrete backend plan: what to 
 | Area | Decision | Confidence |
 |---|---|---|
 | Backend language | **C# on .NET 10**, as a **standalone service in this repository** — no changes to `mycarsafe-ng-be` | High |
-| Backend shape | One service, **vertical slices**: `Features/Cases`, `Features/Operators`, `Features/Auth`, each with endpoint + handler + DTOs; shared infrastructure only | High |
+| Backend shape | One service, **vertical slices**: `Features/Auth`, `Cases`, `Calls`, `Insurances`, `Prompts`, `Telephony`, each with endpoint + Domain + Infrastructure; shared cross-cutting pieces only | High |
 | Telephony connector | **Port to C# later**, as a separate host inside this repo; the Node PoC remains the reference until then | Medium-high |
 | Frontend | **Keep React/TypeScript**; no rewrite. No server-state library by default | High |
 | Realtime | **Raw authenticated WebSocket** at `/ws` (slice 1); SignalR optional later at scale | High |
@@ -26,7 +26,7 @@ This document turns the v0.2 requirements into a concrete backend plan: what to 
 | Messaging | Outbox + SQS later; not in the first slice | Deferred |
 | Migration | Strangler **within this repo**: new C# service beside the Node PoC, then retire Node | High |
 
-**One-line answer:** yes, build the backend in C# — but as a self-contained service in `call-center`, not inside `mycarsafe-ng-be`. The first slice is MySQL + one API + the React app under Docker Compose, with cases, operators and extension assignment. The Node BFF stays until the C# service covers telephony; after that, Node is retired.
+**One-line answer:** yes, build the backend in C# — as a self-contained service in `call-center`, not inside `mycarsafe-ng-be`. The current slice is MySQL + one API + the React app under Docker Compose, with cases, operators, extension assignment and the 3CX connector. The temporary Node BFF has been retired.
 
 ---
 
@@ -40,7 +40,7 @@ This document turns the v0.2 requirements into a concrete backend plan: what to 
 4. **Independent lifecycle.** The contact center has different release cadence, data and risk from the CRM. A standalone service in this repository can ship its own Docker Compose, migrations and tests without dragging the CRM platform along.
 5. **Domain fit.** Partner rules, schedules and routing are stateful, validation-heavy logic. Nullable reference types, analyzers and warnings-as-errors help.
 6. **3CX ecosystem.** Call Scripts are C#, and 3CX integration samples and escalation paths are .NET-oriented.
-7. **One runtime in the end.** The target is a single C# backend; the Node BFF is transitional and will be retired.
+7. **One runtime in the end.** The target is a single C# backend; the temporary Node BFF has been retired.
 
 ### 2.2 What it does not fix
 
@@ -104,39 +104,34 @@ Keep them as separate modules/folders with separate DTOs. Do **not** expose EF e
 
 ```text
 backend/
-  CallCenter.sln
+  CallCenter.slnx
   src/CallCenter.Api/
     Program.cs
     Features/
-      Auth/            # /me, token handoff, "my extension" assignment
-        GetMe.cs
-        SetMyExtension.cs
-      Cases/           # case list/detail/create
-        ListCases.cs
-        GetCase.cs
-        CreateCase.cs
-      Operators/       # operator lookup, extension map
-        ListOperators.cs
-    Infrastructure/
-      Persistence/     # CallCenterDbContext, entity configs, migrations
-      Auth/            # JWT validation, dev-auth switch, current-user accessor
-      Errors/          # ProblemDetails mapping
+      Auth/            endpoint + Domain/ + Infrastructure/
+      Cases/           endpoint + Domain/
+      Calls/           endpoint + Domain/ + Infrastructure/
+      Insurances/      endpoint + Domain/
+      Prompts/         endpoint + Domain/ + Infrastructure/
+      Telephony/       endpoint + Domain/ + Infrastructure/
+      Shared/          Domain/ + Infrastructure/ (persistence, realtime, seed)
     appsettings.json
   tests/CallCenter.Api.Tests/
   Dockerfile
-src/                   # existing Vite app at the repository root (engine UI in src/engine)
+src/                   # Vite app at the repository root (operator UI in src/engine)
 docker-compose.yml
 ```
 
 Rules for the vertical slices:
 
-- One folder per use case, containing endpoint, request/response DTOs, handler and validation. No shared service layer for feature logic.
+- One folder per feature, containing endpoint, request/response DTOs, handler, validation and its own `Domain/` and `Infrastructure/`.
 - Cross-feature access goes through the DbContext or a small query function, not through another feature's handler.
+- `Features/Shared/` holds only truly cross-cutting technical concerns (persistence, realtime, seeding, shared validation).
 - `Infrastructure/` holds only technical concerns. No domain rules there.
 - No MediatR, no AutoMapper, no repository-per-entity. Minimal APIs, handlers as static/instance classes, EF Core directly.
 - Each slice has at least one test; the decision-heavy ones get table tests.
 
-The frontend stays React/TypeScript. Reuse the existing `src/api.ts` style (a small typed client) and Zustand; do not add a server-state library by default.
+The frontend stays React/TypeScript. Reuse the existing `src/engine/api.ts` style (a small typed client) and Zustand; do not add a server-state library by default.
 
 ---
 
@@ -213,7 +208,7 @@ SignalR is the lowest-risk choice for this team and stack: it gives connection m
 Browsers cannot set an `Authorization` header on `new WebSocket()`. Supported patterns:
 
 1. **Short-lived ticket (recommended).** `POST /v1/realtime/ticket` with the Cognito bearer token returns a single-use, 60-second ticket bound to the user/tenant. The client connects to `/hubs/cc?ticket=…` (or sends it as a SignalR `accessTokenFactory` value). The ticket is consumed in Redis on connect. No long-lived token in URLs/logs.
-2. **Same-site `HttpOnly` cookie.** Simple if the workspace and API share a site; requires CSRF thought and complicates microfrontend embedding (the current dialer is embeddable).
+2. **Same-site `HttpOnly` cookie.** Simple if the workspace and API share a site; requires CSRF thought if the UI is ever embedded in another host.
 3. **Subprotocol / `access_token` query.** Avoid; tokens leak into access logs and browser history.
 
 Validate at connect **and** on every hub invocation: user id, groups, partner scope. Reject anonymous and expired connections. Disconnect on token expiry.
@@ -256,9 +251,9 @@ React is not the problem. Real-time bugs usually come from putting server state 
 
 ## 8. Porting the telephony connector
 
-The Node implementation is the specification. Port behaviour, not file structure.
+The retired Node implementation was the specification for the port. Behaviour was ported, not file structure.
 
-| Current (`server/`) | Target (`CallCenter.Telephony`) | Notes |
+| Original Node module | Current C# area | Notes |
 |---|---|---|
 | `auth/token-provider.ts` | `Auth/ThreeCxTokenProvider` | Client credentials, refresh, one issuer, no parallel token calls |
 | `callcontrol/connection.ts` | `Connection/ThreeCxConnection` | `ClientWebSocket`, reconnect with backoff, observer/event stream |
@@ -280,9 +275,9 @@ Non-negotiables:
 
 Testing:
 
-- Convert captured 3CX packets into golden fixtures and run the same assertions as the Node suites.
-- Replay a recorded call session through the C# state machine and diff the resulting `Interaction` against the Node journal.
-- Do **not** run Node and .NET connectors live in parallel: two token issuers break the integration. Parallelism is at fixture/replay level.
+- Convert captured 3CX packets into golden fixtures and keep the migrated xUnit assertions.
+- Replay a recorded call session through the C# state machine and assert the resulting call record.
+- Do **not** run two connectors live in parallel: two token issuers break the integration. Parallelism is at fixture/replay level.
 
 ---
 
@@ -314,9 +309,6 @@ Testing:
 | PUT | `/v1/presence` | Set availability |
 | POST | `/v1/realtime/ticket` | Single-use WebSocket ticket |
 | POST | `/v1/prompts/{id}/answer` | Operator prompt response |
-| POST | `/v1/callflow/calls` | 3CX: register call (HMAC) |
-| GET | `/v1/callflow/calls/{id}/decision` | 3CX: routing decision (HMAC) |
-| POST | `/v1/callflow/calls/{id}/events` | 3CX: route attempt/outcome (HMAC) |
 | POST | `/v1/admin/partners/{id}/rules` | New rule version |
 | POST | `/v1/admin/intake/{partnerId}/runs` | Trigger/monitor ingestion |
 
@@ -336,13 +328,13 @@ Conventions: `ProblemDetails` errors, `Idempotency-Key` on POSTs that create sid
 | Machine → machine (PDX, CRM) | Cognito client-credentials or signed requests; never user tokens |
 | Storage | Encryption at rest, TLS in transit, per-tenant audit |
 
-Mandatory negative tests: partner A token on partner B case/thread/report/transcript; anonymous hub connect; expired ticket reuse; callflow request with stale/faulty signature.
+Mandatory negative tests: partner A token on partner B case/thread/report/transcript; anonymous hub connect; expired ticket reuse; prompt request with stale/faulty credentials.
 
 ---
 
 ## 12. Observability and operations
 
-- **One trace per call:** `callflow.register → decision → route attempt → interaction upsert → notification`. Propagate `interactionId` and `correlationId`.
+- **One trace per call:** `prompt/route attempt → interaction upsert → notification`. Propagate `interactionId` and `correlationId`.
 - Metrics: decision latency p50/p95, route success/failure by reason, WS connections, notification latency, presence age, intake accepted/rejected, reconciliation mismatches, 3CX reconnect count, token refresh failures.
 - Alerts: connector down, 3CX disconnected > 1 min, decision p95 > 500 ms, intake run failed/late, Redis down, hub auth failures spike, cross-tenant 403 spike.
 - Health: `/health/live` and `/health/ready`; connector readiness includes socket + token state and leader lock ownership.
@@ -357,7 +349,7 @@ Mandatory negative tests: partner A token on partner B case/thread/report/transc
 | Unit | Rule evaluation, candidate ordering, reason codes, state machines, schedule/overdue | xUnit |
 | Property/table | Decision table: same inputs ⇒ same ordered targets; no ineligible operator ever selected | xUnit + generated cases |
 | Integration | Repositories, tenancy filters, idempotency, outbox, migrations | Testcontainers MySQL |
-| Contract | 3CX wire fixtures, callflow API, SignalR message schema | WireMock + snapshot tests |
+| Contract | 3CX wire fixtures, prompt API, SignalR message schema | WireMock + snapshot tests |
 | End-to-end | Browser connects with ticket, receives incoming event, opens thread, places call | Playwright against a stub connector |
 | Load | Decision p95 under N concurrent calls; 200 WS clients fan-out | k6 |
 | Migration parity | Replay recorded sessions; C# ledger equals Node journal | custom harness + golden files |
@@ -441,16 +433,27 @@ Delivered in this repository:
 - Operator flow: activate (insurance + extension), change extension daily (history kept),
   list cases scoped to the operator's insurance, filter “only mine”, assign/unassign.
 - Telephony: C# OAuth + Call Control listener + reconnect, incoming participant lookup,
-  case/operator/extension resolution, `routeto`, `routing_decisions` audit.
+  case/operator/extension resolution, `routeto`.
 - Outbound: `makecall` from the operator's current extension, per-call socket and polling,
   `call_records` ledger (dialing/ringing/active/held/ended, duration).
-- PBX prompt API: `POST /api/prompts` ported 1:1 from the Node BFF (HTTP request
-  held open, operator popup over `/ws`, first answer wins, `PROMPT_API_TOKEN`).
-- Call Script decision API: `/api/callflow` (and `/v1/callflow`) with register,
-  decision, events and end; idempotent, `X-Callflow-Key`, `callflow_sessions`
-  audit, and `PBX_AUTOROUTE` to choose the routing owner.
+- PBX prompt API: `POST /api/prompts` with targeted consent — resolve
+  `meta.caller → case → operator`, prompt only that operator (Accept/Decline),
+  open the case in the UI, return the extension to the script on accept, non-2xx
+  on decline so the script falls back.
+- Routing ownership: `PBX_AUTOROUTE=true` lets the C# listener route; `false` leaves
+  routing to the PBX queue/script, which calls `POST /api/prompts`.
 - Realtime: authenticated `/ws`, per-operator delivery, incoming/call-state/call-ended,
   telephony status, reconnect with pending-call replay.
+- Operator busy state: consent acceptance marks the operator in-call, disables
+  assign/release/call/extension actions, and is released by `dismiss-call`
+  (inbound, manual) or `call-ended` (outbound).
+- Hangup/reject: `POST /api/calls/hangup` drops the participant on the
+  operator's extension (`drop`), for both inbound consent calls and outbound
+  calls; 3CX refusal is surfaced as an error.
+- Inbound ledger: consent accept creates an inbound `call_records` row;
+  `InboundCallTracker` polls the extension and updates
+  Ringing/Active/Held/Ended, answer time and duration, then clears the busy
+  state. Calls that never appear within 20s become `Failed`.
 - Seed data (3 insurances, 8 citizens with phone numbers) and 18 unit tests.
 
 Not yet: queue routing/callbacks, XAPI/CDR import for calls made outside the app,

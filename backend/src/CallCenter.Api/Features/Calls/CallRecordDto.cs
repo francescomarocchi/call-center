@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
-using CallCenter.Api.Domain;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Calls.Domain;
 
 namespace CallCenter.Api.Features.Calls;
 

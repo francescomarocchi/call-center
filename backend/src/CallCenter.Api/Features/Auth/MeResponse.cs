@@ -1,5 +1,6 @@
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Persistence;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Auth;
@@ -14,7 +15,10 @@ public sealed record MeResponse(
     InsuranceRef Insurance,
     bool IsActive)
 {
-    public static async Task<MeResponse> CreateAsync(CallCenterDbContext db, Operator op, CancellationToken ct)
+    public static async Task<MeResponse> CreateAsync(
+        CallCenterDbContext db,
+        Operator op,
+        CancellationToken ct)
     {
         var extension = await db.OperatorExtensions
             .Where(x => x.OperatorId == op.Id && x.ValidToUtc == null)

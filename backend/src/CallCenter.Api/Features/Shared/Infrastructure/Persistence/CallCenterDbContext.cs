@@ -1,7 +1,10 @@
-using CallCenter.Api.Domain;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
 using Microsoft.EntityFrameworkCore;
 
-namespace CallCenter.Api.Infrastructure.Persistence;
+namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 
 public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> options) : DbContext(options)
 {
@@ -9,9 +12,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<Operator> Operators => Set<Operator>();
     public DbSet<OperatorExtension> OperatorExtensions => Set<OperatorExtension>();
     public DbSet<CaseFile> Cases => Set<CaseFile>();
-    public DbSet<RoutingDecision> RoutingDecisions => Set<RoutingDecision>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
-    public DbSet<CallflowSession> CallflowSessions => Set<CallflowSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -74,32 +75,6 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<RoutingDecision>(entity =>
-        {
-            entity.ToTable("routing_decisions");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.CallerPhone).HasMaxLength(32).IsRequired();
-            entity.Property(x => x.Did).HasMaxLength(32);
-            entity.Property(x => x.Extension).HasMaxLength(16);
-            entity.Property(x => x.Reason).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(24);
-            entity.Property(x => x.Error).HasMaxLength(512);
-            entity.HasIndex(x => x.CreatedAtUtc);
-            entity.HasIndex(x => x.CallerPhone);
-            entity.HasOne(x => x.Case)
-                .WithMany()
-                .HasForeignKey(x => x.CaseId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne(x => x.Operator)
-                .WithMany()
-                .HasForeignKey(x => x.OperatorId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne(x => x.Insurance)
-                .WithMany()
-                .HasForeignKey(x => x.InsuranceId)
-                .OnDelete(DeleteBehavior.SetNull);
-        });
-
         modelBuilder.Entity<CallRecord>(entity =>
         {
             entity.ToTable("call_records");
@@ -126,36 +101,5 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        modelBuilder.Entity<CallflowSession>(entity =>
-        {
-            entity.ToTable("callflow_sessions");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.CallflowCallId).HasMaxLength(128).IsRequired();
-            entity.Property(x => x.CallerNumber).HasMaxLength(32).IsRequired();
-            entity.Property(x => x.CallerName).HasMaxLength(128);
-            entity.Property(x => x.Did).HasMaxLength(32);
-            entity.Property(x => x.Status).HasMaxLength(24).IsRequired();
-            entity.Property(x => x.ReasonCode).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.Extension).HasMaxLength(16);
-            entity.Property(x => x.EndReason).HasMaxLength(64);
-            entity.HasIndex(x => x.CallflowCallId).IsUnique();
-            entity.HasIndex(x => x.ReceivedAtUtc);
-            entity.HasOne(x => x.Case)
-                .WithMany()
-                .HasForeignKey(x => x.CaseId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne(x => x.Operator)
-                .WithMany()
-                .HasForeignKey(x => x.OperatorId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne(x => x.Insurance)
-                .WithMany()
-                .HasForeignKey(x => x.InsuranceId)
-                .OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne(x => x.CallRecord)
-                .WithMany()
-                .HasForeignKey(x => x.CallRecordId)
-                .OnDelete(DeleteBehavior.SetNull);
-        });
     }
 }

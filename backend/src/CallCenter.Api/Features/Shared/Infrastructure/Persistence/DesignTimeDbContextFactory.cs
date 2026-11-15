@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace CallCenter.Api.Infrastructure.Persistence;
+namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 
 public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<CallCenterDbContext>
 {

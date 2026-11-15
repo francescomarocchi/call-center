@@ -1,39 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using CallCenter.Api.Infrastructure.Realtime;
+using CallCenter.Api.Features.Prompts.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Prompts;
-
-public sealed record PromptOption(string Value, string Label);
-
-public sealed record OperatorPrompt(
-    string RequestId,
-    string Title,
-    string Question,
-    IReadOnlyList<PromptOption> Options,
-    bool AllowCustom,
-    DateTime CreatedAt,
-    DateTime ExpiresAt,
-    JsonElement? Meta);
-
-public sealed record PromptResolution(
-    string Status,
-    string RequestId,
-    string? Answer,
-    DateTime At,
-    long LatencyMs,
-    string? Reason);
-
-public sealed record PromptInput(
-    string? Title,
-    string? Question,
-    IReadOnlyList<PromptOption> Options,
-    bool AllowCustom,
-    int? TimeoutMs,
-    JsonElement? Meta);
-
-public sealed class PromptValidationException(string message) : Exception(message);
+namespace CallCenter.Api.Features.Prompts.Infrastructure;
 
 /// <summary>
 /// Holds externally triggered questions (normally from the PBX) until an
@@ -47,14 +18,18 @@ public sealed class PromptManager(
 {
     private readonly ConcurrentDictionary<string, PendingPrompt> _pending = new();
 
-    public IReadOnlyList<OperatorPrompt> GetPending() =>
+    public IReadOnlyList<OperatorPrompt> GetPending(int? operatorId = null) =>
         _pending.Values
+            .Where(x => operatorId is null
+                || x.TargetOperatorId is null
+                || x.TargetOperatorId == operatorId)
             .OrderBy(x => x.Prompt.CreatedAt)
             .Select(x => x.Prompt)
             .ToArray();
 
     public async Task<(OperatorPrompt Prompt, Task<PromptResolution> Result)> RequestAsync(
         PromptInput input,
+        int? targetOperatorId,
         CancellationToken ct)
     {
         var settings = options.Value;
@@ -83,7 +58,13 @@ public sealed class PromptManager(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         var timeoutCts = new CancellationTokenSource();
-        var pending = new PendingPrompt(prompt, now, completion, timeoutCts);
+        var pending = new PendingPrompt(
+            prompt,
+            now,
+            completion,
+            timeoutCts,
+            targetOperatorId,
+            input.AllowDecline);
         _pending[prompt.RequestId] = pending;
 
         _ = Task.Run(async () =>
@@ -104,7 +85,19 @@ public sealed class PromptManager(
 
         // Send the popup even if the PBX disconnects a moment later; the
         // cancellation callback on the HTTP request closes it if needed.
-        await realtime.BroadcastAsync(new { type = "operator-prompt", prompt }, CancellationToken.None);
+        if (targetOperatorId is int operatorId)
+        {
+            await realtime.SendToOperatorAsync(
+                operatorId,
+                new { type = "operator-prompt", prompt },
+                CancellationToken.None);
+        }
+        else
+        {
+            await realtime.BroadcastAsync(
+                new { type = "operator-prompt", prompt },
+                CancellationToken.None);
+        }
         logger.LogInformation(
             "Prompt {RequestId} broadcast with {Count} options.",
             prompt.RequestId,
@@ -115,7 +108,8 @@ public sealed class PromptManager(
 
     public async Task<(bool Ok, string? Answer, string? Error)> AnswerAsync(
         string requestId,
-        string? value)
+        string? value,
+        int? caseId = null)
     {
         if (!_pending.TryGetValue(requestId, out var entry))
         {
@@ -126,6 +120,25 @@ public sealed class PromptManager(
         if (string.IsNullOrWhiteSpace(answer))
         {
             return (false, null, "Risposta mancante.");
+        }
+
+        if (answer == "__decline__")
+        {
+            if (!entry.AllowDecline)
+            {
+                return (false, null, "Rifiuto non consentito per questa richiesta.");
+            }
+
+            await SettleAsync(
+                requestId,
+                new PromptResolution(
+                    "declined",
+                    requestId,
+                    null,
+                    DateTime.UtcNow,
+                    (long)(DateTime.UtcNow - entry.StartedAt).TotalMilliseconds,
+                    "operator-declined"));
+            return (true, null, null);
         }
 
         var allowed = entry.Prompt.Options.Any(x => x.Value == answer);
@@ -141,7 +154,8 @@ public sealed class PromptManager(
             answer,
             DateTime.UtcNow,
             (long)(DateTime.UtcNow - entry.StartedAt).TotalMilliseconds,
-            null);
+            null,
+            caseId);
 
         var settled = await SettleAsync(requestId, resolution);
         return settled ? (true, answer, null) : (false, null, "Richiesta non più attiva.");
@@ -183,6 +197,7 @@ public sealed class PromptManager(
                     requestId,
                     reason = resolution.Status,
                     answer = resolution.Answer,
+                    caseId = resolution.CaseId,
                     at = resolution.At
                 },
                 CancellationToken.None);
@@ -252,5 +267,7 @@ public sealed class PromptManager(
         OperatorPrompt Prompt,
         DateTime StartedAt,
         TaskCompletionSource<PromptResolution> Completion,
-        CancellationTokenSource TimeoutCts);
+        CancellationTokenSource TimeoutCts,
+        int? TargetOperatorId,
+        bool AllowDecline);
 }

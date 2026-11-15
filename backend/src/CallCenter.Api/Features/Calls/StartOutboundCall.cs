@@ -1,7 +1,8 @@
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Auth;
-using CallCenter.Api.Infrastructure.Persistence;
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Calls.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Calls;

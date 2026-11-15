@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace CallCenter.Api.Infrastructure.Realtime;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 public sealed record IncomingCallView(
     int ParticipantId,

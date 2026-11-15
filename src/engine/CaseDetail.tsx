@@ -11,7 +11,7 @@ type Props = {
 
 export function CaseDetail({ id }: Props) {
   const me = useEngineStore((s) => s.me);
-  const outboundCall = useEngineStore((s) => s.outboundCall);
+  const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
   const startOutbound = useEngineStore((s) => s.startOutbound);
   const assign = useEngineStore((s) => s.assign);
   const callsRevision = useEngineStore((s) => s.callsRevision);
@@ -83,7 +83,6 @@ export function CaseDetail({ id }: Props) {
   }
 
   const isMine = item.assignedOperatorId === me?.id;
-  const isCalling = outboundCall !== null;
 
   async function handleAssign() {
     if (!me) {
@@ -115,11 +114,18 @@ export function CaseDetail({ id }: Props) {
             type="button"
             className="cc-primary"
             onClick={() => void startOutbound(item)}
-            disabled={isCalling || item.status === 'Closed'}
+            disabled={busy || item.status === 'Closed'}
+            title={busy ? 'Chiamata in corso' : undefined}
           >
-            {isCalling ? 'Chiamata in corso…' : 'Chiama cliente'}
+            {busy ? 'In chiamata' : 'Chiama cliente'}
           </button>
-          <button type="button" className="cc-secondary" onClick={() => void handleAssign()}>
+          <button
+            type="button"
+            className="cc-secondary"
+            disabled={busy}
+            title={busy ? 'Chiamata in corso' : undefined}
+            onClick={() => void handleAssign()}
+          >
             {isMine ? 'Rilascia' : 'Assegna a me'}
           </button>
         </div>

@@ -1,4 +1,4 @@
-namespace CallCenter.Api.Infrastructure.Telephony;
+namespace CallCenter.Api.Features.Telephony.Infrastructure;
 
 public sealed class TelephonyOptions
 {
@@ -26,8 +26,8 @@ public sealed class TelephonyOptions
     public int TokenTimeoutMs { get; set; } = 10_000;
 
     /// <summary>
-    /// When false, the Call Control listener only observes; routing is left to
-    /// the 3CX Call Script through /api/callflow. Prevents double routing.
+    /// When false, the Call Control listener does not auto-route incoming
+    /// calls; the PBX queue/script owns routing and uses POST /api/prompts.
     /// </summary>
     public bool AutoRouteIncoming { get; set; } = true;
 

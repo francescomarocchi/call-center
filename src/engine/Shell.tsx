@@ -1,7 +1,9 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { listInsurances } from './api';
 import { PromptCard } from './PromptCard';
 import { navigate, useRoute } from './routing';
 import { useEngineStore } from './store';
+import type { Insurance } from './types';
 
 type Props = {
   children: ReactNode;
@@ -19,18 +21,36 @@ export function Shell({ children }: Props) {
   const toggleTheme = useEngineStore((s) => s.toggleTheme);
   const clearError = useEngineStore((s) => s.clearError);
   const dismissAlert = useEngineStore((s) => s.dismissAlert);
-  const dismissIncoming = useEngineStore((s) => s.dismissIncoming);
-  const dismissOutbound = useEngineStore((s) => s.dismissOutbound);
+  const changeCompany = useEngineStore((s) => s.changeCompany);
   const changeExtension = useEngineStore((s) => s.changeExtension);
   const signOut = useEngineStore((s) => s.signOut);
   const route = useRoute();
 
   const [editingExtension, setEditingExtension] = useState(false);
   const [extensionDraft, setExtensionDraft] = useState(me?.extension ?? '');
+  const [insurances, setInsurances] = useState<Insurance[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    listInsurances()
+      .then((items) => {
+        if (active) {
+          setInsurances(items);
+        }
+      })
+      .catch(() => {
+        // The current company remains selectable from the local profile.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (!me) {
     return null;
   }
+
+  const busy = incomingCall !== null || outboundCall !== null;
 
   const telephonyLabel = !telephony
     ? '3CX…'
@@ -50,10 +70,12 @@ export function Shell({ children }: Props) {
     setEditingExtension(false);
   }
 
-  function openCase(caseId: number | null) {
-    if (caseId) {
-      navigate({ name: 'case', id: caseId });
+  async function handleCompanyChange(insuranceCode: string) {
+    if (!insuranceCode || insuranceCode === me?.insurance.code) {
+      return;
     }
+    await changeCompany(insuranceCode);
+    navigate({ name: 'cases' });
   }
 
   return (
@@ -79,6 +101,21 @@ export function Shell({ children }: Props) {
         </nav>
 
         <div className="cc-session">
+          <label className="cc-company-select" title="Compagnia attiva">
+            <span className="cc-pill">Compagnia</span>
+            <select
+              aria-label="Compagnia attiva"
+              value={me.insurance.code}
+              disabled={busy || insurances.length === 0}
+              onChange={(event) => void handleCompanyChange(event.target.value)}
+            >
+              {(insurances.length > 0 ? insurances : [me.insurance]).map((insurance) => (
+                <option key={insurance.code} value={insurance.code}>
+                  {insurance.code}
+                </option>
+              ))}
+            </select>
+          </label>
           <span
             className={`cc-telephony ${telephonyClass}`}
             title={telephony?.lastError ?? (socketStatus === 'open' ? '' : 'Realtime non connesso')}
@@ -86,6 +123,11 @@ export function Shell({ children }: Props) {
             <span className="cc-dot" />
             {telephonyLabel}
           </span>
+          {busy ? (
+            <span className="cc-busy-pill" title="Azioni disabilitate fino a fine chiamata">
+              In chiamata
+            </span>
+          ) : null}
           <span className="cc-pill">Interno</span>
           {editingExtension ? (
             <form className="cc-inline-form" onSubmit={handleExtensionSubmit}>
@@ -106,6 +148,7 @@ export function Shell({ children }: Props) {
               <button
                 type="button"
                 className="cc-link"
+                disabled={busy}
                 onClick={() => {
                   setExtensionDraft(me.extension ?? '');
                   setEditingExtension(true);
@@ -150,90 +193,8 @@ export function Shell({ children }: Props) {
         {children}
       </main>
 
-      {incomingCall ? (
-        <aside className="cc-incoming" role="status" aria-live="polite">
-          <div className="cc-incoming-top">
-            <span className="cc-incoming-label">
-              <span className="cc-dot cc-dot-pulse" /> Chiamata in arrivo
-            </span>
-            <span className="cc-badge cc-badge-info">{incomingCall.status}</span>
-          </div>
-
-          <strong className="cc-incoming-name">{incomingCall.callerName}</strong>
-          <a className="cc-phone cc-phone-lg" href={`tel:${incomingCall.phone}`}>
-            {incomingCall.phone}
-          </a>
-
-          <div className="cc-incoming-case">
-            {incomingCall.externalRef ?? (incomingCall.caseId ? `#${incomingCall.caseId}` : 'Nessuna pratica')}
-            {incomingCall.lastName
-              ? ` · ${incomingCall.lastName} ${incomingCall.firstName ?? ''}`.trimEnd()
-              : ''}
-            {incomingCall.taxCode ? ` · ${incomingCall.taxCode}` : ''}
-          </div>
-
-          <p className="cc-incoming-hint">
-            Rispondi sull’interno <strong>{incomingCall.extension}</strong> dal telefono o
-            dall’app 3CX.
-          </p>
-
-          <div className="cc-incoming-actions">
-            {incomingCall.caseId ? (
-              <button
-                type="button"
-                className="cc-primary cc-small"
-                onClick={() => openCase(incomingCall.caseId)}
-              >
-                Apri pratica
-              </button>
-            ) : null}
-            <button type="button" className="cc-secondary cc-small" onClick={dismissIncoming}>
-              Chiudi
-            </button>
-          </div>
-        </aside>
-      ) : null}
-
       <PromptCard />
 
-      {outboundCall ? (
-        <aside className="cc-incoming cc-outbound" role="status" aria-live="polite">
-          <div className="cc-incoming-top">
-            <span className="cc-incoming-label">
-              <span className="cc-dot cc-dot-pulse" /> Chiamata in corso
-            </span>
-            <span className="cc-badge cc-badge-info">{outboundCall.status}</span>
-          </div>
-
-          <strong className="cc-incoming-name">
-            {outboundCall.lastName} {outboundCall.firstName}
-          </strong>
-          <a className="cc-phone cc-phone-lg" href={`tel:${outboundCall.phone}`}>
-            {outboundCall.phone}
-          </a>
-
-          <div className="cc-incoming-case">
-            {outboundCall.externalRef ?? `#${outboundCall.caseId}`} · interno {outboundCall.extension}
-          </div>
-
-          <p className="cc-incoming-hint">
-            La chiamata parte dal tuo interno: rispondi sul telefono o sull’app 3CX.
-          </p>
-
-          <div className="cc-incoming-actions">
-            <button
-              type="button"
-              className="cc-primary cc-small"
-              onClick={() => openCase(outboundCall.caseId)}
-            >
-              Apri pratica
-            </button>
-            <button type="button" className="cc-secondary cc-small" onClick={dismissOutbound}>
-              Chiudi
-            </button>
-          </div>
-        </aside>
-      ) : null}
     </div>
   );
 }

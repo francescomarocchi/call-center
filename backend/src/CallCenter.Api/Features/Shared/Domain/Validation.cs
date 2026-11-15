@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace CallCenter.Api.Domain;
+namespace CallCenter.Api.Features.Shared.Domain;
 
 public static partial class PhoneNumber
 {

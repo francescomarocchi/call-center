@@ -1,8 +1,10 @@
-using CallCenter.Api.Domain;
-using CallCenter.Api.Infrastructure.Persistence;
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace CallCenter.Api.Infrastructure.Seed;
+namespace CallCenter.Api.Features.Shared.Infrastructure.Seed;
 
 public static class DbSeeder
 {

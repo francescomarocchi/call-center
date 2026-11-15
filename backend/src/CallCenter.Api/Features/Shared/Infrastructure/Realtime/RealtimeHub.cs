@@ -1,14 +1,16 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Auth;
-using CallCenter.Api.Infrastructure.Auth;
-using CallCenter.Api.Infrastructure.Persistence;
-using CallCenter.Api.Infrastructure.Prompts;
-using CallCenter.Api.Infrastructure.Telephony;
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Prompts.Infrastructure;
+using CallCenter.Api.Features.Telephony.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.Api.Infrastructure.Realtime;
+namespace CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 
 /// <summary>
 /// Authenticated operator WebSocket at /ws. The browser identifies itself
@@ -74,9 +76,55 @@ public sealed class RealtimeHub(
             }
 
             // A refreshed/reopened workstation must still see unanswered prompts.
-            foreach (var prompt in prompts.GetPending())
+            foreach (var prompt in prompts.GetPending(op.Id))
             {
                 await connections.SendToConnectionAsync(connectionId, new { type = "operator-prompt", prompt }, ct);
+            }
+
+            // Re-send the active outbound call (if any) so a reconnect does not
+            // leave a stale card or lose the busy state.
+            var activeOutbound = await db.CallRecords
+                .AsNoTracking()
+                .Where(x => x.OperatorId == op.Id
+                    && x.Direction == CallDirection.Outbound
+                    && x.Status != CallLifecycle.Ended
+                    && x.Status != CallLifecycle.Failed)
+                .OrderByDescending(x => x.StartedAtUtc)
+                .Select(x => new
+                {
+                    RecordId = x.Id,
+                    x.CaseId,
+                    x.Phone,
+                    x.Extension,
+                    x.Status,
+                    x.StartedAtUtc,
+                    ExternalRef = x.Case != null ? x.Case.ExternalRef : null,
+                    FirstName = x.Case != null ? x.Case.FirstName : null,
+                    LastName = x.Case != null ? x.Case.LastName : null
+                })
+                .FirstOrDefaultAsync(ct);
+
+            if (activeOutbound is not null)
+            {
+                await connections.SendToConnectionAsync(
+                    connectionId,
+                    new
+                    {
+                        type = "outbound-call",
+                        call = new
+                        {
+                            recordId = activeOutbound.RecordId,
+                            caseId = activeOutbound.CaseId ?? 0,
+                            externalRef = activeOutbound.ExternalRef,
+                            firstName = activeOutbound.FirstName,
+                            lastName = activeOutbound.LastName,
+                            phone = activeOutbound.Phone,
+                            extension = activeOutbound.Extension,
+                            status = activeOutbound.Status.ToString(),
+                            startedAtUtc = activeOutbound.StartedAtUtc
+                        }
+                    },
+                    ct);
             }
 
             await PumpAsync(socket, op.Id, connectionId, ct);
@@ -155,6 +203,41 @@ public sealed class RealtimeHub(
                     continue;
                 }
 
+                if (type == "dismiss-call")
+                {
+                    Guid? interactionId = null;
+                    int? participantId = null;
+
+                    if (root.TryGetProperty("interactionId", out var interactionElement)
+                        && interactionElement.ValueKind == JsonValueKind.String
+                        && Guid.TryParse(interactionElement.GetString(), out var parsedInteraction))
+                    {
+                        interactionId = parsedInteraction;
+                        registry.RemoveByInteraction(parsedInteraction);
+                    }
+                    else if (root.TryGetProperty("participantId", out var participantElement)
+                        && participantElement.TryGetInt32(out var parsedParticipant))
+                    {
+                        participantId = parsedParticipant;
+                        registry.RemoveByParticipant(parsedParticipant);
+                    }
+
+                    if (interactionId is not null || participantId is not null)
+                    {
+                        await connections.SendToOperatorAsync(
+                            operatorId,
+                            new
+                            {
+                                type = "call-dismissed",
+                                interactionId,
+                                participantId
+                            },
+                            ct);
+                    }
+
+                    continue;
+                }
+
                 if (type != "operator-prompt-answer")
                 {
                     continue;
@@ -170,6 +253,11 @@ public sealed class RealtimeHub(
                         ? valueElement.GetString()
                         : null;
 
+                var caseId = root.TryGetProperty("caseId", out var caseElement)
+                    && caseElement.TryGetInt32(out var parsedCaseId)
+                        ? parsedCaseId
+                        : (int?)null;
+
                 if (string.IsNullOrWhiteSpace(requestId))
                 {
                     await connections.SendToConnectionAsync(
@@ -184,7 +272,7 @@ public sealed class RealtimeHub(
                     continue;
                 }
 
-                var outcome = await prompts.AnswerAsync(requestId, value);
+                var outcome = await prompts.AnswerAsync(requestId, value, caseId);
                 await connections.SendToConnectionAsync(
                     connectionId,
                     new
