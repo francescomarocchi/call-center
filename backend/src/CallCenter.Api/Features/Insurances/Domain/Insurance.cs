@@ -1,0 +1,15 @@
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Cases.Domain;
+
+namespace CallCenter.Api.Features.Insurances.Domain;
+
+public sealed class Insurance
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+
+    public ICollection<Operator> Operators { get; set; } = new List<Operator>();
+    public ICollection<CaseFile> Cases { get; set; } = new List<CaseFile>();
+}
