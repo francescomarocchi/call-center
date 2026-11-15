@@ -216,6 +216,7 @@ public sealed class RealtimeHub(
                         registry.RemoveByInteraction(parsedInteraction);
                     }
                     else if (root.TryGetProperty("participantId", out var participantElement)
+                        && participantElement.ValueKind == JsonValueKind.Number
                         && participantElement.TryGetInt32(out var parsedParticipant))
                     {
                         participantId = parsedParticipant;
@@ -254,6 +255,7 @@ public sealed class RealtimeHub(
                         : null;
 
                 var caseId = root.TryGetProperty("caseId", out var caseElement)
+                    && caseElement.ValueKind == JsonValueKind.Number
                     && caseElement.TryGetInt32(out var parsedCaseId)
                         ? parsedCaseId
                         : (int?)null;

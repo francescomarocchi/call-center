@@ -390,12 +390,16 @@ export const useEngineStore = create<EngineState>((set, get) => ({
       return false;
     }
 
-    const sent = sendRealtime({
+    const payload: Record<string, unknown> = {
       type: 'operator-prompt-answer',
       requestId: current.requestId,
       value: value.trim(),
-      caseId,
-    });
+    };
+    if (caseId !== null && caseId !== undefined) {
+      payload.caseId = caseId;
+    }
+
+    const sent = sendRealtime(payload);
 
     set(
       sent
