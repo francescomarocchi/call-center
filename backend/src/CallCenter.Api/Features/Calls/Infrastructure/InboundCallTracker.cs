@@ -55,6 +55,18 @@ public sealed class InboundCallTracker(
         _ = Task.Run(() => TrackAsync(tracker, cts.Token), CancellationToken.None);
     }
 
+    /// <summary>
+    /// Keeps the tracker in sync when the operator links an in-progress call to
+    /// a case, so the final `call-ended` event carries the updated reference.
+    /// </summary>
+    public void SetCase(long recordId, int caseId)
+    {
+        foreach (var tracker in _trackers.Values.Where(x => x.RecordId == recordId))
+        {
+            tracker.CaseId = caseId;
+        }
+    }
+
     private async Task TrackAsync(Tracker tracker, CancellationToken ct)
     {
         var seen = false;
@@ -407,12 +419,21 @@ public sealed class InboundCallTracker(
         string? CallerId,
         long? CallId);
 
-    private sealed record Tracker(
-        Guid InteractionId,
-        long RecordId,
-        int OperatorId,
-        string Extension,
-        string Phone,
-        int? CaseId,
-        DateTime StartedAt);
+    private sealed class Tracker(
+        Guid interactionId,
+        long recordId,
+        int operatorId,
+        string extension,
+        string phone,
+        int? caseId,
+        DateTime startedAt)
+    {
+        public Guid InteractionId { get; } = interactionId;
+        public long RecordId { get; } = recordId;
+        public int OperatorId { get; } = operatorId;
+        public string Extension { get; } = extension;
+        public string Phone { get; } = phone;
+        public int? CaseId { get; set; } = caseId;
+        public DateTime StartedAt { get; } = startedAt;
+    }
 }

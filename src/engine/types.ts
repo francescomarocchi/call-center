@@ -57,6 +57,7 @@ export type IncomingCall = {
   extension: string;
   reason: string;
   interactionId: string | null;
+  recordId: number | null;
 };
 
 export type RoutingAlert = {
@@ -73,6 +74,7 @@ export type CallRecord = {
   externalRef: string | null;
   firstName: string | null;
   lastName: string | null;
+  taxCode: string | null;
   phone: string;
   direction: 'Inbound' | 'Outbound' | string;
   status: string;

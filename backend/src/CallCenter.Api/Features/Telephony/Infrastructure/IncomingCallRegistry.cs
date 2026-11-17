@@ -19,7 +19,8 @@ public sealed record IncomingCallView(
     string OperatorName,
     string Extension,
     string Reason,
-    Guid? InteractionId = null);
+    Guid? InteractionId = null,
+    long? RecordId = null);
 
 /// <summary>
 /// Last routed incoming call per operator, so a reconnecting browser still

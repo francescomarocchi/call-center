@@ -119,6 +119,11 @@ export async function startOutbound(caseId: number): Promise<{ id: number; phone
   return data;
 }
 
+export async function linkCallCase(recordId: number, caseId: number): Promise<CallRecord> {
+  const { data } = await http.put<CallRecord>(`/calls/${recordId}/case`, { caseId });
+  return data;
+}
+
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const payload = error.response?.data as

@@ -30,6 +30,10 @@ type RealtimeMessage = {
   detail?: string;
   atUtc?: string;
   durationSeconds?: number;
+  externalRef?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  taxCode?: string | null;
   prompt?: OperatorPrompt;
   ok?: boolean;
   error?: string;
@@ -64,6 +68,7 @@ type EngineState = {
   loadCases: (filters: api.CaseFilters) => Promise<void>;
   assign: (caseId: number, operatorId: number | null) => Promise<void>;
   startOutbound: (caseItem: CaseItem) => Promise<void>;
+  linkCallCase: (caseId: number) => Promise<void>;
   clearError: () => void;
   setSocketStatus: (status: SocketStatus) => void;
   handleRealtimeMessage: (message: unknown) => void;
@@ -222,6 +227,38 @@ export const useEngineStore = create<EngineState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 
+  linkCallCase: async (caseId) => {
+    const incoming = get().incomingCall;
+    if (!incoming || typeof incoming.recordId !== 'number') {
+      set({ error: 'Nessuna chiamata in corso da collegare.' });
+      return;
+    }
+
+    set({ error: null });
+    try {
+      const record = await api.linkCallCase(incoming.recordId, caseId);
+      const current = get().incomingCall;
+      const next: Partial<EngineState> = {
+        callsRevision: get().callsRevision + 1,
+      };
+
+      if (current && current.recordId === record.id) {
+        next.incomingCall = {
+          ...current,
+          caseId: record.caseId,
+          externalRef: record.externalRef,
+          firstName: record.firstName,
+          lastName: record.lastName,
+          taxCode: record.taxCode,
+        };
+      }
+
+      set(next);
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
   setSocketStatus: (socketStatus) => set({ socketStatus }),
 
   handleRealtimeMessage: (payload) => {
@@ -300,6 +337,25 @@ export const useEngineStore = create<EngineState>((set, get) => ({
             callsRevision: get().callsRevision + 1,
           });
         }
+        break;
+      }
+      case 'call-case-linked': {
+        const current = get().incomingCall;
+        if (!current || message.recordId === undefined || current.recordId !== message.recordId) {
+          break;
+        }
+
+        set({
+          incomingCall: {
+            ...current,
+            caseId: message.caseId ?? null,
+            externalRef: message.externalRef ?? null,
+            firstName: message.firstName ?? null,
+            lastName: message.lastName ?? null,
+            taxCode: message.taxCode ?? null,
+          },
+          callsRevision: get().callsRevision + 1,
+        });
         break;
       }
       case 'call-ended': {

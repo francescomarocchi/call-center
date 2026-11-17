@@ -147,22 +147,36 @@ export function Shell({ children }: Props) {
               <strong className="cc-extension">{me.extension ?? '—'}</strong>
               <button
                 type="button"
-                className="cc-link"
+                className="cc-link cc-icon-button"
                 disabled={busy}
+                aria-label="Cambia interno"
+                title="Cambia interno"
                 onClick={() => {
                   setExtensionDraft(me.extension ?? '');
                   setEditingExtension(true);
                 }}
               >
-                Cambia
+                <PencilIcon />
               </button>
             </>
           )}
-          <button type="button" className="cc-link" onClick={toggleTheme}>
-            {theme === 'darcula' ? 'Chiaro' : 'Darcula'}
+          <button
+            type="button"
+            className="cc-link cc-icon-button"
+            aria-label={theme === 'darcula' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+            title={theme === 'darcula' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+            onClick={toggleTheme}
+          >
+            {theme === 'darcula' ? <SunIcon /> : <MoonIcon />}
           </button>
-          <button type="button" className="cc-link" onClick={signOut}>
-            Esci
+          <button
+            type="button"
+            className="cc-link cc-icon-button"
+            aria-label="Esci"
+            title="Esci"
+            onClick={signOut}
+          >
+            <SignOutIcon />
           </button>
         </div>
       </header>
@@ -196,5 +210,81 @@ export function Shell({ children }: Props) {
       <PromptCard />
 
     </div>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function SunIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+    </svg>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="M16 17l5-5-5-5" />
+      <path d="M21 12H9" />
+    </svg>
   );
 }

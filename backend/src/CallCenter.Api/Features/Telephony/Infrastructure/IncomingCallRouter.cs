@@ -162,7 +162,9 @@ public sealed class IncomingCallRouter(
                 resolution.Operator.Id,
                 resolution.Operator.DisplayName,
                 resolution.Operator.Extension,
-                resolution.Reason);
+                resolution.Reason,
+                InteractionId: null,
+                RecordId: recordId);
 
             registry.Set(view);
             await realtime.SendToOperatorAsync(

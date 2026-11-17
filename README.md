@@ -12,6 +12,9 @@ backend/
     Features/<Feature>/     # endpoint + Domain/ + Infrastructure/
     Features/Shared/        # cross-cutting persistence, realtime, seed
   tests/CallCenter.Api.Tests/
+  pbx/
+    SimpleRoute.cs            # 3CX Call Flow Designer script (not compiled by the API)
+    README.md                 # PBX-side configuration and deployment
 src/
   engine/                   # operator workspace (React + Zustand)
   main.tsx                  # browser entry

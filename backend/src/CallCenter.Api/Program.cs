@@ -166,6 +166,7 @@ api.MapGet("/telephony/active-calls", GetActiveCalls.Handle);
 api.MapGet("/calls", ListCalls.Handle);
 api.MapPost("/calls/outbound", StartOutboundCall.Handle);
 api.MapPost("/calls/hangup", HangupCall.Handle);
+api.MapPut("/calls/{id:long}/case", LinkCallCase.Handle);
 
 // PBX-facing prompt endpoint (same path/contract as the old BFF).
 api.MapPost("/prompts", PostPrompt.Handle).AllowAnonymous();

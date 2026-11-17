@@ -166,6 +166,10 @@ call. Unassigned cases are skipped and go to the fallback path.
 The endpoint the PBX queue/script calls. The backend chooses the operator; the
 operator then chooses how to receive the call.
 
+The PBX-side Call Flow Designer script that calls this endpoint is checked in at
+[`pbx/SimpleRoute.cs`](pbx/SimpleRoute.cs); see [`pbx/README.md`](pbx/README.md)
+for its configuration and deployment.
+
 Flow:
 
 1. The script sends `meta.caller` and the registered extensions it would accept.
@@ -259,6 +263,15 @@ consent calls expose:
 For outbound calls the same endpoint uses `{ kind: "outbound", id: "<recordId>" }`
 and updates the call record to `Ended`.
 
+While an inbound call is ringing or active, the operator can open a case whose
+phone matches the caller and press **Collega chiamata** in the case header.
+`PUT /api/calls/{id}/case { "caseId": 42 }` attaches the live record. The case
+must be open, belong to the operator's insurance and match the caller number;
+an unassigned case is taken by the operator. If the call is already linked to
+another matching case, the same action becomes **Cambia pratica**. The case call
+list refreshes over `/ws` (`call-case-linked`), and the current call view
+exposes `recordId` so the UI only offers the action for the actual live row.
+
 Caveat: dropping a call leg that was already routed to a normal extension may
 end the caller or make the Call Script fall back to 805, depending on 3CX. Test
 it on a live call; a `403` means the service principal/device does not allow
@@ -296,6 +309,7 @@ All endpoints require an authenticated principal.
 | GET | `/api/calls` | Call ledger (`direction`, `caseId`, `take`) scoped to the insurance |
 | POST | `/api/calls/outbound` | Call the customer from the operator's current extension |
 | POST | `/api/calls/hangup` | Drop the operator's active call (`kind`, `id`, `mode`) |
+| PUT | `/api/calls/{id}/case` | Link the operator's live inbound call to a case |
 | WS | `/ws` | Operator realtime channel (auth via token or dev user) |
 
 Examples:

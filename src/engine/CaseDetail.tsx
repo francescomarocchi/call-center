@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CallTable } from './CallTable';
 import { errorMessage, getCase, listCalls } from './api';
 import { PRIORITY_LABELS, STATUS_LABELS, formatDate, formatDateTime } from './labels';
+import { samePhoneNumber } from './phone';
 import { useEngineStore } from './store';
 import type { CallRecord, CaseItem } from './types';
 
@@ -14,6 +15,8 @@ export function CaseDetail({ id }: Props) {
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
   const startOutbound = useEngineStore((s) => s.startOutbound);
   const assign = useEngineStore((s) => s.assign);
+  const linkCallCase = useEngineStore((s) => s.linkCallCase);
+  const incomingCall = useEngineStore((s) => s.incomingCall);
   const callsRevision = useEngineStore((s) => s.callsRevision);
 
   const [item, setItem] = useState<CaseItem | null>(null);
@@ -22,6 +25,8 @@ export function CaseDetail({ id }: Props) {
   const [loadingCalls, setLoadingCalls] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [confirmingLink, setConfirmingLink] = useState(false);
+  const [linking, setLinking] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -67,6 +72,10 @@ export function CaseDetail({ id }: Props) {
     };
   }, [id, callsRevision]);
 
+  useEffect(() => {
+    setConfirmingLink(false);
+  }, [incomingCall?.recordId, incomingCall?.caseId, id]);
+
   if (loading) {
     return <p className="cc-muted">Caricamento pratica…</p>;
   }
@@ -84,12 +93,26 @@ export function CaseDetail({ id }: Props) {
 
   const isMine = item.assignedOperatorId === me?.id;
 
+  const liveLink =
+    incomingCall &&
+    typeof incomingCall.recordId === 'number' &&
+    samePhoneNumber(incomingCall.phone, item.phone)
+      ? incomingCall
+      : null;
+
   async function handleAssign() {
     if (!me) {
       return;
     }
     await assign(item!.id, isMine ? null : me.id);
     await load();
+  }
+
+  async function handleLink() {
+    setLinking(true);
+    await linkCallCase(item!.id);
+    setLinking(false);
+    setConfirmingLink(false);
   }
 
   return (
@@ -128,6 +151,46 @@ export function CaseDetail({ id }: Props) {
           >
             {isMine ? 'Rilascia' : 'Assegna a me'}
           </button>
+          {liveLink && item.status !== 'Closed' ? (
+            liveLink.caseId === item.id ? (
+              <span className="cc-badge cc-badge-info" title="La chiamata in corso è collegata a questa pratica">
+                Chiamata collegata
+              </span>
+            ) : confirmingLink ? (
+              <>
+                <button
+                  type="button"
+                  className="cc-primary"
+                  disabled={linking}
+                  title={`Collega la chiamata di ${liveLink.phone} a ${item.externalRef ?? `#${item.id}`}`}
+                  onClick={() => void handleLink()}
+                >
+                  {linking
+                    ? 'Collegamento…'
+                    : liveLink.caseId === null
+                      ? 'Conferma collegamento'
+                      : 'Conferma cambio'}
+                </button>
+                <button
+                  type="button"
+                  className="cc-secondary"
+                  disabled={linking}
+                  onClick={() => setConfirmingLink(false)}
+                >
+                  Annulla
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="cc-primary"
+                title={`Chiamata in corso da ${liveLink.phone}`}
+                onClick={() => setConfirmingLink(true)}
+              >
+                {liveLink.caseId === null ? 'Collega chiamata' : 'Cambia pratica'}
+              </button>
+            )
+          ) : null}
         </div>
       </div>
 

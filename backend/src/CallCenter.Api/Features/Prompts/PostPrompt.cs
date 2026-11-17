@@ -266,7 +266,8 @@ public sealed class PostPrompt
                 OperatorName: operatorTarget.DisplayName,
                 Extension: extension,
                 Reason: "CONSENT",
-                InteractionId: interactionId);
+                InteractionId: interactionId,
+                RecordId: recordId);
 
             registry.Set(view);
             await realtime.SendToOperatorAsync(
