@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
+using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
 
 namespace CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 
@@ -10,7 +11,14 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 /// </summary>
 public sealed class RealtimeConnections
 {
-    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new UtcDateTimeJsonConverter());
+        return options;
+    }
 
     private readonly ConcurrentDictionary<Guid, Client> _clients = new();
 

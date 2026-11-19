@@ -12,6 +12,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<Operator> Operators => Set<Operator>();
     public DbSet<OperatorExtension> OperatorExtensions => Set<OperatorExtension>();
     public DbSet<CaseFile> Cases => Set<CaseFile>();
+    public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -73,6 +74,22 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .WithMany()
                 .HasForeignKey(x => x.AssignedOperatorId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CaseNote>(entity =>
+        {
+            entity.ToTable("case_notes");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Body).HasMaxLength(CaseNote.MaxBodyLength).IsRequired();
+            entity.HasIndex(x => new { x.CaseId, x.CreatedAtUtc });
+            entity.HasOne(x => x.Case)
+                .WithMany()
+                .HasForeignKey(x => x.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Author)
+                .WithMany()
+                .HasForeignKey(x => x.AuthorOperatorId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CallRecord>(entity =>

@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
 import { CallTable } from './CallTable';
+import { Pagination } from './Pagination';
 import { errorMessage, listCalls } from './api';
 import { useEngineStore } from './store';
 import type { CallRecord } from './types';
 
+const PAGE_SIZE = 10;
+const FETCH_LIMIT = 500;
+
 export function CallsScreen() {
   const callsRevision = useEngineStore((s) => s.callsRevision);
   const [direction, setDirection] = useState<'Outbound' | 'Inbound' | ''>('Outbound');
-  const [records, setRecords] = useState<CallRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [allRecords, setAllRecords] = useState<CallRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,10 +21,12 @@ export function CallsScreen() {
     setLoading(true);
     setError(null);
 
-    listCalls({ direction: direction || undefined, take: 200 })
+    listCalls({ direction: direction || undefined, take: FETCH_LIMIT })
       .then((items) => {
         if (active) {
-          setRecords(items);
+          setAllRecords(items);
+          const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+          setPage((current) => Math.min(current, pageCount));
         }
       })
       .catch((loadError) => {
@@ -38,6 +45,8 @@ export function CallsScreen() {
     };
   }, [direction, callsRevision]);
 
+  const records = allRecords.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   return (
     <>
       <div className="cc-title-row">
@@ -54,7 +63,10 @@ export function CallsScreen() {
           <span>Vista</span>
           <select
             value={direction}
-            onChange={(event) => setDirection(event.target.value as 'Outbound' | 'Inbound' | '')}
+            onChange={(event) => {
+              setDirection(event.target.value as 'Outbound' | 'Inbound' | '');
+              setPage(1);
+            }}
           >
             <option value="Outbound">Effettuate</option>
             <option value="Inbound">Ricevute</option>
@@ -66,6 +78,7 @@ export function CallsScreen() {
       {error ? <div className="cc-alert">{error}</div> : null}
 
       <CallTable records={records} loading={loading} showCase />
+      <Pagination page={page} total={allRecords.length} pageSize={PAGE_SIZE} disabled={loading} onChange={setPage} />
     </>
   );
 }

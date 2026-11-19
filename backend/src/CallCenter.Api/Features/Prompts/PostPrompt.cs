@@ -6,6 +6,7 @@ using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Prompts.Domain;
 using CallCenter.Api.Features.Prompts.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
+using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
 using CallCenter.Api.Features.Telephony.Infrastructure;
 using CallCenter.Api.Features.Calls.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,14 @@ public sealed record PromptCaseInfo(
 /// </summary>
 public sealed class PostPrompt
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new UtcDateTimeJsonConverter());
+        return options;
+    }
 
     public static async Task<IResult> Handle(
         PromptRequestDto request,

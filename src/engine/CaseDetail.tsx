@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { CallTable } from './CallTable';
-import { errorMessage, getCase, listCalls } from './api';
+import { Pagination } from './Pagination';
+import { createCaseNote, errorMessage, getCase, listCaseNotes, listCalls } from './api';
 import { PRIORITY_LABELS, STATUS_LABELS, formatDate, formatDateTime } from './labels';
 import { samePhoneNumber } from './phone';
 import { useEngineStore } from './store';
-import type { CallRecord, CaseItem } from './types';
+import type { CallRecord, CaseItem, CaseNote } from './types';
+
+const CALLS_PAGE_SIZE = 10;
+const CALLS_FETCH_LIMIT = 500;
 
 type Props = {
   id: number;
@@ -20,13 +24,19 @@ export function CaseDetail({ id }: Props) {
   const callsRevision = useEngineStore((s) => s.callsRevision);
 
   const [item, setItem] = useState<CaseItem | null>(null);
-  const [calls, setCalls] = useState<CallRecord[]>([]);
+  const [allCalls, setAllCalls] = useState<CallRecord[]>([]);
+  const [callsPage, setCallsPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingCalls, setLoadingCalls] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [confirmingLink, setConfirmingLink] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [notes, setNotes] = useState<CaseNote[]>([]);
+  const [notesLoading, setNotesLoading] = useState(true);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -50,10 +60,12 @@ export function CaseDetail({ id }: Props) {
   useEffect(() => {
     let active = true;
     setLoadingCalls(true);
-    listCalls({ caseId: id })
-      .then((records) => {
+    listCalls({ caseId: id, take: CALLS_FETCH_LIMIT })
+      .then((items) => {
         if (active) {
-          setCalls(records);
+          setAllCalls(items);
+          const pageCount = Math.max(1, Math.ceil(items.length / CALLS_PAGE_SIZE));
+          setCallsPage((current) => Math.min(current, pageCount));
         }
       })
       .catch((loadError) => {
@@ -75,6 +87,34 @@ export function CaseDetail({ id }: Props) {
   useEffect(() => {
     setConfirmingLink(false);
   }, [incomingCall?.recordId, incomingCall?.caseId, id]);
+
+  useEffect(() => {
+    let active = true;
+    setNotesLoading(true);
+    setNoteError(null);
+    setNoteDraft('');
+
+    listCaseNotes(id)
+      .then((items) => {
+        if (active) {
+          setNotes(items);
+        }
+      })
+      .catch((loadError) => {
+        if (active) {
+          setNoteError(errorMessage(loadError));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setNotesLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   if (loading) {
     return <p className="cc-muted">Caricamento pratica…</p>;
@@ -100,6 +140,11 @@ export function CaseDetail({ id }: Props) {
       ? incomingCall
       : null;
 
+  const calls = allCalls.slice(
+    (callsPage - 1) * CALLS_PAGE_SIZE,
+    callsPage * CALLS_PAGE_SIZE,
+  );
+
   async function handleAssign() {
     if (!me) {
       return;
@@ -113,6 +158,26 @@ export function CaseDetail({ id }: Props) {
     await linkCallCase(item!.id);
     setLinking(false);
     setConfirmingLink(false);
+  }
+
+  async function handleAddNote(event: FormEvent) {
+    event.preventDefault();
+    const body = noteDraft.trim();
+    if (!body || savingNote) {
+      return;
+    }
+
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      const created = await createCaseNote(item!.id, body);
+      setNotes((current) => [created, ...current]);
+      setNoteDraft('');
+    } catch (saveError) {
+      setNoteError(errorMessage(saveError));
+    } finally {
+      setSavingNote(false);
+    }
   }
 
   return (
@@ -236,8 +301,63 @@ export function CaseDetail({ id }: Props) {
         </section>
       </div>
 
+      <section className="cc-card cc-detail-card cc-notes-card">
+        <h2>Note</h2>
+        <form className="cc-note-form" onSubmit={handleAddNote}>
+          <textarea
+            value={noteDraft}
+            onChange={(event) => setNoteDraft(event.target.value)}
+            placeholder="Scrivi una nota sulla conversazione…"
+            rows={3}
+            maxLength={2000}
+            disabled={savingNote}
+          />
+          <div className="cc-note-form-actions">
+            <span className="cc-muted">{noteDraft.length}/2000</span>
+            <button
+              type="submit"
+              className="cc-primary cc-small"
+              disabled={savingNote || !noteDraft.trim()}
+            >
+              {savingNote ? 'Salvataggio…' : 'Aggiungi nota'}
+            </button>
+          </div>
+        </form>
+
+        {noteError ? <div className="cc-alert">{noteError}</div> : null}
+
+        {notesLoading ? (
+          <p className="cc-muted">Caricamento note…</p>
+        ) : notes.length === 0 ? (
+          <p className="cc-muted">Nessuna nota per questa pratica.</p>
+        ) : (
+          <ul className="cc-notes">
+            {notes.map((note) => (
+              <li key={note.id} className="cc-note">
+                <div className="cc-note-meta">
+                  <strong>
+                    {note.authorOperatorId === me?.id
+                      ? `${note.authorName ?? 'Tu'} (tu)`
+                      : (note.authorName ?? 'Operatore')}
+                  </strong>
+                  <time dateTime={note.createdAtUtc}>{formatDateTime(note.createdAtUtc)}</time>
+                </div>
+                <p className="cc-note-body">{note.body}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <h2 className="cc-section-title">Chiamate della pratica</h2>
       <CallTable records={calls} loading={loadingCalls} />
+      <Pagination
+        page={callsPage}
+        total={allCalls.length}
+        pageSize={CALLS_PAGE_SIZE}
+        disabled={loadingCalls}
+        onChange={setCallsPage}
+      />
     </>
   );
 }

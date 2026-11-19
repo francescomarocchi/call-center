@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { engineConfig, isDevAuth } from './config';
 import { getToken } from './session';
-import type { CallRecord, CaseItem, Insurance, Me } from './types';
+import type { CallRecord, CaseNote, CaseItem, Insurance, Me } from './types';
 
 const http = axios.create({ baseURL: '/api', timeout: 15000 });
 
@@ -90,6 +90,16 @@ export async function assignCase(caseId: number, operatorId: number | null): Pro
 
 export async function getCase(caseId: number): Promise<CaseItem> {
   const { data } = await http.get<CaseItem>(`/cases/${caseId}`);
+  return data;
+}
+
+export async function listCaseNotes(caseId: number): Promise<CaseNote[]> {
+  const { data } = await http.get<CaseNote[]>(`/cases/${caseId}/notes`);
+  return data;
+}
+
+export async function createCaseNote(caseId: number, body: string): Promise<CaseNote> {
+  const { data } = await http.post<CaseNote>(`/cases/${caseId}/notes`, { body });
   return data;
 }
 

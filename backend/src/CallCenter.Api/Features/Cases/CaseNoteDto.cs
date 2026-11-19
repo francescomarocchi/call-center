@@ -1,0 +1,23 @@
+using System.Linq.Expressions;
+
+namespace CallCenter.Api.Features.Cases;
+
+public sealed record CaseNoteDto(
+    long Id,
+    int CaseId,
+    string Body,
+    int AuthorOperatorId,
+    string? AuthorName,
+    DateTime CreatedAtUtc);
+
+public static class CaseNoteProjection
+{
+    public static readonly Expression<Func<Domain.CaseNote, CaseNoteDto>> Value =
+        n => new CaseNoteDto(
+            n.Id,
+            n.CaseId,
+            n.Body,
+            n.AuthorOperatorId,
+            n.Author != null ? n.Author.DisplayName : null,
+            n.CreatedAtUtc);
+}

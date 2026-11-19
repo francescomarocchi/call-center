@@ -304,9 +304,11 @@ All endpoints require an authenticated principal.
 | GET | `/api/cases/{id}` | Case detail (same insurance only) |
 | POST | `/api/cases` | Create a case for the operator's insurance |
 | POST | `/api/cases/{id}/assignment` | Assign (`operatorId`) or unassign (`null`) |
+| GET | `/api/cases/{id}/notes` | Case notes, newest first, with author and UTC timestamp |
+| POST | `/api/cases/{id}/notes` | Add a case note (`body`, max 2000 characters) |
 | GET | `/api/telephony/status` | Connector state (`connected`, `appDn`, `lastError`) |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision for a caller |
-| GET | `/api/calls` | Call ledger (`direction`, `caseId`, `take`) scoped to the insurance |
+| GET | `/api/calls` | Call ledger (`direction`, `caseId`, `take`, max 500) scoped to the insurance |
 | POST | `/api/calls/outbound` | Call the customer from the operator's current extension |
 | POST | `/api/calls/hangup` | Drop the operator's active call (`kind`, `id`, `mode`) |
 | PUT | `/api/calls/{id}/case` | Link the operator's live inbound call to a case |
@@ -330,6 +332,8 @@ curl -X POST http://localhost:8080/api/cases/1/assignment \
 - `cases` — `id`, `external_ref` (unique), `insurance_id`, citizen data
   (`first_name`, `last_name`, `tax_code`, `birth_date`, `phone`, `email`),
   `status`, `priority`, `assigned_operator_id`
+- `case_notes` — `case_id`, `author_operator_id`, `body` (max 2000 characters),
+  `created_at_utc`
 - `call_records` — direction, status (`Dialing`/`Ringing`/`Active`/`Held`/`Ended`/`Failed`),
   phone, operator, extension, started/answered/ended, duration, 3CX call and participant ids
 
@@ -338,7 +342,9 @@ Business rules enforced now:
 - an operator only sees cases of their own insurance;
 - assignment targets must be active and belong to the same insurance;
 - phone numbers are normalised to E.164 (`+393466932939`);
-- an extension is 2-6 digits; the previous one is closed, not overwritten.
+- an extension is 2-6 digits; the previous one is closed, not overwritten;
+- case notes are append-only, written with `DateTime.UtcNow` and returned as
+  ISO-8601 UTC (`…Z`); the browser renders them in the operator's local zone.
 
 
 ## Inspect the database with Harlequin

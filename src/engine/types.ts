@@ -30,6 +30,15 @@ export type CaseItem = {
   createdAtUtc: string;
 };
 
+export type CaseNote = {
+  id: number;
+  caseId: number;
+  body: string;
+  authorOperatorId: number;
+  authorName: string | null;
+  createdAtUtc: string;
+};
+
 export type TelephonyStatus = {
   enabled: boolean;
   connected: boolean;

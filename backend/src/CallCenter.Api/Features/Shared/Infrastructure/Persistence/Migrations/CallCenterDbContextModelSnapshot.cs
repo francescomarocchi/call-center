@@ -303,6 +303,45 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.ToTable("cases", (string)null);
                 });
 
+            modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseNote", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AuthorOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("author_operator_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("body");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("int")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_case_notes");
+
+                    b.HasIndex("AuthorOperatorId")
+                        .HasDatabaseName("ix_case_notes_author_operator_id");
+
+                    b.HasIndex("CaseId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_case_notes_case_id_created_at_utc");
+
+                    b.ToTable("case_notes", (string)null);
+                });
+
             modelBuilder.Entity("CallCenter.Api.Features.Insurances.Domain.Insurance", b =>
                 {
                     b.Property<int>("Id")
@@ -407,6 +446,27 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Navigation("AssignedOperator");
 
                     b.Navigation("Insurance");
+                });
+
+            modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseNote", b =>
+                {
+                    b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorOperatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_notes_operators_author_operator_id");
+
+                    b.HasOne("CallCenter.Api.Features.Cases.Domain.CaseFile", "Case")
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_notes_cases_case_id");
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Case");
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Auth.Domain.Operator", b =>

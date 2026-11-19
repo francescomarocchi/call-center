@@ -64,7 +64,7 @@ export function EngineApp() {
   return (
     <Shell>
       {route.name === 'case' ? (
-        <CaseDetail id={route.id} />
+        <CaseDetail key={route.id} id={route.id} />
       ) : route.name === 'calls' ? (
         <CallsScreen />
       ) : (

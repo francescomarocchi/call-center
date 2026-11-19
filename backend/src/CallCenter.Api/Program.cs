@@ -10,6 +10,7 @@ using CallCenter.Api.Features.Prompts.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Telephony.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Seed;
+using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
 using CallCenter.Api.Features.Calls.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -21,6 +22,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
+});
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -157,6 +162,8 @@ api.MapGet("/cases", ListCases.Handle);
 api.MapGet("/cases/{id:int}", GetCase.Handle);
 api.MapPost("/cases", CreateCase.Handle);
 api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
+api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
+api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
 
 api.MapGet("/telephony/status", GetTelephonyStatus.Handle);
 api.MapGet("/telephony/resolve", ResolveRouting.Handle);
