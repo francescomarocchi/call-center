@@ -14,12 +14,19 @@ public sealed record CallRecordDto(
     string Phone,
     string Direction,
     string Status,
+    string? Disposition,
     string? OperatorName,
     string Extension,
     DateTime StartedAtUtc,
     DateTime? AnsweredAtUtc,
     DateTime? EndedAtUtc,
     int? DurationSeconds,
+    int? QueueWaitSeconds,
+    int? RingSeconds,
+    int? TalkSeconds,
+    string? QueueDn,
+    string? TerminationReason,
+    string? ThreeCxHistoryId,
     string? Error);
 
 public static class CallRecordProjection
@@ -35,11 +42,18 @@ public static class CallRecordProjection
             c.Phone,
             c.Direction.ToString(),
             c.Status.ToString(),
+            c.Disposition != null ? c.Disposition.ToString() : null,
             c.Operator != null ? c.Operator.DisplayName : null,
             c.Extension,
             c.StartedAtUtc,
             c.AnsweredAtUtc,
             c.EndedAtUtc,
             c.DurationSeconds,
+            c.QueueWaitSeconds,
+            c.RingSeconds,
+            c.TalkSeconds,
+            c.QueueDn,
+            c.TerminationReason,
+            c.ThreeCxHistoryId,
             c.Error);
 }

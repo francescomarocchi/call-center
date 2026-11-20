@@ -60,6 +60,7 @@ export function PromptCard() {
       ? meta.extension
       : (prompt.options.find((option) => option.value !== '__decline__')?.value ?? '');
   const cases = readCases(meta);
+  const selectingCase = meta?.purpose === 'select-case';
 
   function receiveWithCase(item: PromptCase) {
     if (!extension) {
@@ -94,8 +95,10 @@ export function PromptCard() {
         aria-label={prompt.title}
       >
         <div className="cc-prompt-head">
-          <span>Chiamata in ingresso</span>
-          <span className="cc-badge cc-badge-info">In attesa</span>
+          <span>{selectingCase ? 'Chiamata in arrivo' : 'Chiamata in ingresso'}</span>
+          <span className="cc-badge cc-badge-info">
+            {selectingCase ? 'In squillo' : 'In attesa'}
+          </span>
         </div>
 
         <strong className="cc-prompt-title">{prompt.title}</strong>
@@ -126,7 +129,9 @@ export function PromptCard() {
                       : ' · Non assegnata'}
                   </small>
                 </span>
-                <span className="cc-prompt-case-action">Ricevi con questa pratica</span>
+                <span className="cc-prompt-case-action">
+                  {selectingCase ? 'Seleziona questa pratica' : 'Ricevi con questa pratica'}
+                </span>
               </button>
             ))}
           </div>
@@ -141,7 +146,7 @@ export function PromptCard() {
             disabled={busy || !extension}
             onClick={receiveWithoutCase}
           >
-            Ricevi senza pratica
+            {selectingCase ? 'Nessuna pratica' : 'Ricevi senza pratica'}
           </button>
           <button
             type="button"
@@ -149,7 +154,7 @@ export function PromptCard() {
             disabled={busy}
             onClick={() => answerPrompt('__decline__', null)}
           >
-            Rifiuta
+            {selectingCase ? 'Chiudi' : 'Rifiuta'}
           </button>
         </div>
 
@@ -168,8 +173,9 @@ export function PromptCard() {
         ) : null}
 
         <p className="cc-muted cc-prompt-hint">
-          La chiamata resta in attesa finché non scegli. Se ricevi, rispondi sul telefono o
-          sull’app 3CX. Se rifiuti, va al fallback della coda.
+          {selectingCase
+            ? 'La chiamata sta squillando sul tuo interno. Seleziona la pratica per collegarla; puoi anche chiudere e collegarla più tardi.'
+            : 'La chiamata resta in attesa finché non scegli. Se ricevi, rispondi sul telefono o sull’app 3CX. Se rifiuti, va al fallback della coda.'}
         </p>
       </section>
     </div>

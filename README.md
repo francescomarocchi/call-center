@@ -111,7 +111,7 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | GET | `/api/calls` | Call ledger |
 | POST | `/api/calls/outbound` | Call the customer from the operator extension |
 | POST | `/api/calls/hangup` | Drop an active inbound/outbound call |
-| POST | `/api/prompts` | PBX consent prompt |
+| POST | `/api/prompts` | PBX routing decision + case selector |
 | WS | `/ws` | Operator realtime channel |
 
 The API connects to 3CX with OAuth client credentials and `/callcontrol/ws`. When
@@ -162,12 +162,13 @@ curl http://localhost:8080/api/telephony/status
 curl 'http://localhost:8080/api/telephony/resolve?phone=%2B393466932939'
 ```
 
-`POST /api/prompts` is the consent endpoint called by the PBX Call Script. The backend
-resolves the caller to an available operator and opens a blocking modal on that
-operator's workstation. The modal lists every open case for the caller in the
-operator's company and lets them receive the call with a case, receive it without a
-case, or decline. Accepting returns the operator's extension; decline/timeout/no case
-returns a non-2xx so the script can fall back to its queue. Details are in
+`POST /api/prompts` is the routing endpoint called by the PBX Call Script. The backend
+resolves the caller to an available operator and returns the extension immediately,
+so the PBX routes the call and the phone starts ringing without waiting for a
+consent click. If exactly one open case matches it is attached automatically; if
+several match, the operator gets the existing popup to choose which case the call
+belongs to while the call is already ringing. No case/operator or a non-2xx response
+still lets the script fall back to its queue. Details are in
 [`backend/README.md`](backend/README.md).
 
 ## Inspect the database

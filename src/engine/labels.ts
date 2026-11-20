@@ -20,6 +20,17 @@ export const CALL_STATUS_LABELS: Record<string, string> = {
   Failed: 'Fallita',
 };
 
+export const CALL_DISPOSITION_LABELS: Record<string, string> = {
+  Answered: 'Risposta',
+  Rejected: 'Rifiutata',
+  Busy: 'Occupato',
+  Missed: 'Persa',
+  Abandoned: 'Abbandonata',
+  Voicemail: 'Segreteria',
+  Failed: 'Fallita',
+  Unknown: 'Sconosciuta',
+};
+
 export const DIRECTION_LABELS: Record<string, string> = {
   Outbound: 'Effettuata',
   Inbound: 'Ricevuta',

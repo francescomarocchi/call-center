@@ -32,11 +32,16 @@ public sealed record RoutingResolution(
     string Reason);
 
 /// <summary>
-/// Routing policy: caller phone -> every assigned open matching case -> the
-/// first case that has an available operator. Unassigned cases are skipped.
-/// Availability requires an active operator with a current extension, an open
-/// browser session and no active call. Owners win over the insurance pool;
-/// among equals, the operator with the oldest last call is selected.
+/// Routing policy: caller phone -> every open matching case -> the first case
+/// that has an available operator. Availability requires an active operator
+/// with a current extension, an open browser session and no active call.
+/// Owners win over the insurance pool; among equals, the operator with the
+/// oldest last call is selected.
+///
+/// By default unassigned cases are skipped, preserving the "take ownership from
+/// the case list" rule. Callers that route an inbound call can pass
+/// <c>allowUnassignedCases: true</c>: a single new case is then offered to the
+/// insurance pool and assigned to the operator who receives the call.
 /// </summary>
 public sealed class RoutingResolver(
     IServiceScopeFactory scopes,
@@ -53,7 +58,8 @@ public sealed class RoutingResolver(
     public async Task<RoutingResolution> ResolveAsync(
         string phone,
         CancellationToken ct,
-        IReadOnlyCollection<string>? allowedExtensions = null)
+        IReadOnlyCollection<string>? allowedExtensions = null,
+        bool allowUnassignedCases = false)
     {
         var digits = Digits(phone);
         if (digits.Length < 6)
@@ -151,22 +157,24 @@ public sealed class RoutingResolver(
             ? allowedExtensions.Select(x => x.Trim()).ToHashSet(StringComparer.Ordinal)
             : null;
 
-        return SelectBest(matchingCases, availableOperators, allowed)
+        return SelectBest(matchingCases, availableOperators, allowed, allowUnassignedCases)
             ?? new RoutingResolution(matchingCases[0], null, "NO_OPERATOR");
     }
 
     internal static RoutingResolution? SelectBest(
         IReadOnlyList<RoutingCase> cases,
         IReadOnlyList<RoutingOperator> operators,
-        IReadOnlySet<string>? allowedExtensions = null)
+        IReadOnlySet<string>? allowedExtensions = null,
+        bool allowUnassignedCases = false)
     {
         var candidates = new List<RoutingCandidate>();
 
         foreach (var caseRow in cases)
         {
-            // Unassigned cases are never offered to the pool. An operator must
-            // first take ownership from the case list.
-            if (caseRow.AssignedOperatorId is null)
+            // By default an unassigned case is not offered to the pool. When
+            // the caller explicitly allows it (inbound routing), a new case can
+            // be taken by the operator who receives the call.
+            if (caseRow.AssignedOperatorId is null && !allowUnassignedCases)
             {
                 continue;
             }

@@ -34,6 +34,22 @@ public sealed class RoutingResolverTests
     }
 
     [Fact]
+    public void Can_offer_an_unassigned_case_to_the_pool_when_allowed()
+    {
+        var unassignedCase = Case(id: 1, insuranceId: 1);
+
+        var resolution = RoutingResolver.SelectBest(
+            [unassignedCase],
+            [Operator(id: 10, insuranceId: 1)],
+            allowUnassignedCases: true);
+
+        Assert.NotNull(resolution);
+        Assert.Equal(unassignedCase.Id, resolution!.Case!.Id);
+        Assert.Equal(10, resolution.Operator!.Id);
+        Assert.Equal("INSURANCE_POOL", resolution.Reason);
+    }
+
+    [Fact]
     public void Prefers_the_case_owner_over_another_available_operator()
     {
         var ownedCase = Case(id: 1, insuranceId: 1, ownerId: 10);

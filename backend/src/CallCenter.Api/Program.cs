@@ -12,6 +12,7 @@ using CallCenter.Api.Features.Telephony.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Seed;
 using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
 using CallCenter.Api.Features.Calls.Infrastructure;
+using CallCenter.Api.Features.Calls.Infrastructure.Cdr;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -41,6 +42,8 @@ builder.Services.Configure<TelephonyOptions>(
     builder.Configuration.GetSection(TelephonyOptions.SectionName));
 builder.Services.Configure<PromptOptions>(
     builder.Configuration.GetSection(PromptOptions.SectionName));
+builder.Services.Configure<CdrIngestionOptions>(
+    builder.Configuration.GetSection(CdrIngestionOptions.SectionName));
 builder.Services.AddHttpClient("threecx");
 builder.Services.AddSingleton<ThreeCxTokenProvider>();
 builder.Services.AddSingleton<TelephonyGateway>();
@@ -56,6 +59,7 @@ builder.Services.AddSingleton<ActiveCallsService>();
 builder.Services.AddSingleton<PromptManager>();
 builder.Services.AddSingleton<RealtimeHub>();
 builder.Services.AddHostedService<ThreeCxConnector>();
+builder.Services.AddHostedService<CdrIngestionService>();
 
 var authMode = builder.Configuration["Auth:Mode"] ?? "Dev";
 var useCognito = authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase);

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { listInsurances } from './api';
 import { PromptCard } from './PromptCard';
 import { navigate, useRoute } from './routing';
@@ -29,6 +29,7 @@ export function Shell({ children }: Props) {
   const [editingExtension, setEditingExtension] = useState(false);
   const [extensionDraft, setExtensionDraft] = useState(me?.extension ?? '');
   const [insurances, setInsurances] = useState<Insurance[]>([]);
+  const autoOpenedCall = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -45,6 +46,31 @@ export function Shell({ children }: Props) {
       active = false;
     };
   }, []);
+
+  // A single matching case is attached by the backend as soon as the call is
+  // routed. There is no popup in that flow, so open the case detail here.
+  useEffect(() => {
+    if (
+      incomingCall === null ||
+      incomingCall.reason !== 'AUTO_ROUTE_CASE' ||
+      incomingCall.caseId === null
+    ) {
+      return;
+    }
+
+    const key =
+      incomingCall.interactionId ??
+      (incomingCall.recordId !== null
+        ? `record:${incomingCall.recordId}`
+        : `${incomingCall.phone}:${incomingCall.atUtc}`);
+
+    if (autoOpenedCall.current === key) {
+      return;
+    }
+
+    autoOpenedCall.current = key;
+    navigate({ name: 'case', id: incomingCall.caseId });
+  }, [incomingCall]);
 
   if (!me) {
     return null;

@@ -17,7 +17,10 @@ public static class ResolveRouting
             });
         }
 
-        var resolution = await resolver.ResolveAsync(phone, ct);
+        var resolution = await resolver.ResolveAsync(
+            phone,
+            ct,
+            allowUnassignedCases: true);
         return Results.Ok(new
         {
             reason = resolution.Reason,

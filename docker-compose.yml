@@ -45,6 +45,10 @@ services:
       Prompt__ApiToken: ${PROMPT_API_TOKEN:-}
       Prompt__DefaultTimeoutMs: ${PROMPT_TIMEOUT_MS:-30000}
       Prompt__MaxTimeoutMs: ${PROMPT_MAX_TIMEOUT_MS:-120000}
+      CdrIngestion__Enabled: ${CDR_INGESTION_ENABLED:-true}
+      CdrIngestion__IntervalSeconds: ${CDR_INGESTION_INTERVAL_SECONDS:-120}
+      CdrIngestion__InitialLookbackMinutes: ${CDR_INGESTION_INITIAL_LOOKBACK_MINUTES:-1440}
+      CdrIngestion__LookbackMinutes: ${CDR_INGESTION_LOOKBACK_MINUTES:-15}
     depends_on:
       db:
         condition: service_healthy

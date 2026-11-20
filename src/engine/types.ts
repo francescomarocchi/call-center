@@ -87,12 +87,19 @@ export type CallRecord = {
   phone: string;
   direction: 'Inbound' | 'Outbound' | string;
   status: string;
+  disposition?: string | null;
   operatorName: string | null;
   extension: string;
   startedAtUtc: string;
   answeredAtUtc: string | null;
   endedAtUtc: string | null;
   durationSeconds: number | null;
+  queueWaitSeconds?: number | null;
+  ringSeconds?: number | null;
+  talkSeconds?: number | null;
+  queueDn?: string | null;
+  terminationReason?: string | null;
+  threeCxHistoryId?: string | null;
   error: string | null;
 };
 

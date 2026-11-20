@@ -1,15 +1,16 @@
 using System.Text.Json;
-using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Calls;
 using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Calls.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
-using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Prompts.Domain;
 using CallCenter.Api.Features.Prompts.Infrastructure;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
 using CallCenter.Api.Features.Telephony.Infrastructure;
-using CallCenter.Api.Features.Calls.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace CallCenter.Api.Features.Prompts;
@@ -36,12 +37,16 @@ public sealed record PromptCaseInfo(
     DateTime CreatedAtUtc);
 
 /// <summary>
-/// POST /api/prompts — PBX-facing consent request.
+/// POST /api/prompts — PBX-facing routing request.
 ///
-/// The caller from meta.caller is resolved to the open case and its owner (or
-/// pool). The prompt is sent only to that operator and asks Accept/Decline.
-/// Accept returns the operator's extension to the script; Decline/unknown
-/// returns a non-2xx so the script falls back to its queue.
+/// The endpoint no longer waits for an operator to accept the call. It resolves
+/// the caller to an available operator and returns that operator's extension
+/// immediately, so the PBX can route the call and the extension starts ringing.
+///
+/// The case is attached automatically when the caller has exactly one open
+/// matching case. When several cases match, the call is still routed
+/// immediately and the operator receives the existing prompt to choose which
+/// case the call belongs to; the HTTP response does not wait for that choice.
 /// </summary>
 public sealed class PostPrompt
 {
@@ -63,10 +68,13 @@ public sealed class PostPrompt
         InboundCallTracker inboundTracker,
         CallCenterDbContext db,
         RoutingResolver resolver,
+        IServiceScopeFactory scopes,
         IOptions<PromptOptions> options,
         ILogger<PostPrompt> logger,
         CancellationToken ct)
     {
+        var startedAt = DateTime.UtcNow;
+
         if (!IsAuthorized(context, options.Value))
         {
             return Results.Json(
@@ -75,6 +83,18 @@ public sealed class PostPrompt
         }
 
         var caller = ReadCaller(request.Meta);
+
+        // Temporary diagnostic: verify which history id the PBX script sends.
+        var chid = ReadMetaString(request.Meta, "chid");
+        var historyId = ReadMetaString(request.Meta, "historyId");
+        var historyProperties = request.Meta is { ValueKind: JsonValueKind.Object } metaObject
+            && metaObject.TryGetProperty("historyProperties", out var propertiesElement)
+                ? propertiesElement.GetRawText()
+                : "<missing>";
+        Console.WriteLine(
+            $"[prompts] chid={chid ?? "<null>"} historyId={historyId ?? "<null>"} " +
+            $"historyProperties={historyProperties} meta={(request.Meta is { } raw ? raw.GetRawText() : "<null>")}");
+
         if (string.IsNullOrWhiteSpace(caller))
         {
             return Results.Json(
@@ -95,17 +115,29 @@ public sealed class PostPrompt
         var allowedExtensions = offered.Count > 0
             ? offered.Select(x => x.Value).ToArray()
             : null;
-        var resolution = await resolver.ResolveAsync(caller, ct, allowedExtensions);
-        var caseRow = resolution.Case;
+        var resolution = await resolver.ResolveAsync(
+            caller,
+            ct,
+            allowedExtensions,
+            allowUnassignedCases: true);
         var operatorTarget = resolution.Operator;
         var extension = operatorTarget?.Extension;
 
-        if (caseRow is null || operatorTarget is null || string.IsNullOrWhiteSpace(extension))
+        if (operatorTarget is null || string.IsNullOrWhiteSpace(extension))
         {
             logger.LogWarning(
-                "Consent for {Caller} refused: {Reason}.",
+                "Routing for {Caller} refused: {Reason}.",
                 caller,
                 resolution.Reason);
+            await RecordUnroutedAttemptAsync(
+                db,
+                caller,
+                null,
+                null,
+                chid ?? historyId,
+                resolution.Reason,
+                logger,
+                ct);
             return Results.Json(
                 new
                 {
@@ -121,9 +153,18 @@ public sealed class PostPrompt
         if (!realtime.HasOperator(operatorTarget.Id))
         {
             logger.LogWarning(
-                "Consent for {Caller}: operator {OperatorId} has no WebSocket connection.",
+                "Routing for {Caller}: operator {OperatorId} has no WebSocket connection.",
                 caller,
                 operatorTarget.Id);
+            await RecordUnroutedAttemptAsync(
+                db,
+                caller,
+                operatorTarget.Id,
+                extension,
+                chid ?? historyId,
+                "OPERATOR_OFFLINE",
+                logger,
+                ct);
             return Results.Json(
                 new
                 {
@@ -133,198 +174,435 @@ public sealed class PostPrompt
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        var consentOptions = new[]
-        {
-            new PromptOption(extension, $"Ricevi chiamata — interno {extension}"),
-            new PromptOption("__decline__", "Rifiuta")
-        };
-
         var cases = await LoadCasesAsync(db, caller, operatorTarget.InsuranceId, ct);
-        var promptMeta = BuildMeta(request.Meta, cases, extension, caller);
+        var autoCase = AutoSelectedCase(cases);
+        var needsCaseSelection = NeedsCaseSelection(cases);
 
-        OperatorPrompt prompt;
-        Task<PromptResolution> result;
+        var interactionId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        long? recordId = null;
+
+        // Create the ledger row and start tracking before answering the PBX:
+        // the extension is about to ring, whether or not the operator ever
+        // touches the UI.
         try
         {
-            (prompt, result) = await prompts.RequestAsync(
-                new PromptInput(
-                    Title: "Chiamata in ingresso",
-                    Question: $"{caller}. Seleziona una pratica o ricevi la chiamata senza pratica.",
-                    Options: consentOptions,
-                    AllowCustom: false,
-                    AllowDecline: true,
-                    TimeoutMs: request.TimeoutMs,
-                    Meta: promptMeta),
+            var record = new CallRecord
+            {
+                CaseId = autoCase?.Id,
+                InsuranceId = autoCase?.InsuranceId ?? operatorTarget.InsuranceId,
+                OperatorId = operatorTarget.Id,
+                Direction = CallDirection.Inbound,
+                Status = CallLifecycle.Ringing,
+                Phone = caller,
+                Extension = extension,
+                ThreeCxHistoryId = chid ?? historyId,
+                StartedAtUtc = now,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+            db.CallRecords.Add(record);
+            // The PBX may disconnect as soon as it has the answer; routing must
+            // not be lost with the HTTP request token.
+            await db.SaveChangesAsync(CancellationToken.None);
+            recordId = record.Id;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not create the inbound call record for {Caller}.", caller);
+        }
+
+        if (autoCase is { AssignedOperatorId: null })
+        {
+            await AssignCaseIfUnassignedAsync(
+                db,
+                autoCase.Id,
                 operatorTarget.Id,
-                ct);
-        }
-        catch (PromptValidationException ex)
-        {
-            return Results.Json(
-                new { ok = false, error = ex.Message },
-                statusCode: StatusCodes.Status400BadRequest);
+                logger,
+                CancellationToken.None);
         }
 
-        using var registration = ct.Register(() =>
+        if (recordId is long savedRecordId)
         {
-            _ = prompts.CancelAsync(prompt.RequestId, "caller-disconnected");
-        });
+            inboundTracker.Start(
+                interactionId,
+                savedRecordId,
+                operatorTarget.Id,
+                extension,
+                caller,
+                autoCase?.Id);
+        }
 
-        var resolutionResult = await result;
+        var view = new IncomingCallView(
+            ParticipantId: 0,
+            CallId: 0,
+            Phone: caller,
+            CallerName: autoCase is null
+                ? caller
+                : $"{autoCase.FirstName} {autoCase.LastName}".Trim(),
+            Did: ReadMetaString(request.Meta, "dn") ?? string.Empty,
+            Status: "Ringing",
+            AtUtc: now,
+            CaseId: autoCase?.Id,
+            ExternalRef: autoCase?.ExternalRef,
+            FirstName: autoCase?.FirstName,
+            LastName: autoCase?.LastName,
+            TaxCode: autoCase?.TaxCode,
+            OperatorId: operatorTarget.Id,
+            OperatorName: operatorTarget.DisplayName,
+            Extension: extension,
+            Reason: autoCase is null ? "AUTO_ROUTE" : "AUTO_ROUTE_CASE",
+            InteractionId: interactionId,
+            RecordId: recordId);
 
-        logger.LogInformation(
-            "Consent {RequestId} for {Caller}: {Status} (operator {OperatorId}, extension {Extension}).",
-            prompt.RequestId,
-            caller,
-            resolutionResult.Status,
+        registry.Set(view);
+        await realtime.SendToOperatorAsync(
             operatorTarget.Id,
-            extension);
+            new { type = "incoming-call", call = view },
+            CancellationToken.None);
 
-        if (resolutionResult.Status == "answered")
+        // Multi-case calls are already routed. The prompt is only a case
+        // selector and must not hold the PBX response.
+        OperatorPrompt? selectionPrompt = null;
+        if (needsCaseSelection)
         {
-            var selectedCase = resolutionResult.CaseId is int selectedCaseId
-                ? cases.FirstOrDefault(x => x.Id == selectedCaseId)
-                : null;
-
-            if (resolutionResult.CaseId is not null && selectedCase is null)
-            {
-                logger.LogWarning(
-                    "Consent {RequestId}: case {CaseId} was not offered to {Caller}; continuing without a case.",
-                    prompt.RequestId,
-                    resolutionResult.CaseId,
-                    caller);
-            }
-
-            if (selectedCase is { AssignedOperatorId: null })
-            {
-                try
-                {
-                    var caseEntity = await db.Cases.SingleAsync(x => x.Id == selectedCase.Id, ct);
-                    caseEntity.AssignedOperatorId = operatorTarget.Id;
-                    if (caseEntity.Status == CaseStatus.New)
-                    {
-                        caseEntity.Status = CaseStatus.Assigned;
-                    }
-                    caseEntity.UpdatedAtUtc = DateTime.UtcNow;
-                    await db.SaveChangesAsync(ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogWarning(ex, "Could not assign case {CaseId} to operator {OperatorId}.",
-                        selectedCase.Id, operatorTarget.Id);
-                }
-            }
-
-            // The script is about to route the call. Record it locally and
-            // track the operator's extension until it ends.
-            var interactionId = Guid.NewGuid();
-            var startedAt = DateTime.UtcNow;
-            long? recordId = null;
-
             try
             {
-                var record = new CallRecord
-                {
-                    CaseId = selectedCase?.Id,
-                    InsuranceId = selectedCase?.InsuranceId ?? operatorTarget.InsuranceId,
-                    OperatorId = operatorTarget.Id,
-                    Direction = CallDirection.Inbound,
-                    Status = CallLifecycle.Dialing,
-                    Phone = caller,
-                    Extension = extension,
-                    StartedAtUtc = startedAt,
-                    CreatedAtUtc = startedAt,
-                    UpdatedAtUtc = startedAt
-                };
-                db.CallRecords.Add(record);
-                await db.SaveChangesAsync(ct);
-                recordId = record.Id;
+                var (prompt, result) = await prompts.RequestAsync(
+                    new PromptInput(
+                        Title: "Seleziona pratica",
+                        Question: $"{caller} sta chiamando sull'interno {extension}. Seleziona la pratica da collegare alla chiamata.",
+                        Options: new[] { new PromptOption(extension, "Nessuna pratica") },
+                        AllowCustom: false,
+                        AllowDecline: true,
+                        TimeoutMs: options.Value.CaseSelectionTimeoutMs,
+                        Meta: BuildMeta(
+                            request.Meta,
+                            cases,
+                            extension,
+                            caller,
+                            "select-case",
+                            recordId,
+                            interactionId)),
+                    operatorTarget.Id,
+                    CancellationToken.None);
+
+                selectionPrompt = prompt;
+                _ = CompleteCaseSelectionAsync(
+                    scopes,
+                    realtime,
+                    registry,
+                    inboundTracker,
+                    logger,
+                    view,
+                    operatorTarget,
+                    cases,
+                    result);
+            }
+            catch (PromptValidationException ex)
+            {
+                logger.LogWarning(ex, "Could not show the case selector for {Caller}.", caller);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Could not create the inbound call record.");
+                logger.LogWarning(ex, "Could not show the case selector for {Caller}.", caller);
             }
-
-            if (recordId is long savedRecordId)
-            {
-                inboundTracker.Start(
-                    interactionId,
-                    savedRecordId,
-                    operatorTarget.Id,
-                    extension,
-                    caller,
-                    selectedCase?.Id);
-            }
-            var view = new IncomingCallView(
-                ParticipantId: 0,
-                CallId: 0,
-                Phone: caller,
-                CallerName: selectedCase is null
-                    ? caller
-                    : $"{selectedCase.FirstName} {selectedCase.LastName}".Trim(),
-                Did: ReadMetaString(request.Meta, "dn") ?? string.Empty,
-                Status: "Ringing",
-                AtUtc: DateTime.UtcNow,
-                CaseId: selectedCase?.Id,
-                ExternalRef: selectedCase?.ExternalRef,
-                FirstName: selectedCase?.FirstName,
-                LastName: selectedCase?.LastName,
-                TaxCode: selectedCase?.TaxCode,
-                OperatorId: operatorTarget.Id,
-                OperatorName: operatorTarget.DisplayName,
-                Extension: extension,
-                Reason: "CONSENT",
-                InteractionId: interactionId,
-                RecordId: recordId);
-
-            registry.Set(view);
-            await realtime.SendToOperatorAsync(
-                operatorTarget.Id,
-                new { type = "incoming-call", call = view },
-                ct);
         }
 
-        return resolutionResult.Status switch
+        logger.LogInformation(
+            "Inbound call from {Caller} routed to operator {OperatorId} on {Extension} ({CaseCount} matching cases, selection pending: {Pending}).",
+            caller,
+            operatorTarget.Id,
+            extension,
+            cases.Count,
+            needsCaseSelection);
+
+        return Results.Json(new
         {
-            "answered" => Results.Json(new
+            ok = true,
+            requestId = selectionPrompt?.RequestId ?? $"route-{interactionId:N}",
+            answer = extension,
+            caseId = autoCase?.Id,
+            status = "answered",
+            selectionPending = needsCaseSelection,
+            at = now,
+            latencyMs = (long)(DateTime.UtcNow - startedAt).TotalMilliseconds
+        });
+    }
+
+    /// <summary>One case is attached without asking; several require a choice.</summary>
+    internal static PromptCaseInfo? AutoSelectedCase(IReadOnlyList<PromptCaseInfo> cases) =>
+        cases.Count == 1 ? cases[0] : null;
+
+    internal static bool NeedsCaseSelection(IReadOnlyList<PromptCaseInfo> cases) =>
+        cases.Count > 1;
+
+    /// <summary>
+    /// Waits for the operator's case choice (the call is already ringing) and
+    /// attaches the selected case to the live ledger row. It intentionally uses
+    /// its own DI scope and a non-request token: the HTTP request has already
+    /// completed by the time the operator answers.
+    /// </summary>
+    private static async Task CompleteCaseSelectionAsync(
+        IServiceScopeFactory scopes,
+        RealtimeConnections realtime,
+        IncomingCallRegistry registry,
+        InboundCallTracker inboundTracker,
+        ILogger logger,
+        IncomingCallView view,
+        RoutingOperator operatorTarget,
+        IReadOnlyList<PromptCaseInfo> cases,
+        Task<PromptResolution> result)
+    {
+        PromptResolution resolution;
+        try
+        {
+            resolution = await result;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Case selection failed for {Caller}.", view.Phone);
+            return;
+        }
+
+        if (resolution.Status != "answered" || resolution.CaseId is not int caseId)
+        {
+            logger.LogInformation(
+                "Case selection for {Caller}: {Status}. The call stays without a case.",
+                view.Phone,
+                resolution.Status);
+            return;
+        }
+
+        var selected = cases.FirstOrDefault(x => x.Id == caseId);
+        if (selected is null)
+        {
+            logger.LogWarning(
+                "Case selection for {Caller}: case {CaseId} was not offered.",
+                view.Phone,
+                caseId);
+            return;
+        }
+
+        if (view.RecordId is not long recordId)
+        {
+            logger.LogWarning(
+                "Case selection for {Caller}: no ledger row to attach case {CaseId}.",
+                view.Phone,
+                caseId);
+            return;
+        }
+
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+
+            var record = await db.CallRecords.SingleOrDefaultAsync(
+                x => x.Id == recordId && x.OperatorId == operatorTarget.Id,
+                CancellationToken.None);
+
+            if (record is null
+                || record.EndedAtUtc is not null
+                || record.Status is CallLifecycle.Ended or CallLifecycle.Failed)
             {
-                ok = true,
-                requestId = resolutionResult.RequestId,
-                answer = resolutionResult.Answer,
-                caseId = resolutionResult.CaseId,
-                status = resolutionResult.Status,
-                at = resolutionResult.At,
-                latencyMs = resolutionResult.LatencyMs
-            }),
-            "declined" => Results.Json(
+                logger.LogInformation(
+                    "Case selection for {Caller}: call {RecordId} is no longer active.",
+                    view.Phone,
+                    recordId);
+                return;
+            }
+
+            var caseRow = await db.Cases.SingleOrDefaultAsync(
+                x => x.Id == caseId && x.InsuranceId == operatorTarget.InsuranceId,
+                CancellationToken.None);
+
+            if (caseRow is null || caseRow.Status == CaseStatus.Closed)
+            {
+                logger.LogWarning(
+                    "Case selection for {Caller}: case {CaseId} is not available.",
+                    view.Phone,
+                    caseId);
+                return;
+            }
+
+            if (!LinkCallCase.SamePhoneNumber(record.Phone, caseRow.Phone))
+            {
+                logger.LogWarning(
+                    "Case selection for {Caller}: case {CaseId} phone does not match.",
+                    view.Phone,
+                    caseId);
+                return;
+            }
+
+            record.CaseId = caseRow.Id;
+            record.UpdatedAtUtc = DateTime.UtcNow;
+
+            if (caseRow.AssignedOperatorId is null)
+            {
+                caseRow.AssignedOperatorId = operatorTarget.Id;
+                if (caseRow.Status == CaseStatus.New)
+                {
+                    caseRow.Status = CaseStatus.Assigned;
+                }
+                caseRow.UpdatedAtUtc = DateTime.UtcNow;
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+
+            inboundTracker.SetCase(recordId, caseRow.Id);
+
+            registry.Set(view with
+            {
+                CaseId = caseRow.Id,
+                ExternalRef = caseRow.ExternalRef,
+                FirstName = caseRow.FirstName,
+                LastName = caseRow.LastName,
+                TaxCode = caseRow.TaxCode
+            });
+
+            await realtime.SendToOperatorAsync(
+                operatorTarget.Id,
                 new
                 {
-                    ok = false,
-                    requestId = resolutionResult.RequestId,
-                    status = resolutionResult.Status,
-                    error = "L'operatore ha rifiutato la chiamata."
+                    type = "call-case-linked",
+                    recordId,
+                    caseId = caseRow.Id,
+                    externalRef = caseRow.ExternalRef,
+                    firstName = caseRow.FirstName,
+                    lastName = caseRow.LastName,
+                    taxCode = caseRow.TaxCode
                 },
-                statusCode: StatusCodes.Status409Conflict),
-            "timeout" => Results.Json(
-                new
-                {
-                    ok = false,
-                    requestId = resolutionResult.RequestId,
-                    status = resolutionResult.Status,
-                    error = "Nessuna risposta dall'operatore entro il tempo previsto."
-                },
-                statusCode: StatusCodes.Status408RequestTimeout),
-            _ => Results.Json(
-                new
-                {
-                    ok = false,
-                    requestId = resolutionResult.RequestId,
-                    status = resolutionResult.Status,
-                    reason = resolutionResult.Reason,
-                    error = "Richiesta annullata dal server."
-                },
-                statusCode: StatusCodes.Status503ServiceUnavailable)
+                CancellationToken.None);
+
+            logger.LogInformation(
+                "Case {CaseId} linked to live call {RecordId} for {Caller}.",
+                caseRow.Id,
+                recordId,
+                view.Phone);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not link the selected case to call {RecordId}.", recordId);
+        }
+    }
+
+    /// <summary>
+    /// Records a call that the PBX script offered but the BFF could not route
+    /// (no operator, operator offline, no case). It has the chid, so the CDR
+    /// ingest can later fill disposition, timings and the final case match.
+    /// It is intentionally not created if the same chid is already present.
+    /// </summary>
+    private static async Task RecordUnroutedAttemptAsync(
+        CallCenterDbContext db,
+        string caller,
+        int? operatorId,
+        string? extension,
+        string? historyId,
+        string reason,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(historyId))
+        {
+            var exists = await db.CallRecords
+                .AnyAsync(x => x.ThreeCxHistoryId == historyId, ct);
+            if (exists)
+            {
+                return;
+            }
+        }
+
+        var (caseId, insuranceId) = await FindSingleOpenCaseAsync(db, caller, ct);
+        var now = DateTime.UtcNow;
+        var record = new CallRecord
+        {
+            CaseId = caseId,
+            InsuranceId = insuranceId,
+            OperatorId = operatorId,
+            Direction = CallDirection.Inbound,
+            Status = CallLifecycle.Failed,
+            Phone = caller,
+            Extension = extension ?? string.Empty,
+            StartedAtUtc = now,
+            ThreeCxHistoryId = historyId,
+            Error = reason.Length > 500 ? reason[..500] : reason,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
         };
+        db.CallRecords.Add(record);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not record the unrouted call attempt for {Caller}.", caller);
+        }
+    }
+
+    private static async Task<(int? CaseId, int? InsuranceId)> FindSingleOpenCaseAsync(
+        CallCenterDbContext db,
+        string caller,
+        CancellationToken ct)
+    {
+        var digits = RoutingResolver.Digits(caller);
+        if (digits.Length < 6)
+        {
+            return (null, null);
+        }
+
+        var suffix = digits.Length > 10 ? digits[^10..] : digits;
+        var candidates = await db.Cases
+            .AsNoTracking()
+            .Where(c => c.Status != CaseStatus.Closed
+                && EF.Functions.Like(c.Phone, $"%{suffix}"))
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToListAsync(ct);
+
+        var matches = candidates
+            .Where(c => RoutingResolver.Digits(c.Phone).EndsWith(suffix, StringComparison.Ordinal))
+            .ToList();
+
+        if (matches.Count == 1)
+        {
+            return (matches[0].Id, matches[0].InsuranceId);
+        }
+
+        // Multiple cases: leave it unassigned, but keep the insurance so the
+        // call remains visible in the operator's call list until it is linked.
+        return (null, matches.FirstOrDefault()?.InsuranceId);
+    }
+
+    private static async Task AssignCaseIfUnassignedAsync(
+        CallCenterDbContext db,
+        int caseId,
+        int operatorId,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        try
+        {
+            var caseRow = await db.Cases.SingleOrDefaultAsync(x => x.Id == caseId, ct);
+            if (caseRow is null || caseRow.AssignedOperatorId is not null)
+            {
+                return;
+            }
+
+            caseRow.AssignedOperatorId = operatorId;
+            if (caseRow.Status == CaseStatus.New)
+            {
+                caseRow.Status = CaseStatus.Assigned;
+            }
+            caseRow.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not assign case {CaseId} to operator {OperatorId}.",
+                caseId, operatorId);
+        }
     }
 
     private static string? ReadMetaString(JsonElement? meta, string name)
@@ -406,7 +684,10 @@ public sealed class PostPrompt
         JsonElement? original,
         IReadOnlyList<PromptCaseInfo> cases,
         string extension,
-        string caller)
+        string caller,
+        string purpose,
+        long? recordId,
+        Guid interactionId)
     {
         var meta = new Dictionary<string, object?>();
 
@@ -421,6 +702,9 @@ public sealed class PostPrompt
         meta["caller"] = caller;
         meta["extension"] = extension;
         meta["cases"] = cases;
+        meta["purpose"] = purpose;
+        meta["recordId"] = recordId;
+        meta["interactionId"] = interactionId.ToString();
 
         return JsonSerializer.SerializeToElement(meta, JsonOptions);
     }

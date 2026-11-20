@@ -14,6 +14,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<CaseFile> Cases => Set<CaseFile>();
     public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
+    public DbSet<CallSegment> CallSegments => Set<CallSegment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,12 +99,17 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Direction).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            entity.Property(x => x.Disposition).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Extension).HasMaxLength(16);
+            entity.Property(x => x.QueueDn).HasMaxLength(32);
+            entity.Property(x => x.TerminationReason).HasMaxLength(512);
+            entity.Property(x => x.ThreeCxHistoryId).HasMaxLength(64);
             entity.Property(x => x.Error).HasMaxLength(512);
             entity.HasIndex(x => new { x.InsuranceId, x.StartedAtUtc });
             entity.HasIndex(x => new { x.CaseId, x.StartedAtUtc });
             entity.HasIndex(x => x.ThreeCxCallId);
+            entity.HasIndex(x => x.ThreeCxHistoryId);
             entity.HasOne(x => x.Case)
                 .WithMany()
                 .HasForeignKey(x => x.CaseId)
@@ -115,6 +121,30 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.HasOne(x => x.Insurance)
                 .WithMany()
                 .HasForeignKey(x => x.InsuranceId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CallSegment>(entity =>
+        {
+            entity.ToTable("call_segments");
+            entity.HasKey(x => x.CdrId);
+            entity.Property(x => x.CdrId).HasMaxLength(64);
+            entity.Property(x => x.MainCallHistoryId).HasMaxLength(64);
+            entity.Property(x => x.CallHistoryId).HasMaxLength(64);
+            entity.Property(x => x.CallType).HasMaxLength(32);
+            entity.Property(x => x.Direction).HasMaxLength(32);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.SourceDn).HasMaxLength(32);
+            entity.Property(x => x.DestinationDn).HasMaxLength(32);
+            entity.Property(x => x.SourceCallerId).HasMaxLength(64);
+            entity.Property(x => x.DestinationCallerId).HasMaxLength(64);
+            entity.Property(x => x.Reason).HasMaxLength(1024);
+            entity.HasIndex(x => x.MainCallHistoryId);
+            entity.HasIndex(x => new { x.CallRecordId, x.StartedAtUtc });
+            entity.HasIndex(x => x.StartedAtUtc);
+            entity.HasOne(x => x.CallRecord)
+                .WithMany(x => x.Segments)
+                .HasForeignKey(x => x.CallRecordId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 

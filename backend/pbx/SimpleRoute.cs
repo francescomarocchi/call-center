@@ -11,6 +11,7 @@ using CallFlow;
 using System;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -180,6 +181,47 @@ namespace CrmRouting
 
         async Task<string> AskForExtensionAsync(string caller, string[] extensions)
         {
+            // Diagnostic only: try both documented/undocumented history ids.
+            // Reflection keeps this script compiling even if a member does not exist.
+            string chid = null;
+            try
+            {
+                var callerObject = MyCall?.Caller;
+                if (callerObject != null)
+                {
+                    var indexer = callerObject.GetType()
+                        .GetProperties()
+                        .FirstOrDefault(p => p.GetIndexParameters().Length == 1
+                            && p.GetIndexParameters()[0].ParameterType == typeof(string));
+                    if (indexer != null)
+                        chid = indexer.GetValue(callerObject, new object[] { "chid" })?.ToString();
+                }
+            }
+            catch { }
+
+            string historyId = null;
+            var historyProperties = new JObject();
+            try
+            {
+                var myCall = MyCall;
+                if (myCall != null)
+                {
+                    foreach (var property in myCall.GetType()
+                        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                        .Where(p => p.Name.IndexOf("History", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        object value = null;
+                        try { value = property.GetValue(myCall); } catch { }
+                        historyProperties[property.Name] = value?.ToString() ?? "<null>";
+                        if (property.Name.Equals("HistoryID", StringComparison.OrdinalIgnoreCase))
+                            historyId = value?.ToString();
+                    }
+                }
+            }
+            catch { }
+
+            MyCall.Trace($"History ids: chid={chid ?? "<null>"} historyId={historyId ?? "<null>"} props={historyProperties.ToString(Formatting.None)}");
+
             var payload = new JObject
             {
                 ["title"] = "Chiamata in ingresso",
@@ -190,7 +232,10 @@ namespace CrmRouting
                 {
                     ["callId"] = Guid.NewGuid().ToString("N"),
                     ["caller"] = caller,
-                    ["dn"] = MyCall.DN?.Number
+                    ["dn"] = MyCall.DN?.Number,
+                    ["chid"] = chid,
+                    ["historyId"] = historyId,
+                    ["historyProperties"] = historyProperties
                 }
             };
 

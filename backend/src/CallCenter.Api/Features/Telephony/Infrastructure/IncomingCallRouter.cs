@@ -128,7 +128,10 @@ public sealed class IncomingCallRouter(
             return;
         }
 
-        var resolution = await resolver.ResolveAsync(phone, ct);
+        var resolution = await resolver.ResolveAsync(
+            phone,
+            ct,
+            allowUnassignedCases: true);
         if (resolution.Case is null)
         {
             await AlertAsync("NO_CASE", incoming, null, "No open case matches the caller number.", ct);

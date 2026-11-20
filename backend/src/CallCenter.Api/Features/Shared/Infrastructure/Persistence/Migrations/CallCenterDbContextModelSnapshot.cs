@@ -140,6 +140,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .HasColumnName("direction");
 
+                    b.Property<string>("Disposition")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("disposition");
+
                     b.Property<int?>("DurationSeconds")
                         .HasColumnType("int")
                         .HasColumnName("duration_seconds");
@@ -173,6 +178,23 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(32)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("QueueDn")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("queue_dn");
+
+                    b.Property<int?>("QueueWaitSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("queue_wait_seconds");
+
+                    b.Property<DateTime?>("ReconciledAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reconciled_at_utc");
+
+                    b.Property<int?>("RingSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("ring_seconds");
+
                     b.Property<DateTime>("StartedAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("started_at_utc");
@@ -183,9 +205,23 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .HasColumnName("status");
 
+                    b.Property<int?>("TalkSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("talk_seconds");
+
+                    b.Property<string>("TerminationReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)")
+                        .HasColumnName("termination_reason");
+
                     b.Property<long?>("ThreeCxCallId")
                         .HasColumnType("bigint")
                         .HasColumnName("three_cx_call_id");
+
+                    b.Property<string>("ThreeCxHistoryId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("three_cx_history_id");
 
                     b.Property<int?>("ThreeCxParticipantId")
                         .HasColumnType("int")
@@ -204,6 +240,9 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.HasIndex("ThreeCxCallId")
                         .HasDatabaseName("ix_call_records_three_cx_call_id");
 
+                    b.HasIndex("ThreeCxHistoryId")
+                        .HasDatabaseName("ix_call_records_three_cx_history_id");
+
                     b.HasIndex("CaseId", "StartedAtUtc")
                         .HasDatabaseName("ix_call_records_case_id_started_at_utc");
 
@@ -211,6 +250,118 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_call_records_insurance_id_started_at_utc");
 
                     b.ToTable("call_records", (string)null);
+                });
+
+            modelBuilder.Entity("CallCenter.Api.Features.Calls.Domain.CallSegment", b =>
+                {
+                    b.Property<string>("CdrId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("cdr_id");
+
+                    b.Property<int?>("ActionType")
+                        .HasColumnType("int")
+                        .HasColumnName("action_type");
+
+                    b.Property<bool>("Answered")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("answered");
+
+                    b.Property<string>("CallHistoryId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("call_history_id");
+
+                    b.Property<long?>("CallRecordId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("call_record_id");
+
+                    b.Property<string>("CallType")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("call_type");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("DestinationCallerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("destination_caller_id");
+
+                    b.Property<string>("DestinationDn")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("destination_dn");
+
+                    b.Property<string>("Direction")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("MainCallHistoryId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("main_call_history_id");
+
+                    b.Property<string>("RawJson")
+                        .HasColumnType("longtext")
+                        .HasColumnName("raw_json");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1024)
+                        .HasColumnType("varchar(1024)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("RingingSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("ringing_seconds");
+
+                    b.Property<int?>("SegmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("segment_id");
+
+                    b.Property<string>("SourceCallerId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("source_caller_id");
+
+                    b.Property<string>("SourceDn")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("source_dn");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TalkingSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("talking_seconds");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("CdrId")
+                        .HasName("pk_call_segments");
+
+                    b.HasIndex("MainCallHistoryId")
+                        .HasDatabaseName("ix_call_segments_main_call_history_id");
+
+                    b.HasIndex("StartedAtUtc")
+                        .HasDatabaseName("ix_call_segments_started_at_utc");
+
+                    b.HasIndex("CallRecordId", "StartedAtUtc")
+                        .HasDatabaseName("ix_call_segments_call_record_id_started_at_utc");
+
+                    b.ToTable("call_segments", (string)null);
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseFile", b =>
@@ -428,6 +579,17 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Navigation("Operator");
                 });
 
+            modelBuilder.Entity("CallCenter.Api.Features.Calls.Domain.CallSegment", b =>
+                {
+                    b.HasOne("CallCenter.Api.Features.Calls.Domain.CallRecord", "CallRecord")
+                        .WithMany("Segments")
+                        .HasForeignKey("CallRecordId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_call_segments_call_records_call_record_id");
+
+                    b.Navigation("CallRecord");
+                });
+
             modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseFile", b =>
                 {
                     b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "AssignedOperator")
@@ -472,6 +634,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CallCenter.Api.Features.Auth.Domain.Operator", b =>
                 {
                     b.Navigation("Extensions");
+                });
+
+            modelBuilder.Entity("CallCenter.Api.Features.Calls.Domain.CallRecord", b =>
+                {
+                    b.Navigation("Segments");
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Insurances.Domain.Insurance", b =>

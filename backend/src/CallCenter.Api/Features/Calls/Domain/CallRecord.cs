@@ -21,6 +21,22 @@ public enum CallLifecycle
 }
 
 /// <summary>
+/// Terminal outcome derived from the CDR segments. Live <see cref="CallRecord.Status"/>
+/// is kept separate: an answered call can end in voicemail, busy, etc.
+/// </summary>
+public enum CallDisposition
+{
+    Answered,
+    Rejected,
+    Busy,
+    Missed,
+    Abandoned,
+    Voicemail,
+    Failed,
+    Unknown
+}
+
+/// <summary>
 /// Local call ledger: one row per real call leg shown in the UI. Inbound rows
 /// are created when a call is routed; outbound rows when the operator dials.
 /// </summary>
@@ -38,6 +54,9 @@ public sealed class CallRecord
     public CallDirection Direction { get; set; }
     public CallLifecycle Status { get; set; }
 
+    /// <summary>Terminal outcome from CDR; null while the call is still live.</summary>
+    public CallDisposition? Disposition { get; set; }
+
     public string Phone { get; set; } = string.Empty;
     public string Extension { get; set; } = string.Empty;
 
@@ -45,6 +64,23 @@ public sealed class CallRecord
     public DateTime? AnsweredAtUtc { get; set; }
     public DateTime? EndedAtUtc { get; set; }
     public int? DurationSeconds { get; set; }
+
+    // CDR-derived status durations and routing details.
+    public string? QueueDn { get; set; }
+    public int? QueueWaitSeconds { get; set; }
+    public int? RingSeconds { get; set; }
+    public int? TalkSeconds { get; set; }
+    public string? TerminationReason { get; set; }
+    public DateTime? ReconciledAtUtc { get; set; }
+
+    public List<CallSegment> Segments { get; set; } = [];
+
+    /// <summary>
+    /// Full 3CX history id (<c>chid</c>/<c>HistoryIDOfTheCall</c>). It is the
+    /// same UUID as CDR <c>MainCallHistoryId</c>/<c>CallHistoryId</c>, so it is
+    /// the exact correlation key between the live call and CDR.
+    /// </summary>
+    public string? ThreeCxHistoryId { get; set; }
 
     public long? ThreeCxCallId { get; set; }
     public int? ThreeCxParticipantId { get; set; }

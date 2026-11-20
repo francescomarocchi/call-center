@@ -155,16 +155,19 @@ curl 'http://localhost:8080/api/telephony/resolve?phone=%2B393466932939'
 
 The second endpoint returns `CASE_OWNER`, `INSURANCE_POOL`, `NO_OPERATOR`, `NO_CASE`
 or `NO_CALLER_ID`, with the operator and extension that would be used. When several
-assigned open cases match the same phone number, the resolver evaluates all of them
-and picks one whose owner or insurance pool has an online operator with no active
-call. Unassigned cases are skipped and go to the fallback path.
+open cases match the same phone number, the resolver evaluates all of them and picks
+one whose owner or insurance pool has an online operator with no active call.
+Unassigned cases are offered to the insurance pool for inbound routing, so a single
+new case can be taken by the operator who receives the call; if the insurance has no
+available operator the call goes to the fallback path.
 
 
 
 ## PBX prompt API (`POST /api/prompts`)
 
-The endpoint the PBX queue/script calls. The backend chooses the operator; the
-operator then chooses how to receive the call.
+The endpoint the PBX queue/script calls. It is **not a blocking consent call
+anymore**: the backend resolves the operator and returns the extension
+immediately, so the PBX can route the call and the phone starts ringing.
 
 The PBX-side Call Flow Designer script that calls this endpoint is checked in at
 [`pbx/SimpleRoute.cs`](pbx/SimpleRoute.cs); see [`pbx/README.md`](pbx/README.md)
@@ -173,22 +176,23 @@ for its configuration and deployment.
 Flow:
 
 1. The script sends `meta.caller` and the registered extensions it would accept.
-2. The backend resolves `caller → assigned open matching cases → available operator`.
-   Unassigned cases are skipped. For each assigned case it checks the owner, then
-   the insurance pool. An operator is available only when active, with a current
-   extension, an open browser session and no active call. Owners win; otherwise
-   the least recently called operator is chosen.
-3. The prompt is sent **only to that operator's workstation** as a blocking modal.
-   It lists every open case of the caller for the operator's insurance, including
-   unassigned cases.
-4. The operator can:
-   - receive the call with one of the cases (the case is attached to the call and
-     an unassigned case is taken by the operator);
-   - receive the call without a case;
-   - decline.
-5. Receive → `200 { ok: true, answer: "<ext>", caseId }` → the script routes the call.
-   Decline/timeout/no case/operator offline → non-2xx → the script falls back to
-   its queue.
+2. The backend resolves `caller → open matching cases → available operator`.
+   For each case it checks the owner, then the insurance pool; an unassigned case
+   is offered to the pool and assigned to the operator who receives the call. An
+   operator is available only when active, with a current extension, an open
+   browser session and no active call. Owners win; otherwise the least recently
+   called operator is chosen.
+3. The endpoint creates the inbound call record, starts the tracker and returns
+   `200 { ok: true, answer: "<ext>", caseId, selectionPending }` immediately.
+   The script routes the call to that extension.
+4. If exactly **one** open case matches, it is attached to the call automatically
+   (`caseId` is returned). If **several** cases match, the call is still routed
+   immediately (`caseId` is null) and the operator receives the existing case
+   selector (`meta.purpose = "select-case"`). The HTTP response does not wait for
+   that choice: selecting a case attaches it to the live call, “Nessuna pratica”
+   leaves the call without a case, and “Chiudi” only closes the selector.
+5. If no case or no available operator can be resolved, the endpoint keeps the
+   old non-2xx response so the script falls back to its queue.
 6. The `options` sent by the script are only a guard: the target extension must
    be among them, because the script validates the answer locally. They are no
    longer shown to the operator.
@@ -201,44 +205,48 @@ curl -X POST http://localhost:8080/api/prompts \
     "title": "Chiamata in ingresso",
     "question": "Da +393466932939. A quale interno inoltro?",
     "options": ["201", "202"],
-    "timeoutMs": 30000,
     "meta": { "callId": "abc", "caller": "+393466932939", "dn": "a21" }
   }'
 ```
 
 Responses:
 
-- `200 { ok: true, requestId, answer, caseId, status: "answered", at, latencyMs }`
-- `409` operator declined, `NO_CASE`, `NO_OPERATOR`, or extension not offered
-- `408` timeout
-- `503` target operator offline or request cancelled (PBX disconnected)
+- `200 { ok: true, requestId, answer, caseId, status: "answered", selectionPending, at, latencyMs }`
+  — the script routes the call to `answer`
+- `409` `NO_CASE` or `NO_OPERATOR`
+- `503` target operator offline
 - `401` when `PROMPT_API_TOKEN` is set and `X-Api-Token` / `Bearer` is wrong
 
 WebSocket protocol:
 
-- server → target browser: `operator-prompt`, then `operator-prompt-closed`
+- server → target browser: `operator-prompt` (only when several cases match),
+  then `operator-prompt-closed`
 - browser → server:
   `{ "type": "operator-prompt-answer", "requestId": "...", "value": "201", "caseId": 42 }`
-  (`caseId` is optional; omit it to receive without a case, or use
-  `"value": "__decline__"` for Rifiuta)
-- server → answering browser: `operator-prompt-result`
+  (`caseId` is optional; omit it for “Nessuna pratica”, or use
+  `"value": "__decline__"` for “Chiudi”)
+- server → answering browser: `operator-prompt-result`, then
+  `call-case-linked` when a case was attached
 
-`meta.caller`, `extension` and the full `cases` array are added by the backend.
-Unanswered prompts are re-sent only to the target operator on reconnect.
+`meta.caller`, `extension`, `purpose`, `recordId`, `interactionId` and the full
+`cases` array are added by the backend. Unanswered prompts are re-sent only to
+the target operator on reconnect.
 
-No PBX script change is required for consent: the returned answer is one of the
-extensions the script offered, and a non-2xx response already triggers its 805
+No PBX script change is required: the endpoint still returns one of the offered
+extensions in `answer`, and a non-2xx response already triggers its 805
 fallback.
 
-On receive the backend also sends an `incoming-call` message with
-`reason: "CONSENT"` to the operator. The UI uses it as the "busy" state and
-disables assign/release, call and extension change. If the operator selected a
-case, the UI opens that case; otherwise no case detail is opened. When the
-operator clicks **Ho finito**, the browser sends `dismiss-call`; the backend
+The backend sends the `incoming-call` message with `reason: "AUTO_ROUTE"` (or
+`"AUTO_ROUTE_CASE"` when the single case was attached) as soon as it returns the
+extension. The UI uses it as the "busy" state and disables assign/release, call
+and extension change. If the operator later selects a case from the multi-case
+selector, the backend sends `call-case-linked` and the UI opens that case. When
+the operator clicks **Ho finito**, the browser sends `dismiss-call`; the backend
 removes the pending notification and broadcasts `call-dismissed` to all tabs.
 
-On consent accept the backend also creates an inbound `call_records` row and
-starts `InboundCallTracker`. Both inbound and outbound tracking use **XAPI
+The endpoint creates the inbound `call_records` row immediately and starts
+`InboundCallTracker`, before the PBX routes the call. Both inbound and outbound
+tracking use **XAPI
 `/xapi/v1/ActiveCalls`** (Call Control participant queries only see the
 application DN on this PBX): `Dialing → Ringing → Active/Held → Ended`, with the
 3CX call id and conversation duration. The busy state clears automatically when
@@ -249,7 +257,7 @@ The UI localises the states: `Dialing → Composizione`, `Ringing → Squillo`,
 `Active → In corso`, `Held → In attesa`, `Ended → Terminata`.
 
 Outbound calls clear the busy state automatically on `call-ended`. Inbound
-consent calls expose:
+auto-routed calls expose:
 
 - **Rifiuta** while ringing / **Termina** while active: both call
   `POST /api/calls/hangup { kind: "inbound", id: "<interactionId>", mode }`.
@@ -285,9 +293,32 @@ route in parallel.
 - `PBX_AUTOROUTE=true`: the C# Call Control listener resolves incoming calls and
   routes them itself with `routeto`.
 - `PBX_AUTOROUTE=false`: the listener does not route. The 3CX queue/script owns
-  routing and calls `POST /api/prompts` for the operator consent.
+  routing and calls `POST /api/prompts` for the routing decision; the endpoint
+  returns the extension immediately and only uses the popup to pick a case when
+  several match.
 
 The queue configuration, prompts and fallback remain in 3CX.
+
+## Post-call CDR history
+
+`CdrIngestionService` runs after the call, never for live display. It backs up
+the last 24 hours on startup and then re-reads an overlapping window every
+2 minutes (`CDR_INGESTION_*`). It groups CDR segments by
+`MainCallHistoryId`/`CallHistoryId` and matches them to `call_records` by:
+
+1. the full `chid` passed by the PBX script (`three_cx_history_id`);
+2. the numeric call id (`three_cx_call_id`, the UUID tail) when no chid;
+3. caller number + direction + a tight time window as a last resort.
+
+Each logical call gets `disposition` (`Answered`, `Rejected`, `Busy`, `Missed`,
+`Abandoned`, `Voicemail`, `Failed`), queue/ring/talk seconds, termination reason
+and the detailed `call_segments` rows. Calls that never reached an operator —
+busy, queue fallback, voicemail — are created from CDR and attached to the case
+by phone when exactly one open case matches. Ambiguous matches stay unlinked.
+
+`ReportCallLogData` has no `chid` parameter: the service fetches a UTC window and
+matches locally. Enabling CDR TCP push would remove the periodic report pull;
+the ingestion service is the only remaining scheduled job.
 
 ## Endpoints
 
