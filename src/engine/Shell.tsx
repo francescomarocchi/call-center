@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { listCallbacks, listInsurances } from './api';
+import { CallerLookupDialog } from './CallerLookupDialog';
 import { PromptCard } from './PromptCard';
 import { callbackHint, formatTime } from './labels';
 import { navigate, useRoute } from './routing';
@@ -17,6 +18,7 @@ export function Shell({ children }: Props) {
   const error = useEngineStore((s) => s.error);
   const routingAlert = useEngineStore((s) => s.routingAlert);
   const incomingCall = useEngineStore((s) => s.incomingCall);
+  const prompt = useEngineStore((s) => s.prompt);
   const outboundCall = useEngineStore((s) => s.outboundCall);
   const theme = useEngineStore((s) => s.theme);
   const toggleTheme = useEngineStore((s) => s.toggleTheme);
@@ -31,8 +33,18 @@ export function Shell({ children }: Props) {
   const [extensionDraft, setExtensionDraft] = useState(me?.extension ?? '');
   const [insurances, setInsurances] = useState<Insurance[]>([]);
   const [reminder, setReminder] = useState<CaseItem | null>(null);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupDismissedKey, setLookupDismissedKey] = useState<string | null>(null);
+  const [stripHiddenKey, setStripHiddenKey] = useState<string | null>(null);
   const dismissedReminders = useRef<Set<string>>(new Set());
   const autoOpenedCall = useRef<string | null>(null);
+
+  const incomingKey = incomingCall
+    ? (incomingCall.interactionId ??
+      (incomingCall.recordId !== null
+        ? `record:${incomingCall.recordId}`
+        : `${incomingCall.phone}:${incomingCall.atUtc}`))
+    : null;
 
   useEffect(() => {
     let active = true;
@@ -103,6 +115,27 @@ export function Shell({ children }: Props) {
       window.clearInterval(timer);
     };
   }, [me]);
+
+  // Unknown caller (16): open the plate/surname lookup automatically, unless a
+  // PBX prompt is already asking the operator to choose a case.
+  useEffect(() => {
+    if (!incomingCall) {
+      setLookupOpen(false);
+      return;
+    }
+    if (incomingCall.caseId !== null || prompt) {
+      setLookupOpen(false);
+      return;
+    }
+    if (lookupDismissedKey === incomingKey) {
+      return;
+    }
+    setLookupOpen(true);
+  }, [incomingCall, incomingKey, lookupDismissedKey, prompt]);
+
+  useEffect(() => {
+    setStripHiddenKey(null);
+  }, [incomingKey]);
 
   // A single matching case is attached by the backend as soon as the call is
   // routed. There is no popup in that flow, so open the case detail here.
@@ -287,8 +320,62 @@ export function Shell({ children }: Props) {
           </div>
         ) : null}
 
+        {incomingCall &&
+        !prompt &&
+        !lookupOpen &&
+        stripHiddenKey !== incomingKey &&
+        !(route.name === 'case' && route.id === incomingCall.caseId) ? (
+          <div className="cc-incoming-strip" role="status">
+            <span className="cc-dot" aria-hidden="true" />
+            <div className="cc-incoming-main">
+              <strong>
+                Chiamata in ingresso ·{' '}
+                {incomingCall.callerName || incomingCall.phone}
+              </strong>
+              <span>
+                {incomingCall.phone}
+                {incomingCall.caseId !== null
+                  ? ` · Pratica ${incomingCall.externalRef ?? `#${incomingCall.caseId}`}`
+                  : ' · Numero non riconosciuto'}
+              </span>
+            </div>
+            <div className="cc-incoming-actions">
+              {incomingCall.caseId !== null ? (
+                <a className="cc-primary cc-small" href={`#/cases/${incomingCall.caseId}`}>
+                  Apri pratica
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="cc-primary cc-small"
+                  onClick={() => setLookupOpen(true)}
+                >
+                  Cerca pratica
+                </button>
+              )}
+              <button
+                type="button"
+                className="cc-secondary cc-small"
+                onClick={() => setStripHiddenKey(incomingKey)}
+              >
+                Ignora
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {children}
       </main>
+
+      {lookupOpen && incomingCall ? (
+        <CallerLookupDialog
+          incomingCall={incomingCall}
+          onClose={() => {
+            setLookupOpen(false);
+            setLookupDismissedKey(incomingKey);
+          }}
+        />
+      ) : null}
 
       {reminder ? (
         <div

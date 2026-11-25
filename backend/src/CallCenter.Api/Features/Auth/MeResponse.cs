@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Auth;
 
-public sealed record InsuranceRef(int Id, string Code, string Name);
+public sealed record InsuranceRef(int Id, string Code, string Name, string? ContactPhone);
 
 public sealed record MeResponse(
     int Id,
@@ -31,7 +31,7 @@ public sealed record MeResponse(
             op.DisplayName,
             op.Email,
             extension,
-            new InsuranceRef(op.Insurance.Id, op.Insurance.Code, op.Insurance.Name),
+            new InsuranceRef(op.Insurance.Id, op.Insurance.Code, op.Insurance.Name, op.Insurance.ContactPhone),
             op.IsActive);
     }
 }

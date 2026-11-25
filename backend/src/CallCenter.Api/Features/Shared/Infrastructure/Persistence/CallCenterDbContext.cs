@@ -24,6 +24,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Code).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.ContactPhone).HasMaxLength(32);
             entity.HasIndex(x => x.Code).IsUnique();
         });
 

@@ -93,6 +93,13 @@ export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
   return data;
 }
 
+export async function lookupCases(query: string): Promise<CaseItem[]> {
+  const { data } = await http.get<CaseItem[]>('/cases/lookup', {
+    params: { q: query.trim() },
+  });
+  return data;
+}
+
 export async function listCallbacks(): Promise<CaseItem[]> {
   const { data } = await http.get<CaseItem[]>('/cases/callbacks');
   return data;

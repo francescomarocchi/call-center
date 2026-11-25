@@ -77,7 +77,7 @@ a documented default and keep it easy to change.
   state, “Sola lettura” badge, call-window check (UI + API) and attempt/lock/outcome
   guards on outbound calls, global callback reminder within five minutes. 4 new tests.
 
-### Step 6 — Inbound and unknown caller
+### Step 6 — Inbound and unknown caller — **done (transfer deferred)**
 - Incoming panel, transfer list, plate → surname search, no-match script.
 - Reuses existing realtime/3CX integration; no new telephony.
 

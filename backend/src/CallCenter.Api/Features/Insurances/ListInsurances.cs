@@ -5,7 +5,7 @@ namespace CallCenter.Api.Features.Insurances;
 
 public static class ListInsurances
 {
-    public sealed record Response(int Id, string Code, string Name);
+    public sealed record Response(int Id, string Code, string Name, string? ContactPhone);
 
     public static async Task<IResult> Handle(CallCenterDbContext db, CancellationToken ct)
     {
@@ -13,7 +13,7 @@ public static class ListInsurances
             .AsNoTracking()
             .Where(x => x.IsActive)
             .OrderBy(x => x.Name)
-            .Select(x => new Response(x.Id, x.Code, x.Name))
+            .Select(x => new Response(x.Id, x.Code, x.Name, x.ContactPhone))
             .ToListAsync(ct);
 
         return Results.Ok(items);

@@ -13,10 +13,25 @@ public static class DbSeeder
         if (!await db.Insurances.AnyAsync())
         {
             db.Insurances.AddRange(
-                new Insurance { Code = "AXA", Name = "AXA Assicurazioni" },
-                new Insurance { Code = "GENERALI", Name = "Generali Italia" },
-                new Insurance { Code = "UNIPOL", Name = "UnipolSai" });
+                new Insurance { Code = "AXA", Name = "AXA Assicurazioni", ContactPhone = "800 000 000" },
+                new Insurance { Code = "GENERALI", Name = "Generali Italia", ContactPhone = "800 111 111" },
+                new Insurance { Code = "UNIPOL", Name = "UnipolSai", ContactPhone = "800 222 222" });
             await db.SaveChangesAsync();
+        }
+
+        // Backfill the fictional contact number for databases seeded before it existed.
+        var insurancesWithoutPhone = await db.Insurances
+            .Where(x => x.ContactPhone == null)
+            .ToListAsync();
+        foreach (var insurance in insurancesWithoutPhone)
+        {
+            insurance.ContactPhone = insurance.Code switch
+            {
+                "AXA" => "800 000 000",
+                "GENERALI" => "800 111 111",
+                "UNIPOL" => "800 222 222",
+                _ => null,
+            };
         }
 
         var axa = await db.Insurances.SingleAsync(x => x.Code == "AXA");

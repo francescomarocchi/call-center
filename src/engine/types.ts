@@ -2,6 +2,7 @@ export type Insurance = {
   id: number;
   code: string;
   name: string;
+  contactPhone: string | null;
 };
 
 export type Me = {
