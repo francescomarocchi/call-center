@@ -108,6 +108,7 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | GET | `/api/cases/{id}` | Case detail |
 | POST | `/api/cases/next` | “Prossimo incarico”: lock the most urgent assignable case |
 | POST | `/api/cases/{id}/open` | Lock a case to the current operator (409 if held by another) |
+| POST | `/api/cases/{id}/release` | Release the operator lock (“Torna alla coda”) |
 | POST | `/api/cases/{id}/assignment` | Assign or release a case |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |

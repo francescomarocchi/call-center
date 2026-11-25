@@ -169,6 +169,7 @@ api.MapGet("/cases/callbacks", ListCallbacks.Handle);
 api.MapPost("/cases/next", NextCase.Handle);
 api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
 api.MapPost("/cases/{id:int}/open", OpenCase.Handle);
+api.MapPost("/cases/{id:int}/release", ReleaseCase.Handle);
 api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
 api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
 

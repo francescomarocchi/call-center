@@ -1,14 +1,40 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { CallTable } from './CallTable';
 import { Pagination } from './Pagination';
-import { createCaseNote, errorMessage, getCase, listCaseNotes, listCalls } from './api';
-import { PRIORITY_LABELS, STATUS_LABELS, formatDate, formatDateTime } from './labels';
+import {
+  createCaseNote,
+  errorMessage,
+  getCase,
+  listCaseNotes,
+  listCalls,
+  openCase,
+  releaseCase,
+} from './api';
+import {
+  CALL_DISPOSITION_LABELS,
+  CALL_STATUS_LABELS,
+  CASE_STATE_LABELS,
+  DIRECTION_LABELS,
+  OUTCOME_LABELS,
+  PRIORITY_LABELS,
+  formatDateTime,
+  formatDue,
+  formatTime,
+} from './labels';
 import { samePhoneNumber } from './phone';
+import { navigate } from './routing';
 import { useEngineStore } from './store';
 import type { CallRecord, CaseItem, CaseNote } from './types';
 
 const CALLS_PAGE_SIZE = 10;
 const CALLS_FETCH_LIMIT = 500;
+
+const NOTE_VISIBILITY = {
+  Internal: 'Interna',
+  External: 'Esterna',
+} as const;
+
+type NoteVisibility = keyof typeof NOTE_VISIBILITY;
 
 type Props = {
   id: number;
@@ -18,7 +44,6 @@ export function CaseDetail({ id }: Props) {
   const me = useEngineStore((s) => s.me);
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
   const startOutbound = useEngineStore((s) => s.startOutbound);
-  const assign = useEngineStore((s) => s.assign);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
   const incomingCall = useEngineStore((s) => s.incomingCall);
   const callsRevision = useEngineStore((s) => s.callsRevision);
@@ -32,17 +57,34 @@ export function CaseDetail({ id }: Props) {
   const [notFound, setNotFound] = useState(false);
   const [confirmingLink, setConfirmingLink] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [notes, setNotes] = useState<CaseNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
   const [noteDraft, setNoteDraft] = useState('');
+  const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>('Internal');
   const [savingNote, setSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const caseItem = await getCase(id);
-      setItem(caseItem);
+      const base = await getCase(id);
+      let fresh = base;
+
+      // Take the single-worker lock (A2). If someone else holds it, the case
+      // stays read-only and the banner shows who has it.
+      if (
+        base.status !== 'Closed' &&
+        (base.lockedByOperatorId === null || base.lockedByOperatorId === me?.id)
+      ) {
+        try {
+          fresh = await openCase(id);
+        } catch {
+          fresh = await getCase(id);
+        }
+      }
+
+      setItem(fresh);
       setNotFound(false);
     } catch (loadError) {
       setNotFound(true);
@@ -50,7 +92,7 @@ export function CaseDetail({ id }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, me?.id]);
 
   useEffect(() => {
     setLoading(true);
@@ -125,13 +167,17 @@ export function CaseDetail({ id }: Props) {
       <div className="cc-card cc-detail-card">
         <p>Pratica non trovata.</p>
         <a className="cc-link" href="#/">
-          Torna alle pratiche
+          Torna alla coda di lavoro
         </a>
       </div>
     );
   }
 
-  const isMine = item.assignedOperatorId === me?.id;
+  const lockedByOther =
+    item.lockedByOperatorId !== null && item.lockedByOperatorId !== me?.id;
+  const lockedByMe = item.lockedByOperatorId === me?.id;
+  const closed = item.status === 'Closed';
+  const readOnly = lockedByOther || closed;
 
   const liveLink =
     incomingCall &&
@@ -145,19 +191,32 @@ export function CaseDetail({ id }: Props) {
     callsPage * CALLS_PAGE_SIZE,
   );
 
-  async function handleAssign() {
-    if (!me) {
-      return;
-    }
-    await assign(item!.id, isMine ? null : me.id);
-    await load();
-  }
+  const lastCall = allCalls[0] ?? null;
+  const lastNote = notes[0] ?? null;
 
   async function handleLink() {
     setLinking(true);
     await linkCallCase(item!.id);
     setLinking(false);
     setConfirmingLink(false);
+  }
+
+  async function handleRelease(goBack: boolean) {
+    setReleasing(true);
+    setError(null);
+    try {
+      if (item!.lockedByOperatorId === me?.id) {
+        const updated = await releaseCase(item!.id);
+        setItem(updated);
+      }
+      if (goBack) {
+        navigate({ name: 'cases' });
+      }
+    } catch (releaseError) {
+      setError(errorMessage(releaseError));
+    } finally {
+      setReleasing(false);
+    }
   }
 
   async function handleAddNote(event: FormEvent) {
@@ -170,7 +229,7 @@ export function CaseDetail({ id }: Props) {
     setSavingNote(true);
     setNoteError(null);
     try {
-      const created = await createCaseNote(item!.id, body);
+      const created = await createCaseNote(item!.id, body, noteVisibility);
       setNotes((current) => [created, ...current]);
       setNoteDraft('');
     } catch (saveError) {
@@ -184,13 +243,23 @@ export function CaseDetail({ id }: Props) {
     <>
       <div className="cc-detail-head">
         <div>
-          <a className="cc-link" href="#/">
-            ← Pratiche
-          </a>
+          <button
+            type="button"
+            className="cc-link cc-back-link"
+            onClick={() => void handleRelease(true)}
+            disabled={releasing}
+          >
+            ← Coda di lavoro
+          </button>
           <h1>
             {item.externalRef ?? `#${item.id}`}{' '}
-            <span className={item.priority === 'High' ? 'cc-badge cc-badge-danger' : 'cc-badge'}>
+            <span
+              className={item.priority === 'High' ? 'cc-badge cc-badge-danger' : 'cc-badge'}
+            >
               {PRIORITY_LABELS[item.priority] ?? item.priority}
+            </span>{' '}
+            <span className={`cc-badge ${stateTone(item.state)}`}>
+              {CASE_STATE_LABELS[item.state] ?? item.state}
             </span>
           </h1>
           <p className="cc-muted">
@@ -202,21 +271,28 @@ export function CaseDetail({ id }: Props) {
             type="button"
             className="cc-primary"
             onClick={() => void startOutbound(item)}
-            disabled={busy || item.status === 'Closed'}
-            title={busy ? 'Chiamata in corso' : undefined}
+            disabled={busy || readOnly}
+            title={
+              readOnly
+                ? 'Pratica in sola lettura'
+                : busy
+                  ? 'Chiamata in corso'
+                  : undefined
+            }
           >
             {busy ? 'In chiamata' : 'Chiama cliente'}
           </button>
-          <button
-            type="button"
-            className="cc-secondary"
-            disabled={busy}
-            title={busy ? 'Chiamata in corso' : undefined}
-            onClick={() => void handleAssign()}
-          >
-            {isMine ? 'Rilascia' : 'Assegna a me'}
-          </button>
-          {liveLink && item.status !== 'Closed' ? (
+          {lockedByMe ? (
+            <button
+              type="button"
+              className="cc-secondary"
+              disabled={releasing}
+              onClick={() => void handleRelease(false)}
+            >
+              {releasing ? 'Rilascio…' : 'Rilascia pratica'}
+            </button>
+          ) : null}
+          {liveLink && !readOnly ? (
             liveLink.caseId === item.id ? (
               <span className="cc-badge cc-badge-info" title="La chiamata in corso è collegata a questa pratica">
                 Chiamata collegata
@@ -261,95 +337,244 @@ export function CaseDetail({ id }: Props) {
 
       {error ? <div className="cc-alert">{error}</div> : null}
 
-      <div className="cc-detail-grid">
-        <section className="cc-card cc-detail-card">
-          <h2>Cittadino</h2>
-          <dl>
-            <dt>Nome</dt>
-            <dd>
-              {item.firstName} {item.lastName}
-            </dd>
-            <dt>Codice fiscale</dt>
-            <dd>{item.taxCode ?? '—'}</dd>
-            <dt>Data di nascita</dt>
-            <dd>{formatDate(item.birthDate)}</dd>
-            <dt>Email</dt>
-            <dd>{item.email ?? '—'}</dd>
-          </dl>
-        </section>
+      {lockedByOther ? (
+        <div className="cc-alert cc-alert-warn" role="status">
+          <span>
+            <strong>{item.lockedByOperatorName ?? 'Un altro operatore'}</strong> sta lavorando
+            su questa pratica
+            {item.lockedAtUtc ? ` dalle ${formatTime(item.lockedAtUtc)}` : ''} · Sola lettura.
+          </span>
+        </div>
+      ) : null}
 
-        <section className="cc-card cc-detail-card">
-          <h2>Contatto</h2>
-          <a className="cc-phone cc-phone-lg" href={`tel:${item.phone}`}>
-            {item.phone}
-          </a>
-          <p className="cc-muted">Numero da chiamare per questa pratica.</p>
-        </section>
+      <div className="cc-case-layout">
+        <aside className="cc-rail cc-rail-left">
+          <section className="cc-card cc-rail-card cc-context-card">
+            <h2>Contesto pratica</h2>
+            <div className="cc-context-client">
+              <strong>
+                {item.firstName} {item.lastName}
+              </strong>
+              <a className="cc-phone" href={`tel:${item.phone}`}>
+                {item.phone}
+              </a>
+              <span className="cc-muted">{item.address ?? 'Indirizzo non disponibile'}</span>
+            </div>
 
-        <section className="cc-card cc-detail-card">
-          <h2>Pratica</h2>
-          <dl>
-            <dt>Stato</dt>
-            <dd>{STATUS_LABELS[item.status] ?? item.status}</dd>
-            <dt>Assegnatario</dt>
-            <dd>{item.assignedOperatorName ?? 'Non assegnata'}</dd>
-            <dt>Creata</dt>
-            <dd>{formatDateTime(item.createdAtUtc)}</dd>
-            <dt>Interno operatore</dt>
-            <dd>{me?.extension ?? '—'}</dd>
-          </dl>
-        </section>
+            <div className="cc-context-claim">
+              {item.claimStatus === 'Open' ? (
+                <span className="cc-badge cc-badge-ok">
+                  ● {item.claimNumber ?? 'Sinistro aperto'}
+                </span>
+              ) : (
+                <span className="cc-badge cc-badge-warn">○ Sinistro non aperto</span>
+              )}
+              <span className="cc-muted">Livello {item.claimLevel}</span>
+            </div>
+
+            <dl>
+              <dt>Compagnia</dt>
+              <dd>{item.insuranceCode}</dd>
+              <dt>Numero sinistro</dt>
+              <dd>{item.claimNumber ?? 'Ancora nessuno'}</dd>
+              <dt>Tipo sinistro</dt>
+              <dd>{item.claimType ?? '—'}</dd>
+              <dt>Targa</dt>
+              <dd>{item.plate ?? '—'}</dd>
+              <dt>Stato</dt>
+              <dd>{CASE_STATE_LABELS[item.state] ?? item.state}</dd>
+              <dt>Esito pratica</dt>
+              <dd>{item.outcome ? (OUTCOME_LABELS[item.outcome] ?? item.outcome) : 'Ancora nessuno'}</dd>
+            </dl>
+
+            <p className="cc-rail-label">
+              Storico chiamate · {item.attemptCount} di {item.maxAttempts} tentativi
+            </p>
+            {allCalls.length === 0 ? (
+              <p className="cc-muted cc-small-text">Nessuna chiamata.</p>
+            ) : (
+              allCalls.slice(0, 3).map((call) => (
+                <p key={call.id} className="cc-history-line">
+                  <span aria-hidden="true">{call.direction === 'Outbound' ? '↗' : '↙'}</span>{' '}
+                  {DIRECTION_LABELS[call.direction] ?? call.direction} ·{' '}
+                  {formatDateTime(call.startedAtUtc)} ·{' '}
+                  {call.disposition
+                    ? (CALL_DISPOSITION_LABELS[call.disposition] ?? call.disposition)
+                    : (CALL_STATUS_LABELS[call.status] ?? call.status)}
+                </p>
+              ))
+            )}
+
+            <p className="cc-rail-label">Documenti</p>
+            <p className="cc-muted cc-small-text">Nessun allegato.</p>
+          </section>
+        </aside>
+
+        <div className="cc-case-center">
+          <section className="cc-card cc-action-card">
+            <div className="cc-action-head">
+              <div>
+                <h2>
+                  Chiama {item.firstName} {item.lastName}
+                </h2>
+                <p className="cc-muted">
+                  In uscita dal tuo interno {me?.extension ?? '—'} · {item.insuranceCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cc-primary"
+                onClick={() => void startOutbound(item)}
+                disabled={busy || readOnly}
+              >
+                {busy ? 'In chiamata' : 'Chiama cliente'}
+              </button>
+            </div>
+            <p className="cc-muted cc-action-hint">
+              {closed
+                ? 'Pratica chiusa: sola lettura.'
+                : lockedByOther
+                  ? 'Un altro operatore sta lavorando su questa pratica.'
+                  : 'La chiamata passa dal backend ed è collegata alla pratica fin dall’inizio.'}
+            </p>
+          </section>
+
+          <section className="cc-card cc-summary-card">
+            <p className="cc-rail-label">Riepilogo pratica</p>
+            <p>
+              Priorità {PRIORITY_LABELS[item.priority]?.toLowerCase() ?? item.priority} · Scade{' '}
+              {formatDue(item.dueAtUtc)}
+              {item.workshopName
+                ? ` · ${item.workshopName}${
+                    item.workshopDistanceKm !== null ? ` a ${item.workshopDistanceKm} km` : ''
+                  }`
+                : ''}
+            </p>
+          </section>
+
+          <section className="cc-card cc-recent-card">
+            <p className="cc-rail-label">Attività recente</p>
+            {lastCall === null && lastNote === null ? (
+              <p className="cc-muted">Nessuna attività recente.</p>
+            ) : (
+              <ul className="cc-recent-list">
+                {lastCall ? (
+                  <li>
+                    Ultimo tentativo: {formatDateTime(lastCall.startedAtUtc)},{' '}
+                    {lastCall.disposition
+                      ? (CALL_DISPOSITION_LABELS[lastCall.disposition] ?? lastCall.disposition)
+                      : (CALL_STATUS_LABELS[lastCall.status] ?? lastCall.status)}.
+                  </li>
+                ) : null}
+                {lastNote ? (
+                  <li>
+                    Ultima nota {NOTE_VISIBILITY[lastNote.visibility as NoteVisibility] ?? 'interna'}
+                    : {formatDateTime(lastNote.createdAtUtc)}.
+                  </li>
+                ) : null}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <aside className="cc-rail cc-rail-right">
+          <section className="cc-card cc-rail-card">
+            <h2>Leve commerciali</h2>
+            <p className="cc-muted cc-small-text">Nessuna leva configurata.</p>
+          </section>
+
+          <section className="cc-card cc-rail-card cc-diary">
+            <h2>Diario pratica</h2>
+
+            <div className="cc-note-toggle" role="group" aria-label="Tipo di nota">
+              <button
+                type="button"
+                className={noteVisibility === 'Internal' ? 'is-active' : ''}
+                aria-pressed={noteVisibility === 'Internal'}
+                onClick={() => setNoteVisibility('Internal')}
+              >
+                Nota interna
+              </button>
+              <button
+                type="button"
+                className={noteVisibility === 'External' ? 'is-active' : ''}
+                aria-pressed={noteVisibility === 'External'}
+                onClick={() => setNoteVisibility('External')}
+              >
+                Nota esterna
+              </button>
+            </div>
+            <p className="cc-muted cc-note-hint">
+              {readOnly
+                ? 'Sola lettura: non puoi aggiungere note.'
+                : noteVisibility === 'Internal'
+                  ? 'Visibile solo al call center.'
+                  : 'Visibile anche al cliente e alla compagnia.'}
+            </p>
+
+            <form className="cc-note-form" onSubmit={handleAddNote}>
+              <textarea
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                placeholder="Scrivi una nota…"
+                rows={3}
+                maxLength={2000}
+                disabled={savingNote || readOnly}
+              />
+              <div className="cc-note-form-actions">
+                <span className="cc-muted">{noteDraft.length}/2000</span>
+                <button
+                  type="submit"
+                  className="cc-primary cc-small"
+                  disabled={savingNote || readOnly || !noteDraft.trim()}
+                >
+                  {savingNote ? 'Salvataggio…' : 'Aggiungi nota'}
+                </button>
+              </div>
+            </form>
+
+            {noteError ? <div className="cc-alert">{noteError}</div> : null}
+
+            {notesLoading ? (
+              <p className="cc-muted">Caricamento note…</p>
+            ) : notes.length === 0 ? (
+              <p className="cc-muted cc-small-text">Nessuna nota per questa pratica.</p>
+            ) : (
+              <ul className="cc-notes">
+                {notes.map((note) => {
+                  const visibility = note.visibility as NoteVisibility;
+                  return (
+                    <li key={note.id} className="cc-note">
+                      <div className="cc-note-meta">
+                        <strong>
+                          {note.authorOperatorId === me?.id
+                            ? `${note.authorName ?? 'Tu'} (tu)`
+                            : (note.authorName ?? 'Operatore')}
+                        </strong>
+                        <time dateTime={note.createdAtUtc}>
+                          {formatDateTime(note.createdAtUtc)}
+                        </time>
+                      </div>
+                      <span
+                        className={
+                          visibility === 'External'
+                            ? 'cc-badge cc-badge-info cc-note-visibility'
+                            : 'cc-badge cc-badge-warn cc-note-visibility'
+                        }
+                      >
+                        {NOTE_VISIBILITY[visibility] ?? 'Interna'}
+                      </span>
+                      <p className="cc-note-body">{note.body}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </aside>
       </div>
 
-      <section className="cc-card cc-detail-card cc-notes-card">
-        <h2>Note</h2>
-        <form className="cc-note-form" onSubmit={handleAddNote}>
-          <textarea
-            value={noteDraft}
-            onChange={(event) => setNoteDraft(event.target.value)}
-            placeholder="Scrivi una nota sulla conversazione…"
-            rows={3}
-            maxLength={2000}
-            disabled={savingNote}
-          />
-          <div className="cc-note-form-actions">
-            <span className="cc-muted">{noteDraft.length}/2000</span>
-            <button
-              type="submit"
-              className="cc-primary cc-small"
-              disabled={savingNote || !noteDraft.trim()}
-            >
-              {savingNote ? 'Salvataggio…' : 'Aggiungi nota'}
-            </button>
-          </div>
-        </form>
-
-        {noteError ? <div className="cc-alert">{noteError}</div> : null}
-
-        {notesLoading ? (
-          <p className="cc-muted">Caricamento note…</p>
-        ) : notes.length === 0 ? (
-          <p className="cc-muted">Nessuna nota per questa pratica.</p>
-        ) : (
-          <ul className="cc-notes">
-            {notes.map((note) => (
-              <li key={note.id} className="cc-note">
-                <div className="cc-note-meta">
-                  <strong>
-                    {note.authorOperatorId === me?.id
-                      ? `${note.authorName ?? 'Tu'} (tu)`
-                      : (note.authorName ?? 'Operatore')}
-                  </strong>
-                  <time dateTime={note.createdAtUtc}>{formatDateTime(note.createdAtUtc)}</time>
-                </div>
-                <p className="cc-note-body">{note.body}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <h2 className="cc-section-title">Chiamate della pratica</h2>
+      <h2 className="cc-section-title">Storico chiamate</h2>
       <CallTable records={calls} loading={loadingCalls} />
       <Pagination
         page={callsPage}
@@ -360,4 +585,19 @@ export function CaseDetail({ id }: Props) {
       />
     </>
   );
+}
+
+function stateTone(state: string): string {
+  switch (state) {
+    case 'ToCallBack':
+      return 'cc-badge-warn';
+    case 'Channeled':
+      return 'cc-badge-ok';
+    case 'NotChanneled':
+      return 'cc-badge-muted';
+    case 'NotChannelable':
+      return 'cc-badge-danger';
+    default:
+      return 'cc-badge-info';
+  }
 }

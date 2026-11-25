@@ -69,6 +69,7 @@ public sealed class CaseFile
     public DateOnly? BirthDate { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string? Email { get; set; }
+    public string? Address { get; set; }
 
     public CaseStatus Status { get; set; } = CaseStatus.New;
     public CasePriority Priority { get; set; } = CasePriority.Normal;

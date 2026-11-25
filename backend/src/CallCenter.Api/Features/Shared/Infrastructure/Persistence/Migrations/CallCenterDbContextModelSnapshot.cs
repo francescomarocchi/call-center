@@ -383,6 +383,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("address");
+
                     b.Property<DateTime?>("AppointmentAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("appointment_at_utc");
@@ -596,6 +601,14 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("Internal")
+                        .HasColumnName("visibility");
 
                     b.HasKey("Id")
                         .HasName("pk_case_notes");

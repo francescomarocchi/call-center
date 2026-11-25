@@ -74,6 +74,22 @@ public static class DbSeeder
             await db.SaveChangesAsync();
         }
 
+        var demoAddresses = new Dictionary<string, string>
+        {
+            ["AXA-2026-0101"] = "Via Esempio 1, Torino",
+            ["AXA-2026-0102"] = "Via Roma 12, Milano",
+            ["AXA-2026-0103"] = "Corso Francia 40, Torino",
+            ["AXA-2026-0104"] = "Via Prova 8, Milano",
+            ["AXA-2026-0105"] = "Via Garibaldi 5, Bologna",
+            ["AXA-2026-0106"] = "Via Dante 22, Firenze",
+            ["AXA-2026-0107"] = "Via Verdi 3, Napoli",
+            ["AXA-2026-0108"] = "Via Manzoni 9, Roma",
+            ["GEN-2026-0201"] = "Piazza Duomo 1, Milano",
+            ["GEN-2026-0202"] = "Via Po 18, Torino",
+            ["UNI-2026-0301"] = "Via Toledo 100, Napoli",
+            ["UNI-2026-0302"] = "Via Etnea 4, Catania",
+        };
+
         // Idempotent: adds the wireframe demo cases even when older seed rows
         // already exist, without touching them.
         if (!await db.Cases.AnyAsync(x => x.ExternalRef == "AXA-2026-0101"))
@@ -186,7 +202,29 @@ public static class DbSeeder
                 NewCase("UNI-2026-0302", unipol, "Paolo", "Greco", "GRCPLA79E10D612R", new DateOnly(1979, 5, 10), "+393291234567", CasePriority.Low, CaseStatus.New, now),
             });
 
+            foreach (var item in cases)
+            {
+                if (item.ExternalRef is not null &&
+                    demoAddresses.TryGetValue(item.ExternalRef, out var address))
+                {
+                    item.Address = address;
+                }
+            }
+
             db.Cases.AddRange(cases);
+        }
+
+        // Backfill addresses for demo rows created before this field existed.
+        var withoutAddress = await db.Cases
+            .Where(x => x.Address == null)
+            .ToListAsync();
+        foreach (var item in withoutAddress)
+        {
+            if (item.ExternalRef is not null &&
+                demoAddresses.TryGetValue(item.ExternalRef, out var address))
+            {
+                item.Address = address;
+            }
         }
 
         await db.SaveChangesAsync();

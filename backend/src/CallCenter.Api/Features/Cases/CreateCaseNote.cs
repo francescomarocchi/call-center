@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Cases;
 
-public sealed record CreateCaseNoteRequest(string? Body);
+public sealed record CreateCaseNoteRequest(string? Body, string? Visibility);
 
 public static class CreateCaseNote
 {
@@ -38,6 +38,16 @@ public static class CreateCaseNote
         var body = request.Body?.Trim();
         var errors = new Dictionary<string, string[]>();
 
+        var visibility = CaseNoteVisibility.Internal;
+        if (!string.IsNullOrWhiteSpace(request.Visibility))
+        {
+            if (!Enum.TryParse<CaseNoteVisibility>(request.Visibility, true, out visibility) ||
+                !Enum.IsDefined(visibility))
+            {
+                errors["visibility"] = ["Visibility must be Internal or External."];
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(body))
         {
             errors["body"] = ["Note text is required."];
@@ -57,6 +67,7 @@ public static class CreateCaseNote
             CaseId = id,
             AuthorOperatorId = op.Id,
             Body = body!,
+            Visibility = visibility,
             // Stored as UTC; the frontend converts it to the local time zone.
             CreatedAtUtc = DateTime.UtcNow
         };
@@ -68,6 +79,7 @@ public static class CreateCaseNote
             note.Id,
             note.CaseId,
             note.Body,
+            note.Visibility.ToString(),
             note.AuthorOperatorId,
             op.DisplayName,
             DateTime.SpecifyKind(note.CreatedAtUtc, DateTimeKind.Utc));

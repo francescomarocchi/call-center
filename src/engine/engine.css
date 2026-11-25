@@ -968,6 +968,225 @@ select {
 }
 
 
+
+/* --- case preview (A2) -------------------------------------------------- */
+
+.cc-back-link {
+  margin-bottom: 2px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cc-case-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+  margin: 20px 0 8px;
+}
+
+.cc-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cc-rail-card {
+  max-width: none;
+  padding: 16px;
+  box-shadow: none;
+}
+
+.cc-rail-card h2 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+.cc-context-client {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.cc-context-client strong {
+  font-size: 15px;
+}
+
+.cc-context-client .cc-phone,
+.cc-context-client span {
+  font-size: 12px;
+}
+
+.cc-context-claim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cc-context-card dl {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.cc-context-card dt {
+  font-size: 11px;
+  color: var(--cc-muted);
+}
+
+.cc-context-card dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-rail-label {
+  margin: 14px 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+.cc-history-line {
+  margin: 2px 0;
+  font-size: 12px;
+}
+
+.cc-small-text {
+  font-size: 12px;
+}
+
+.cc-case-center {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cc-action-card,
+.cc-summary-card,
+.cc-recent-card {
+  max-width: none;
+  box-shadow: none;
+}
+
+.cc-action-card {
+  padding: 20px;
+}
+
+.cc-action-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cc-action-head h2 {
+  margin: 0 0 4px;
+  font-size: 21px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--cc-text);
+}
+
+.cc-action-head p {
+  margin: 0;
+}
+
+.cc-action-hint {
+  margin: 12px 0 0 !important;
+  font-size: 12px;
+}
+
+.cc-summary-card,
+.cc-recent-card {
+  padding: 16px 20px;
+}
+
+.cc-summary-card p,
+.cc-recent-card p {
+  margin: 0;
+}
+
+.cc-recent-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.cc-recent-list li {
+  margin: 4px 0;
+}
+
+.cc-note-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--cc-chip-bg);
+  margin-bottom: 8px;
+}
+
+.cc-note-toggle button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-note-toggle button.is-active {
+  background: var(--cc-surface);
+  color: var(--cc-warn-text);
+}
+
+.cc-note-hint {
+  margin: 0 0 10px;
+  font-size: 11px;
+}
+
+.cc-diary .cc-note-form textarea {
+  min-height: 70px;
+}
+
+.cc-note-visibility {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.cc-action-card .cc-primary,
+.cc-rail-card .cc-primary {
+  width: auto;
+  margin-top: 0;
+}
+
+.cc-diary .cc-notes {
+  margin-top: 8px;
+}
+
+@media (max-width: 1100px) {
+  .cc-case-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cc-rail-right {
+    order: 3;
+  }
+}
+
 /* --- PBX prompt -------------------------------------------------------- */
 
 .cc-prompt-backdrop {

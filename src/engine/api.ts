@@ -108,6 +108,11 @@ export async function openCase(caseId: number): Promise<CaseItem> {
   return data;
 }
 
+export async function releaseCase(caseId: number): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>(`/cases/${caseId}/release`);
+  return data;
+}
+
 export async function assignCase(caseId: number, operatorId: number | null): Promise<CaseItem> {
   const { data } = await http.post<CaseItem>(`/cases/${caseId}/assignment`, { operatorId });
   return data;
@@ -123,8 +128,12 @@ export async function listCaseNotes(caseId: number): Promise<CaseNote[]> {
   return data;
 }
 
-export async function createCaseNote(caseId: number, body: string): Promise<CaseNote> {
-  const { data } = await http.post<CaseNote>(`/cases/${caseId}/notes`, { body });
+export async function createCaseNote(
+  caseId: number,
+  body: string,
+  visibility: 'Internal' | 'External' = 'Internal',
+): Promise<CaseNote> {
+  const { data } = await http.post<CaseNote>(`/cases/${caseId}/notes`, { body, visibility });
   return data;
 }
 

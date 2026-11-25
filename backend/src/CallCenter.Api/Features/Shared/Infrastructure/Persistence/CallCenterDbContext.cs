@@ -63,6 +63,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.TaxCode).HasMaxLength(32);
             entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(256);
+            entity.Property(x => x.Address).HasMaxLength(256);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Priority).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.State).HasConversion<string>().HasMaxLength(24)
@@ -104,6 +105,8 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.ToTable("case_notes");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Body).HasMaxLength(CaseNote.MaxBodyLength).IsRequired();
+            entity.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(CaseNoteVisibility.Internal);
             entity.HasIndex(x => new { x.CaseId, x.CreatedAtUtc });
             entity.HasOne(x => x.Case)
                 .WithMany()

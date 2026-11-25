@@ -3,6 +3,16 @@ using CallCenter.Api.Features.Auth.Domain;
 namespace CallCenter.Api.Features.Cases.Domain;
 
 /// <summary>
+/// Internal notes stay in the call center; external notes are also meant for
+/// the customer/company (the wireframe "Diario pratica" toggle).
+/// </summary>
+public enum CaseNoteVisibility
+{
+    Internal,
+    External
+}
+
+/// <summary>
 /// Operator note attached to a case. Timestamps are always written with
 /// <see cref="DateTime.UtcNow"/>; MySQL stores them as naive UTC datetime(6)
 /// and the API re-tags them as UTC when serialising.
@@ -20,6 +30,7 @@ public sealed class CaseNote
     public Operator Author { get; set; } = null!;
 
     public string Body { get; set; } = string.Empty;
+    public CaseNoteVisibility Visibility { get; set; } = CaseNoteVisibility.Internal;
 
     public DateTime CreatedAtUtc { get; set; }
 }

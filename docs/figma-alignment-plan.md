@@ -48,11 +48,15 @@ a documented default and keep it easy to change.
   claim/plate/company, `GET /cases/callbacks`, `POST /cases/next`, `POST /cases/{id}/open`,
   queue UI with banners, attempt counter, distance, due date and lock chip.
 
-### Step 3 — Preview A2 + lock
+### Step 3 — Preview A2 + lock — **done**
 - Three columns: **Contesto pratica**, call action + summary + recent activity, **Leve e diario**.
 - Lock on open, read-only when held by someone else, release on exit/outcome.
 - Diary notes: internal (call center only) vs external.
 - **Acceptance:** second operator cannot work a locked case; call history and notes still work.
+- Implemented: three-column preview (context / action+summary+recent / levers+diary),
+  `POST /cases/{id}/open` + `release`, read-only banner with holder and time, disabled
+  call/note actions when read-only, internal/external notes (`CaseNote.Visibility`),
+  claim badge + level, compact call history, due/workshop summary, case address.
 
 ### Step 4 — Wrap-up A6 / 2 / 3
 - Per-call summary and per-case outcome, conditional fields:

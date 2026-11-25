@@ -22,6 +22,7 @@ export type CaseItem = {
   birthDate: string | null;
   phone: string;
   email: string | null;
+  address: string | null;
   status: string;
   priority: string;
   state: string;
@@ -53,6 +54,7 @@ export type CaseNote = {
   id: number;
   caseId: number;
   body: string;
+  visibility: string;
   authorOperatorId: number;
   authorName: string | null;
   createdAtUtc: string;
