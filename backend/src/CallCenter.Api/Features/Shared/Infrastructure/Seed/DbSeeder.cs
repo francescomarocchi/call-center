@@ -56,18 +56,135 @@ public static class DbSeeder
             });
         }
 
+        // Second operator used only to demo the single-worker lock on a case.
+        var seedColleague = await db.Operators
+            .SingleOrDefaultAsync(x => x.CognitoSub == "seed-giulia-b");
+        if (seedColleague is null)
+        {
+            seedColleague = new Operator
+            {
+                CognitoSub = "seed-giulia-b",
+                DisplayName = "Giulia B.",
+                InsuranceId = axa.Id,
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow,
+                UpdatedAtUtc = DateTime.UtcNow
+            };
+            db.Operators.Add(seedColleague);
+            await db.SaveChangesAsync();
+        }
+
         if (!await db.Cases.AnyAsync())
         {
             var now = DateTime.UtcNow;
-            db.Cases.AddRange(
-                NewCase("AXA-2026-0001", axa, "Mario", "Rossi", "RSSMRA80A01F205X", new DateOnly(1980, 1, 1), "+393466932939", CasePriority.High, CaseStatus.New, now),
-                NewCase("AXA-2026-0002", axa, "Giulia", "Verdi", "VRDGLI75D45F205K", new DateOnly(1975, 4, 5), "+393359876543", CasePriority.Normal, CaseStatus.Assigned, now, devOperator.Id),
-                NewCase("AXA-2026-0003", axa, "Marco", "Ferrari", "FRRMRC88B12L219X", new DateOnly(1988, 2, 12), "+390212345678", CasePriority.Low, CaseStatus.New, now),
-                NewCase("AXA-2026-0004", axa, "Elena", "Moretti", "MRTLNE83F41F839P", new DateOnly(1983, 6, 1), "+393331119999", CasePriority.High, CaseStatus.InProgress, now, devOperator.Id),
-                NewCase("GEN-2026-0101", generali, "Lucia", "Bianchi", "BNCLCU85M41H501Z", new DateOnly(1985, 8, 1), "+393331234567", CasePriority.Normal, CaseStatus.New, now),
-                NewCase("GEN-2026-0102", generali, "Sara", "Conti", "CNTSRA92H52H501Y", new DateOnly(1992, 6, 12), "+393481234567", CasePriority.High, CaseStatus.New, now),
-                NewCase("UNI-2026-0201", unipol, "Ahmed", "El Sayed", "LSYHMD90C15Z336Q", new DateOnly(1990, 3, 15), "+393401112233", CasePriority.Normal, CaseStatus.New, now),
-                NewCase("UNI-2026-0202", unipol, "Paolo", "Greco", "GRCPLA79E10D612R", new DateOnly(1979, 5, 10), "+393291234567", CasePriority.Low, CaseStatus.New, now));
+            var today = now.Date;
+            var tomorrow = today.AddDays(1);
+            var cases = new List<CaseFile>
+            {
+                NewCase("AXA-2026-0101", axa, "Mario", "Bianchi", "BNCMRA80A01F205X", new DateOnly(1980, 1, 1), "+393330000001", CasePriority.High, CaseStatus.InProgress, now, devOperator.Id),
+                NewCase("AXA-2026-0102", axa, "Anna", "Rossi", "RSSNNA75D45F205K", new DateOnly(1975, 4, 5), "+393330000002", CasePriority.High, CaseStatus.InProgress, now, devOperator.Id),
+                NewCase("AXA-2026-0103", axa, "Paolo", "Verdi", "VRDPLA88B12L219X", new DateOnly(1988, 2, 12), "+393330000003", CasePriority.High, CaseStatus.Assigned, now),
+                NewCase("AXA-2026-0104", axa, "Sara", "Gallo", "GLLSRA83F41F839P", new DateOnly(1983, 6, 1), "+393330000004", CasePriority.Normal, CaseStatus.InProgress, now, devOperator.Id),
+                NewCase("AXA-2026-0105", axa, "Luigi", "Conti", "CNTLGU85M41H501Z", new DateOnly(1985, 8, 1), "+393330000005", CasePriority.Normal, CaseStatus.InProgress, now, devOperator.Id),
+                NewCase("AXA-2026-0106", axa, "Elena", "Riva", "RVILNE92H52H501Y", new DateOnly(1992, 6, 12), "+393330000006", CasePriority.Normal, CaseStatus.InProgress, now, devOperator.Id),
+                NewCase("AXA-2026-0107", axa, "Marco", "Testa", "TSTMRC90C15Z336Q", new DateOnly(1990, 3, 15), "+393330000007", CasePriority.Low, CaseStatus.New, now),
+                NewCase("AXA-2026-0108", axa, "Luca", "Neri", "NRELCU79E10D612R", new DateOnly(1979, 5, 10), "+393330000008", CasePriority.High, CaseStatus.InProgress, now, devOperator.Id),
+            };
+
+            // 1. Mario Bianchi — richiamare, sinistro non aperto, 2/5, scade oggi 17:00.
+            cases[0].State = CaseState.ToCallBack;
+            cases[0].ClaimLevel = 1;
+            cases[0].ClaimType = "RCA";
+            cases[0].Plate = "AB 123 CD";
+            cases[0].AttemptCount = 2;
+            cases[0].DueAtUtc = today.AddHours(17);
+            cases[0].WorkshopName = "Carrozzeria Carsafe";
+            cases[0].WorkshopDistanceKm = 4;
+
+            // 2. Anna Rossi — sinistro aperto SN-000118, livello 2.
+            cases[1].State = CaseState.ToCallBack;
+            cases[1].ClaimStatus = ClaimStatus.Open;
+            cases[1].ClaimNumber = "SN-000118";
+            cases[1].ClaimLevel = 2;
+            cases[1].ClaimType = "RCA";
+            cases[1].Plate = "CD 456 EF";
+            cases[1].AttemptCount = 1;
+            cases[1].DueAtUtc = today.AddHours(18);
+            cases[1].WorkshopName = "Carrozzeria Carsafe";
+            cases[1].WorkshopDistanceKm = 4;
+
+            // 3. Paolo Verdi — bloccata da un altro operatore.
+            cases[2].State = CaseState.NewContact;
+            cases[2].ClaimLevel = 1;
+            cases[2].ClaimType = "RCA";
+            cases[2].Plate = "GH 789 JK";
+            cases[2].AttemptCount = 0;
+            cases[2].DueAtUtc = tomorrow;
+            cases[2].WorkshopName = "Carrozzeria Carsafe";
+            cases[2].WorkshopDistanceKm = 7;
+            cases[2].LockedByOperatorId = seedColleague.Id;
+            cases[2].LockedAtUtc = now.AddHours(-1);
+
+            // 4. Sara Gallo — ricontatto personale alle 16:00.
+            cases[3].State = CaseState.ToCallBack;
+            cases[3].ClaimLevel = 1;
+            cases[3].ClaimType = "RCA";
+            cases[3].AttemptCount = 1;
+            cases[3].DueAtUtc = tomorrow;
+            cases[3].CallbackAtUtc = today.AddHours(16);
+            cases[3].CallbackKind = CallbackKind.Mine;
+            cases[3].WorkshopName = "Carrozzeria Carsafe";
+            cases[3].WorkshopDistanceKm = 9;
+
+            // 5. Luigi Conti — sinistro aperto SN-000097, 3/5.
+            cases[4].State = CaseState.ToCallBack;
+            cases[4].ClaimStatus = ClaimStatus.Open;
+            cases[4].ClaimNumber = "SN-000097";
+            cases[4].ClaimLevel = 2;
+            cases[4].ClaimType = "RCA";
+            cases[4].AttemptCount = 3;
+            cases[4].DueAtUtc = tomorrow;
+            cases[4].WorkshopName = "Carrozzeria Carsafe";
+            cases[4].WorkshopDistanceKm = 9;
+
+            // 6. Elena Riva — 1/5, scade tra 2 giorni.
+            cases[5].State = CaseState.ToCallBack;
+            cases[5].ClaimLevel = 1;
+            cases[5].ClaimType = "RCA";
+            cases[5].AttemptCount = 1;
+            cases[5].DueAtUtc = today.AddDays(2);
+            cases[5].WorkshopName = "Carrozzeria Carsafe";
+            cases[5].WorkshopDistanceKm = 12;
+
+            // 7. Marco Testa — nuovo contatto, 0/5, tra 3 giorni.
+            cases[6].State = CaseState.NewContact;
+            cases[6].ClaimLevel = 1;
+            cases[6].ClaimType = "RCA";
+            cases[6].AttemptCount = 0;
+            cases[6].DueAtUtc = today.AddDays(3);
+            cases[6].WorkshopName = "Carrozzeria Carsafe";
+            cases[6].WorkshopDistanceKm = 14;
+
+            // 8. Luca Neri — ricontatto concordato alle 11:30.
+            cases[7].State = CaseState.ToCallBack;
+            cases[7].ClaimLevel = 1;
+            cases[7].ClaimType = "RCA";
+            cases[7].AttemptCount = 0;
+            cases[7].DueAtUtc = today.AddHours(11.5);
+            cases[7].CallbackAtUtc = today.AddHours(11.5);
+            cases[7].CallbackKind = CallbackKind.Agreed;
+            cases[7].WorkshopName = "Carrozzeria Carsafe";
+            cases[7].WorkshopDistanceKm = 6;
+
+            cases.AddRange(new[]
+            {
+                NewCase("GEN-2026-0201", generali, "Lucia", "Bianchi", "BNCLCU85M41H501Z", new DateOnly(1985, 8, 1), "+393331234567", CasePriority.Normal, CaseStatus.New, now),
+                NewCase("GEN-2026-0202", generali, "Sara", "Conti", "CNTSRA92H52H501Y", new DateOnly(1992, 6, 12), "+393481234567", CasePriority.High, CaseStatus.New, now),
+                NewCase("UNI-2026-0301", unipol, "Ahmed", "El Sayed", "LSYHMD90C15Z336Q", new DateOnly(1990, 3, 15), "+393401112233", CasePriority.Normal, CaseStatus.New, now),
+                NewCase("UNI-2026-0302", unipol, "Paolo", "Greco", "GRCPLA79E10D612R", new DateOnly(1979, 5, 10), "+393291234567", CasePriority.Low, CaseStatus.New, now),
+            });
+
+            db.Cases.AddRange(cases);
         }
 
         await db.SaveChangesAsync();

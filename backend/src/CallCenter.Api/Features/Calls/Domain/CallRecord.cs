@@ -37,6 +37,18 @@ public enum CallDisposition
 }
 
 /// <summary>
+/// Operator-entered call summary ("Riepilogo chiamata"). One per call; it is
+/// separate from <see cref="CallRecord.Disposition"/> (technical CDR fact) and
+/// from the case outcome.
+/// </summary>
+public enum CallSummary
+{
+    DecisionTaken,
+    CallbackAgreed,
+    NotReached
+}
+
+/// <summary>
 /// Local call ledger: one row per real call leg shown in the UI. Inbound rows
 /// are created when a call is routed; outbound rows when the operator dials.
 /// </summary>
@@ -56,6 +68,10 @@ public sealed class CallRecord
 
     /// <summary>Terminal outcome from CDR; null while the call is still live.</summary>
     public CallDisposition? Disposition { get; set; }
+
+    /// <summary>Operator-entered summary; null until the operator closes the call.</summary>
+    public CallSummary? Summary { get; set; }
+    public string? SummaryNote { get; set; }
 
     public string Phone { get; set; } = string.Empty;
     public string Extension { get; set; } = string.Empty;

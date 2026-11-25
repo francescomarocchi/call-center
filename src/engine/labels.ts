@@ -70,3 +70,33 @@ export function formatDuration(seconds: number | null | undefined): string {
   const rest = total % 60;
   return `${minutes}:${String(rest).padStart(2, '0')}`;
 }
+
+export const CASE_STATE_LABELS: Record<string, string> = {
+  NewContact: 'Nuovo contatto',
+  ToCallBack: 'Da richiamare',
+  Channeled: 'Canalizzato',
+  NotChanneled: 'Non canalizzato',
+  NotChannelable: 'Non canalizzabile',
+};
+
+export const CLAIM_STATUS_LABELS: Record<string, string> = {
+  NotOpen: 'Non aperto',
+  Open: 'Aperto',
+};
+
+export const CALLBACK_KIND_LABELS: Record<string, string> = {
+  Agreed: 'Ricontatto concordato',
+  Mine: 'Mio ricontatto',
+};
+
+export const OUTCOME_LABELS: Record<string, string> = {
+  Channeled: 'Canalizzato',
+  NotChanneled: 'Non canalizzato',
+  NotChannelable: 'Non canalizzabile',
+};
+
+export const CALL_SUMMARY_LABELS: Record<string, string> = {
+  DecisionTaken: 'Decisione presa',
+  CallbackAgreed: 'Ricontatto concordato',
+  NotReached: 'Non raggiunto',
+};

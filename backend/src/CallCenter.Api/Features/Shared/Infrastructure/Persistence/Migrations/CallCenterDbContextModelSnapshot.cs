@@ -205,6 +205,16 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(16)")
                         .HasColumnName("status");
 
+                    b.Property<string>("Summary")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("SummaryNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("summary_note");
+
                     b.Property<int?>("TalkSeconds")
                         .HasColumnType("int")
                         .HasColumnName("talk_seconds");
@@ -373,17 +383,62 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AppointmentAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("appointment_at_utc");
+
                     b.Property<int?>("AssignedOperatorId")
                         .HasColumnType("int")
                         .HasColumnName("assigned_operator_id");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int")
+                        .HasColumnName("attempt_count");
 
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date")
                         .HasColumnName("birth_date");
 
+                    b.Property<DateTime?>("CallbackAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("callback_at_utc");
+
+                    b.Property<string>("CallbackKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("callback_kind");
+
+                    b.Property<int>("ClaimLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("claim_level");
+
+                    b.Property<string>("ClaimNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("claim_number");
+
+                    b.Property<string>("ClaimStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasDefaultValue("NotOpen")
+                        .HasColumnName("claim_status");
+
+                    b.Property<string>("ClaimType")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("claim_type");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime?>("DueAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("due_at_utc");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)
@@ -411,17 +466,54 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(128)")
                         .HasColumnName("last_name");
 
+                    b.Property<DateTime?>("LockedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("locked_at_utc");
+
+                    b.Property<int?>("LockedByOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("locked_by_operator_id");
+
+                    b.Property<int>("MaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("max_attempts");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("OutcomeSubstate")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("outcome_substate");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("Plate")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("plate");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)")
                         .HasColumnName("priority");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasDefaultValue("NewContact")
+                        .HasColumnName("state");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -438,15 +530,39 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("updated_at_utc");
 
+                    b.Property<int?>("WorkshopDistanceKm")
+                        .HasColumnType("int")
+                        .HasColumnName("workshop_distance_km");
+
+                    b.Property<string>("WorkshopName")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("workshop_name");
+
                     b.HasKey("Id")
                         .HasName("pk_cases");
 
                     b.HasIndex("AssignedOperatorId")
                         .HasDatabaseName("ix_cases_assigned_operator_id");
 
+                    b.HasIndex("CallbackAtUtc")
+                        .HasDatabaseName("ix_cases_callback_at_utc");
+
+                    b.HasIndex("DueAtUtc")
+                        .HasDatabaseName("ix_cases_due_at_utc");
+
                     b.HasIndex("ExternalRef")
                         .IsUnique()
                         .HasDatabaseName("ix_cases_external_ref");
+
+                    b.HasIndex("LockedByOperatorId")
+                        .HasDatabaseName("ix_cases_locked_by_operator_id");
+
+                    b.HasIndex("InsuranceId", "ClaimStatus")
+                        .HasDatabaseName("ix_cases_insurance_id_claim_status");
+
+                    b.HasIndex("InsuranceId", "State")
+                        .HasDatabaseName("ix_cases_insurance_id_state");
 
                     b.HasIndex("InsuranceId", "Status")
                         .HasDatabaseName("ix_cases_insurance_id_status");
@@ -605,9 +721,17 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_cases_insurances_insurance_id");
 
+                    b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "LockedByOperator")
+                        .WithMany()
+                        .HasForeignKey("LockedByOperatorId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_cases_operators_locked_by_operator_id");
+
                     b.Navigation("AssignedOperator");
 
                     b.Navigation("Insurance");
+
+                    b.Navigation("LockedByOperator");
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseNote", b =>

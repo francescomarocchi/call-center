@@ -25,7 +25,7 @@ a documented default and keep it easy to change.
 - [x] Record vocabulary, state machine and implementation mapping.
 - [x] No application code changed.
 
-### Step 1 — Data model foundation
+### Step 1 — Data model foundation — **done**
 - Case: `State`, `ClaimState`, `ClaimNumber`, `ClaimLevel`, `ClaimType`, `Plate`,
   `AttemptCount`, `MaxAttempts`, `CallbackAtUtc`, `CallbackKind`, `DueAtUtc`,
   `WorkshopName`, `WorkshopDistanceKm`, `LockedByOperatorId`, `LockedAtUtc`,
@@ -33,6 +33,9 @@ a documented default and keep it easy to change.
 - Call: `Summary`, `SummaryNote`.
 - EF migration, DTO/projection, richer seed data matching the wireframe.
 - **Acceptance:** API exposes the new fields; existing tests pass.
+- Implemented: enums + fields, `AddOperatorFlowFields` migration with backfilled defaults,
+  `CaseDto`/`CallRecordDto`, wireframe-style AXA seed (Bianchi, Rossi, Verdi, Gallo, Conti,
+  Riva, Testa, Neri) and a second seed operator for the lock demo.
 
 ### Step 2 — Queue A1
 - Filters: `Tutte`, `Sinistro non aperto`, `Sinistro aperto`, `Da richiamare`, `In attesa sinistro`.

@@ -65,8 +65,26 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Email).HasMaxLength(256);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Priority).HasConversion<string>().HasMaxLength(16);
+            entity.Property(x => x.State).HasConversion<string>().HasMaxLength(24)
+                .HasDefaultValue(CaseState.NewContact);
+            entity.Property(x => x.ClaimStatus).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(ClaimStatus.NotOpen);
+            entity.Property(x => x.ClaimLevel).HasDefaultValue(1);
+            entity.Property(x => x.MaxAttempts).HasDefaultValue(5);
+            entity.Property(x => x.CallbackKind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(24);
+            entity.Property(x => x.ClaimNumber).HasMaxLength(64);
+            entity.Property(x => x.ClaimType).HasMaxLength(64);
+            entity.Property(x => x.Plate).HasMaxLength(16);
+            entity.Property(x => x.WorkshopName).HasMaxLength(128);
+            entity.Property(x => x.OutcomeSubstate).HasMaxLength(64);
             entity.HasIndex(x => x.ExternalRef).IsUnique();
             entity.HasIndex(x => new { x.InsuranceId, x.Status });
+            entity.HasIndex(x => new { x.InsuranceId, x.State });
+            entity.HasIndex(x => new { x.InsuranceId, x.ClaimStatus });
+            entity.HasIndex(x => x.CallbackAtUtc);
+            entity.HasIndex(x => x.DueAtUtc);
+            entity.HasIndex(x => x.LockedByOperatorId);
             entity.HasOne(x => x.Insurance)
                 .WithMany(x => x.Cases)
                 .HasForeignKey(x => x.InsuranceId)
@@ -74,6 +92,10 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.HasOne(x => x.AssignedOperator)
                 .WithMany()
                 .HasForeignKey(x => x.AssignedOperatorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.LockedByOperator)
+                .WithMany()
+                .HasForeignKey(x => x.LockedByOperatorId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
@@ -100,6 +122,8 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Direction).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.Disposition).HasConversion<string>().HasMaxLength(24);
+            entity.Property(x => x.Summary).HasConversion<string>().HasMaxLength(24);
+            entity.Property(x => x.SummaryNote).HasMaxLength(2000);
             entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Extension).HasMaxLength(16);
             entity.Property(x => x.QueueDn).HasMaxLength(32);
