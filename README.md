@@ -103,8 +103,11 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | PUT | `/api/me/company` | Switch the operator's active company |
 | PUT | `/api/me/extension` | Change today's extension |
 | GET | `/api/insurances` | Active insurances |
-| GET | `/api/cases` | Cases for the operator's insurance |
+| GET | `/api/cases` | Cases for the operator's insurance (`queue=all|claim-not-open|claim-open|callback|waiting-claim|closed`) |
+| GET | `/api/cases/callbacks` | Callback banners (agreed for everyone, personal only for its operator) |
 | GET | `/api/cases/{id}` | Case detail |
+| POST | `/api/cases/next` | “Prossimo incarico”: lock the most urgent assignable case |
+| POST | `/api/cases/{id}/open` | Lock a case to the current operator (409 if held by another) |
 | POST | `/api/cases/{id}/assignment` | Assign or release a case |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |

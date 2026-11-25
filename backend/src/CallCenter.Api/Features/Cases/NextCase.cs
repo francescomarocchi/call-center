@@ -1,0 +1,68 @@
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace CallCenter.Api.Features.Cases;
+
+/// <summary>
+/// Implements A1 "Prossimo incarico": the backend picks the most urgent
+/// assignable case, locks it to the operator and returns it.
+/// </summary>
+public static class NextCase
+{
+    public static async Task<IResult> Handle(
+        CallCenterDbContext db,
+        ICurrentUser user,
+        CancellationToken ct)
+    {
+        var op = await OperatorContext.FindAsync(db, user.Sub, ct);
+        if (op is null)
+        {
+            return Results.Problem(
+                title: "Operator not activated",
+                detail: "Call POST /api/me/activate first.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var now = DateTime.UtcNow;
+        var entity = await db.Cases
+            .Where(x =>
+                x.InsuranceId == op.InsuranceId &&
+                x.Status != CaseStatus.Closed &&
+                x.Outcome == null &&
+                (x.State == CaseState.NewContact || x.State == CaseState.ToCallBack) &&
+                (x.LockedByOperatorId == null || x.LockedByOperatorId == op.Id))
+            .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+            .ThenByDescending(x =>
+                x.Priority == CasePriority.High ? 3 :
+                x.Priority == CasePriority.Normal ? 2 : 1)
+            .ThenBy(x => x.DueAtUtc == null)
+            .ThenBy(x => x.DueAtUtc)
+            .ThenBy(x => x.CreatedAtUtc)
+            .FirstOrDefaultAsync(ct);
+
+        if (entity is null)
+        {
+            return Results.Problem(
+                title: "No assignable cases",
+                detail: "The queue is empty for this operator.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        entity.LockedByOperatorId = op.Id;
+        entity.LockedAtUtc = now;
+        entity.AssignedOperatorId ??= op.Id;
+        entity.Status = CaseStatus.InProgress;
+        entity.UpdatedAtUtc = now;
+        await db.SaveChangesAsync(ct);
+
+        var dto = await db.Cases
+            .AsNoTracking()
+            .Where(x => x.Id == entity.Id)
+            .Select(CaseProjection.Value)
+            .SingleAsync(ct);
+
+        return Results.Ok(dto);
+    }
+}

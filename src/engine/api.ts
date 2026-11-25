@@ -66,7 +66,17 @@ export async function setCompany(insuranceCode: string): Promise<Me> {
   return data;
 }
 
-export type CaseQueue = 'all' | 'todo' | 'progress' | 'mine' | 'closed';
+export type CaseQueue =
+  | 'all'
+  | 'claim-not-open'
+  | 'claim-open'
+  | 'callback'
+  | 'waiting-claim'
+  | 'closed'
+  // Kept for bookmarked links and the earlier tabs.
+  | 'todo'
+  | 'progress'
+  | 'mine';
 
 export type CaseFilters = {
   queue: CaseQueue;
@@ -80,6 +90,21 @@ export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
       search: filters.search.trim() || undefined,
     },
   });
+  return data;
+}
+
+export async function listCallbacks(): Promise<CaseItem[]> {
+  const { data } = await http.get<CaseItem[]>('/cases/callbacks');
+  return data;
+}
+
+export async function nextCase(): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>('/cases/next');
+  return data;
+}
+
+export async function openCase(caseId: number): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>(`/cases/${caseId}/open`);
   return data;
 }
 

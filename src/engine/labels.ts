@@ -100,3 +100,77 @@ export const CALL_SUMMARY_LABELS: Record<string, string> = {
   CallbackAgreed: 'Ricontatto concordato',
   NotReached: 'Non raggiunto',
 };
+
+export function formatTime(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat('it-IT', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+/** "Oggi 17:00", "Domani", "Tra 2 giorni", "Scaduta 1 giorno fa". */
+export function formatDue(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  const startOfDay = (input: Date) =>
+    new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime();
+  const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+  const time = formatTime(value);
+
+  if (days === 0) {
+    return `Oggi ${time}`;
+  }
+  if (days === 1) {
+    return 'Domani';
+  }
+  if (days === -1) {
+    return 'Ieri';
+  }
+  if (days > 1 && days <= 7) {
+    return `Tra ${days} giorni`;
+  }
+  if (days < -1) {
+    return `Scaduta ${Math.abs(days)} giorni fa`;
+  }
+  return new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit' }).format(date);
+}
+
+/** Short hint for the callback banner ("tra 5 min", "in ritardo di 2 min"). */
+export function callbackHint(value: string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const minutes = Math.round((date.getTime() - Date.now()) / 60_000);
+  if (minutes <= -60) {
+    const hours = Math.round(Math.abs(minutes) / 60);
+    return `in ritardo di ${hours} ${hours === 1 ? 'ora' : 'ore'}`;
+  }
+  if (minutes < 0) {
+    return `in ritardo di ${Math.abs(minutes)} min`;
+  }
+  if (minutes <= 1) {
+    return 'adesso';
+  }
+  if (minutes < 60) {
+    return `tra ${minutes} min`;
+  }
+  const hours = Math.round(minutes / 60);
+  return `tra ${hours} ${hours === 1 ? 'ora' : 'ore'}`;
+}

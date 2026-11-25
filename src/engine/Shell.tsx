@@ -119,7 +119,7 @@ export function Shell({ children }: Props) {
 
         <nav className="cc-nav">
           <a className={route.name === 'cases' || route.name === 'case' ? 'is-active' : ''} href="#/">
-            Pratiche
+            Coda di lavoro
           </a>
           <a className={route.name === 'calls' ? 'is-active' : ''} href="#/calls">
             Chiamate

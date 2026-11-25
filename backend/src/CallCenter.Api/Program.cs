@@ -165,7 +165,10 @@ api.MapGet("/insurances", ListInsurances.Handle);
 api.MapGet("/cases", ListCases.Handle);
 api.MapGet("/cases/{id:int}", GetCase.Handle);
 api.MapPost("/cases", CreateCase.Handle);
+api.MapGet("/cases/callbacks", ListCallbacks.Handle);
+api.MapPost("/cases/next", NextCase.Handle);
 api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
+api.MapPost("/cases/{id:int}/open", OpenCase.Handle);
 api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
 api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
 

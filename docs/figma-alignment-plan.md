@@ -37,12 +37,16 @@ a documented default and keep it easy to change.
   `CaseDto`/`CallRecordDto`, wireframe-style AXA seed (Bianchi, Rossi, Verdi, Gallo, Conti,
   Riva, Testa, Neri) and a second seed operator for the lock demo.
 
-### Step 2 — Queue A1
+### Step 2 — Queue A1 — **done**
 - Filters: `Tutte`, `Sinistro non aperto`, `Sinistro aperto`, `Da richiamare`, `In attesa sinistro`.
 - Ordering: callbacks due first, then priority, then due date.
 - `POST /api/cases/next` for **Prossimo incarico**; search by name, claim, company, plate.
 - Queue columns, callback banners (◆ concordato / ◇ mio), attempt counter, working operator.
 - **Acceptance:** filters/order correct; next opens and locks the top case.
+- Implemented: five wireframe filters + `Chiuse` archive, priority rank fix (string
+  enums sorted alphabetically before), callback-due-first ordering, search by
+  claim/plate/company, `GET /cases/callbacks`, `POST /cases/next`, `POST /cases/{id}/open`,
+  queue UI with banners, attempt counter, distance, due date and lock chip.
 
 ### Step 3 — Preview A2 + lock
 - Three columns: **Contesto pratica**, call action + summary + recent activity, **Leve e diario**.

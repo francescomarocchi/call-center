@@ -74,7 +74,9 @@ public static class DbSeeder
             await db.SaveChangesAsync();
         }
 
-        if (!await db.Cases.AnyAsync())
+        // Idempotent: adds the wireframe demo cases even when older seed rows
+        // already exist, without touching them.
+        if (!await db.Cases.AnyAsync(x => x.ExternalRef == "AXA-2026-0101"))
         {
             var now = DateTime.UtcNow;
             var today = now.Date;

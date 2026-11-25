@@ -31,13 +31,35 @@ public static class ListCases
             .AsNoTracking()
             .Where(x => x.InsuranceId == op.InsuranceId);
 
+        var now = DateTime.UtcNow;
         var normalizedQueue = queue?.Trim().ToLowerInvariant() ?? "all";
-        var orderedQueue = normalizedQueue is not ("all" or "");
+        var orderedByPriority = normalizedQueue is not ("closed" or "mine" or "todo");
         switch (normalizedQueue)
         {
+            // Wireframe filters (A1 "Code di lavoro").
             case "all":
             case "":
+                query = query.Where(x => x.Status != CaseStatus.Closed);
                 break;
+            case "claim-not-open":
+                query = query.Where(x =>
+                    x.ClaimStatus == ClaimStatus.NotOpen && x.Status != CaseStatus.Closed);
+                break;
+            case "claim-open":
+                query = query.Where(x =>
+                    x.ClaimStatus == ClaimStatus.Open && x.Status != CaseStatus.Closed);
+                break;
+            case "callback":
+                query = query.Where(x =>
+                    x.State == CaseState.ToCallBack && x.Status != CaseStatus.Closed);
+                break;
+            case "waiting-claim":
+                query = query.Where(x =>
+                    x.Outcome == CaseOutcome.Channeled &&
+                    x.ClaimStatus == ClaimStatus.NotOpen);
+                break;
+
+            // Kept for the earlier queue tabs and bookmarked links.
             case "todo":
                 query = query.Where(x =>
                     x.Status == CaseStatus.New || x.Status == CaseStatus.Assigned);
@@ -56,7 +78,11 @@ public static class ListCases
                 return Results.BadRequest(new
                 {
                     error = "Unknown queue",
-                    allowed = new[] { "all", "todo", "progress", "mine", "closed" }
+                    allowed = new[]
+                    {
+                        "all", "claim-not-open", "claim-open", "callback", "waiting-claim",
+                        "todo", "progress", "mine", "closed"
+                    }
                 });
         }
 
@@ -77,15 +103,34 @@ public static class ListCases
                 x.FirstName.Contains(term) ||
                 x.LastName.Contains(term) ||
                 x.Phone.Contains(term) ||
-                (x.ExternalRef != null && x.ExternalRef.Contains(term)));
+                (x.ExternalRef != null && x.ExternalRef.Contains(term)) ||
+                (x.ClaimNumber != null && x.ClaimNumber.Contains(term)) ||
+                (x.Plate != null && x.Plate.Contains(term)) ||
+                x.Insurance.Code.Contains(term));
         }
 
         var limit = Math.Clamp(take ?? 100, 1, 500);
-        var ordered = orderedQueue
-            ? query
-                .OrderByDescending(x => x.Priority)
-                .ThenBy(x => x.CreatedAtUtc)
-            : query.OrderByDescending(x => x.CreatedAtUtc);
+
+        // "A callback at the agreed time jumps to the top of the queue",
+        // then priority, then due date, then oldest first.
+        var ordered = normalizedQueue == "closed"
+            ? query.OrderByDescending(x => x.UpdatedAtUtc)
+            : orderedByPriority
+                ? query
+                    .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+                    .ThenByDescending(x =>
+                        x.Priority == CasePriority.High ? 3 :
+                        x.Priority == CasePriority.Normal ? 2 : 1)
+                    .ThenBy(x => x.DueAtUtc == null)
+                    .ThenBy(x => x.DueAtUtc)
+                    .ThenBy(x => x.CreatedAtUtc)
+                : query
+                    .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+                    .ThenByDescending(x =>
+                        x.Priority == CasePriority.High ? 3 :
+                        x.Priority == CasePriority.Normal ? 2 : 1)
+                    .ThenBy(x => x.CreatedAtUtc);
+
         var items = await ordered
             .Take(limit)
             .Select(CaseProjection.Value)
