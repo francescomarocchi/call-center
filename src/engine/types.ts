@@ -110,6 +110,7 @@ export type CallRecord = {
   status: string;
   disposition?: string | null;
   summary?: string | null;
+  summaryReason?: string | null;
   summaryNote?: string | null;
   operatorName: string | null;
   extension: string;

@@ -58,11 +58,16 @@ a documented default and keep it easy to change.
   call/note actions when read-only, internal/external notes (`CaseNote.Visibility`),
   claim badge + level, compact call history, due/workshop summary, case address.
 
-### Step 4 — Wrap-up A6 / 2 / 3
+### Step 4 — Wrap-up A6 / 2 / 3 — **done**
 - Per-call summary and per-case outcome, conditional fields:
   callback date/time/note, non-canalizzato substate, appointment, claim number.
 - Persist summary on the call, outcome/state on the case, release lock.
 - **Acceptance:** every branch produces the documented state.
+- Implemented: `POST /cases/{id}/wrap-up` (summary required; callback date/time, reason,
+  substate, appointment, claim number, note); summary attaches to the latest unsummarised
+  call or falls back to an internal note; attempt counter and automatic
+  `Non canalizzato` after the last attempt; lock released; `WrapUpDialog` with conditional
+  fields and simulated automatic actions. 8 new tests cover the branches.
 
 ### Step 5 — Post-call and edge screens
 - Waiting list (A7), claim number entry (A8), Canalizzato (A9).

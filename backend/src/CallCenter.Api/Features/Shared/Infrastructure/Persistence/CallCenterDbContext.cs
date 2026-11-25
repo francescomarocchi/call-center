@@ -126,6 +126,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.Disposition).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Summary).HasConversion<string>().HasMaxLength(24);
+            entity.Property(x => x.SummaryReason).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.SummaryNote).HasMaxLength(2000);
             entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Extension).HasMaxLength(16);

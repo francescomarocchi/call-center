@@ -48,6 +48,14 @@ public enum CallSummary
     NotReached
 }
 
+/// <summary>Reason chosen by the operator for a "Non raggiunto" call.</summary>
+public enum CallSummaryReason
+{
+    NoAnswer,
+    Busy,
+    WrongNumber
+}
+
 /// <summary>
 /// Local call ledger: one row per real call leg shown in the UI. Inbound rows
 /// are created when a call is routed; outbound rows when the operator dials.
@@ -71,6 +79,7 @@ public sealed class CallRecord
 
     /// <summary>Operator-entered summary; null until the operator closes the call.</summary>
     public CallSummary? Summary { get; set; }
+    public CallSummaryReason? SummaryReason { get; set; }
     public string? SummaryNote { get; set; }
 
     public string Phone { get; set; } = string.Empty;

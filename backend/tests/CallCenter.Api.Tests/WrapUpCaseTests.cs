@@ -1,0 +1,267 @@
+using CallCenter.Api.Features.Auth.Domain;
+using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Cases;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace CallCenter.Api.Tests;
+
+public sealed class WrapUpCaseTests
+{
+    private sealed record TestUser(string Sub) : ICurrentUser
+    {
+        public string? Name => "Test";
+        public string? Email => null;
+    }
+
+    private static async Task<(CallCenterDbContext Db, Operator Operator, CaseFile Case)> SeedAsync(
+        int attemptCount = 0,
+        int? lockedByOperatorId = null)
+    {
+        var db = new CallCenterDbContext(new DbContextOptionsBuilder<CallCenterDbContext>()
+            .UseInMemoryDatabase($"wrapup-{Guid.NewGuid()}")
+            .Options);
+
+        var insurance = new Insurance { Code = "AXA", Name = "AXA" };
+        var op = new Operator
+        {
+            CognitoSub = "dev-operator",
+            DisplayName = "Giulia Ferri",
+            Insurance = insurance,
+            IsActive = true,
+        };
+        var caseFile = new CaseFile
+        {
+            ExternalRef = "AXA-TEST-1",
+            Insurance = insurance,
+            FirstName = "Mario",
+            LastName = "Bianchi",
+            Phone = "+393330000001",
+            Priority = CasePriority.High,
+            Status = CaseStatus.InProgress,
+            State = CaseState.ToCallBack,
+            AttemptCount = attemptCount,
+            MaxAttempts = 5,
+            AssignedOperatorId = op.Id,
+            LockedByOperatorId = lockedByOperatorId,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow,
+        };
+
+        db.AddRange(insurance, op, caseFile);
+        await db.SaveChangesAsync();
+        return (db, op, caseFile);
+    }
+
+    private static WrapUpRequest Request(
+        string summary,
+        string? outcome = null,
+        string? substate = null,
+        DateTime? callbackAtUtc = null,
+        string? claimNumber = null,
+        string? reason = null) =>
+        new(summary, null, reason, outcome, substate, callbackAtUtc, null, claimNumber, null);
+
+    private static CaseDto Result(IResult result)
+    {
+        var ok = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.Ok<CaseDto>>(result);
+        return Assert.IsType<CaseDto>(ok.Value);
+    }
+
+    [Fact]
+    public async Task CallbackAgreed_keeps_case_open_and_sets_agreed_callback()
+    {
+        var (db, op, caseFile) = await SeedAsync();
+        caseFile.LockedByOperatorId = op.Id;
+        await db.SaveChangesAsync();
+        var when = DateTime.UtcNow.AddHours(2);
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("CallbackAgreed", callbackAtUtc: when),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("ToCallBack", dto.State);
+        Assert.Equal("Agreed", dto.CallbackKind);
+        Assert.Null(dto.Outcome);
+        Assert.Equal(1, dto.AttemptCount);
+        Assert.Null(dto.LockedByOperatorId);
+    }
+
+    [Fact]
+    public async Task CallbackAgreed_requires_a_time()
+    {
+        var (db, _, caseFile) = await SeedAsync();
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("CallbackAgreed"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task NotReached_increments_attempts_and_stays_open()
+    {
+        var (db, _, caseFile) = await SeedAsync(attemptCount: 1);
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("NotReached", reason: "Busy"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("ToCallBack", dto.State);
+        Assert.Equal(2, dto.AttemptCount);
+        Assert.Null(dto.Outcome);
+        Assert.Equal("InProgress", dto.Status);
+    }
+
+    [Fact]
+    public async Task NotReached_on_last_attempt_becomes_NotChanneled()
+    {
+        var (db, _, caseFile) = await SeedAsync(attemptCount: 4);
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("NotReached", reason: "NoAnswer"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("NotChanneled", dto.State);
+        Assert.Equal("NotChanneled", dto.Outcome);
+        Assert.Equal("Tentativi esauriti", dto.OutcomeSubstate);
+        Assert.Equal("Closed", dto.Status);
+        Assert.Equal(5, dto.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Channeled_without_claim_number_stays_in_attesa_sinistro()
+    {
+        var (db, _, caseFile) = await SeedAsync();
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("DecisionTaken", outcome: "Channeled"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("Channeled", dto.State);
+        Assert.Equal("Channeled", dto.Outcome);
+        Assert.Equal("In attesa sinistro", dto.OutcomeSubstate);
+        Assert.Equal("NotOpen", dto.ClaimStatus);
+        Assert.Equal("InProgress", dto.Status);
+    }
+
+    [Fact]
+    public async Task Channeled_with_claim_number_opens_the_claim()
+    {
+        var (db, _, caseFile) = await SeedAsync();
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("DecisionTaken", outcome: "Channeled", claimNumber: "SN-000123"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("Channeled", dto.State);
+        Assert.Equal("Open", dto.ClaimStatus);
+        Assert.Equal("SN-000123", dto.ClaimNumber);
+        Assert.Equal("Sinistro aperto", dto.OutcomeSubstate);
+    }
+
+    [Fact]
+    public async Task NotChanneled_requires_a_substate_and_closes_the_case()
+    {
+        var (db, _, caseFile) = await SeedAsync();
+
+        var missing = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("DecisionTaken", outcome: "NotChanneled"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing).StatusCode);
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("DecisionTaken", outcome: "NotChanneled", substate: "Cliente ha rifiutato"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("NotChanneled", dto.State);
+        Assert.Equal("NotChanneled", dto.Outcome);
+        Assert.Equal("Cliente ha rifiutato", dto.OutcomeSubstate);
+        Assert.Equal("Closed", dto.Status);
+    }
+
+    [Fact]
+    public async Task Locked_by_another_operator_returns_conflict()
+    {
+        var db = new CallCenterDbContext(new DbContextOptionsBuilder<CallCenterDbContext>()
+            .UseInMemoryDatabase($"wrapup-{Guid.NewGuid()}")
+            .Options);
+        var insurance = new Insurance { Code = "AXA", Name = "AXA" };
+        var op = new Operator
+        {
+            CognitoSub = "dev-operator",
+            DisplayName = "Giulia Ferri",
+            Insurance = insurance,
+            IsActive = true,
+        };
+        var other = new Operator
+        {
+            CognitoSub = "seed-giulia-b",
+            DisplayName = "Giulia B.",
+            Insurance = insurance,
+            IsActive = true,
+        };
+        db.AddRange(insurance, op, other);
+        await db.SaveChangesAsync();
+
+        var caseFile = new CaseFile
+        {
+            ExternalRef = "AXA-TEST-2",
+            InsuranceId = insurance.Id,
+            FirstName = "Paolo",
+            LastName = "Verdi",
+            Phone = "+393330000003",
+            Status = CaseStatus.InProgress,
+            State = CaseState.NewContact,
+            AssignedOperatorId = op.Id,
+            LockedByOperatorId = other.Id,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow,
+        };
+        db.Add(caseFile);
+        await db.SaveChangesAsync();
+
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("DecisionTaken", outcome: "Channeled"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+}

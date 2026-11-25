@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { CallTable } from './CallTable';
+import { WrapUpDialog } from './WrapUpDialog';
 import { Pagination } from './Pagination';
 import {
   createCaseNote,
@@ -58,6 +59,7 @@ export function CaseDetail({ id }: Props) {
   const [confirmingLink, setConfirmingLink] = useState(false);
   const [linking, setLinking] = useState(false);
   const [releasing, setReleasing] = useState(false);
+  const [wrapUpOpen, setWrapUpOpen] = useState(false);
   const [notes, setNotes] = useState<CaseNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
   const [noteDraft, setNoteDraft] = useState('');
@@ -178,6 +180,7 @@ export function CaseDetail({ id }: Props) {
   const lockedByMe = item.lockedByOperatorId === me?.id;
   const closed = item.status === 'Closed';
   const readOnly = lockedByOther || closed;
+  const hasOutcome = item.outcome !== null;
 
   const liveLink =
     incomingCall &&
@@ -216,6 +219,21 @@ export function CaseDetail({ id }: Props) {
       setError(errorMessage(releaseError));
     } finally {
       setReleasing(false);
+    }
+  }
+
+  async function handleWrapUpSaved(updated: CaseItem) {
+    setItem(updated);
+    setWrapUpOpen(false);
+    try {
+      const [freshNotes, freshCalls] = await Promise.all([
+        listCaseNotes(id),
+        listCalls({ caseId: id, take: CALLS_FETCH_LIMIT }),
+      ]);
+      setNotes(freshNotes);
+      setAllCalls(freshCalls);
+    } catch {
+      // The case is already updated; failures here only affect the refresh.
     }
   }
 
@@ -281,6 +299,15 @@ export function CaseDetail({ id }: Props) {
             }
           >
             {busy ? 'In chiamata' : 'Chiama cliente'}
+          </button>
+          <button
+            type="button"
+            className="cc-secondary"
+            onClick={() => setWrapUpOpen(true)}
+            disabled={readOnly || hasOutcome}
+            title={hasOutcome ? 'Esito già registrato' : undefined}
+          >
+            Chiudi chiamata
           </button>
           {lockedByMe ? (
             <button
@@ -421,21 +448,33 @@ export function CaseDetail({ id }: Props) {
                   In uscita dal tuo interno {me?.extension ?? '—'} · {item.insuranceCode}
                 </p>
               </div>
-              <button
-                type="button"
-                className="cc-primary"
-                onClick={() => void startOutbound(item)}
-                disabled={busy || readOnly}
-              >
-                {busy ? 'In chiamata' : 'Chiama cliente'}
-              </button>
+              <div className="cc-action-buttons">
+                <button
+                  type="button"
+                  className="cc-primary"
+                  onClick={() => void startOutbound(item)}
+                  disabled={busy || readOnly}
+                >
+                  {busy ? 'In chiamata' : 'Chiama cliente'}
+                </button>
+                <button
+                  type="button"
+                  className="cc-secondary"
+                  onClick={() => setWrapUpOpen(true)}
+                  disabled={readOnly || hasOutcome}
+                >
+                  Chiudi chiamata
+                </button>
+              </div>
             </div>
             <p className="cc-muted cc-action-hint">
               {closed
                 ? 'Pratica chiusa: sola lettura.'
-                : lockedByOther
-                  ? 'Un altro operatore sta lavorando su questa pratica.'
-                  : 'La chiamata passa dal backend ed è collegata alla pratica fin dall’inizio.'}
+                : hasOutcome
+                  ? `Esito già registrato: ${OUTCOME_LABELS[item.outcome!] ?? item.outcome}.`
+                  : lockedByOther
+                    ? 'Un altro operatore sta lavorando su questa pratica.'
+                    : 'La chiamata passa dal backend ed è collegata alla pratica fin dall’inizio.'}
             </p>
           </section>
 
@@ -583,6 +622,14 @@ export function CaseDetail({ id }: Props) {
         disabled={loadingCalls}
         onChange={setCallsPage}
       />
+
+      {wrapUpOpen ? (
+        <WrapUpDialog
+          caseItem={item}
+          onClose={() => setWrapUpOpen(false)}
+          onSaved={(updated) => void handleWrapUpSaved(updated)}
+        />
+      ) : null}
     </>
   );
 }

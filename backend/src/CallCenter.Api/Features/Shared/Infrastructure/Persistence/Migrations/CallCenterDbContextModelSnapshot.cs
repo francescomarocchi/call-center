@@ -215,6 +215,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(2000)")
                         .HasColumnName("summary_note");
 
+                    b.Property<string>("SummaryReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("summary_reason");
+
                     b.Property<int?>("TalkSeconds")
                         .HasColumnType("int")
                         .HasColumnName("talk_seconds");

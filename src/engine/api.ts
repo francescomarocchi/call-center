@@ -113,6 +113,27 @@ export async function releaseCase(caseId: number): Promise<CaseItem> {
   return data;
 }
 
+export type WrapUpSummary = 'DecisionTaken' | 'CallbackAgreed' | 'NotReached';
+export type WrapUpOutcome = 'Channeled' | 'NotChanneled' | 'NotChannelable';
+export type WrapUpReason = 'NoAnswer' | 'Busy' | 'WrongNumber';
+
+export type WrapUpPayload = {
+  summary: WrapUpSummary;
+  summaryNote?: string | null;
+  summaryReason?: WrapUpReason | null;
+  outcome?: WrapUpOutcome | null;
+  outcomeSubstate?: string | null;
+  callbackAtUtc?: string | null;
+  appointmentAtUtc?: string | null;
+  claimNumber?: string | null;
+  callId?: number | null;
+};
+
+export async function wrapUpCase(caseId: number, payload: WrapUpPayload): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>(`/cases/${caseId}/wrap-up`, payload);
+  return data;
+}
+
 export async function assignCase(caseId: number, operatorId: number | null): Promise<CaseItem> {
   const { data } = await http.post<CaseItem>(`/cases/${caseId}/assignment`, { operatorId });
   return data;
