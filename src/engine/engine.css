@@ -1168,7 +1168,8 @@ select {
 }
 
 .cc-action-card .cc-primary,
-.cc-rail-card .cc-primary {
+.cc-rail-card .cc-primary,
+.cc-claim-card .cc-primary {
   width: auto;
   margin-top: 0;
 }

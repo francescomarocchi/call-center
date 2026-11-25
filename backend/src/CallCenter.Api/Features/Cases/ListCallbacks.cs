@@ -31,6 +31,7 @@ public static class ListCallbacks
             .Where(x =>
                 x.InsuranceId == op.InsuranceId &&
                 x.Status != CaseStatus.Closed &&
+                x.Outcome == null &&
                 x.CallbackAtUtc != null &&
                 x.CallbackAtUtc <= horizon &&
                 (x.CallbackKind == CallbackKind.Agreed ||

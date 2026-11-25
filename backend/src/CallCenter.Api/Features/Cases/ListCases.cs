@@ -39,19 +39,26 @@ public static class ListCases
             // Wireframe filters (A1 "Code di lavoro").
             case "all":
             case "":
-                query = query.Where(x => x.Status != CaseStatus.Closed);
+                query = query.Where(x =>
+                    x.Status != CaseStatus.Closed && x.Outcome == null);
                 break;
             case "claim-not-open":
                 query = query.Where(x =>
-                    x.ClaimStatus == ClaimStatus.NotOpen && x.Status != CaseStatus.Closed);
+                    x.ClaimStatus == ClaimStatus.NotOpen &&
+                    x.Status != CaseStatus.Closed &&
+                    x.Outcome == null);
                 break;
             case "claim-open":
                 query = query.Where(x =>
-                    x.ClaimStatus == ClaimStatus.Open && x.Status != CaseStatus.Closed);
+                    x.ClaimStatus == ClaimStatus.Open &&
+                    x.Status != CaseStatus.Closed &&
+                    x.Outcome == null);
                 break;
             case "callback":
                 query = query.Where(x =>
-                    x.State == CaseState.ToCallBack && x.Status != CaseStatus.Closed);
+                    x.State == CaseState.ToCallBack &&
+                    x.Status != CaseStatus.Closed &&
+                    x.Outcome == null);
                 break;
             case "waiting-claim":
                 query = query.Where(x =>
