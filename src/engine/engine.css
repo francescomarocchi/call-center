@@ -2,6 +2,7 @@
 [data-theme='darcula'] {
   --cc-bg: #2b2b2b;
   --cc-surface: #3c3f41;
+  --cc-surface-alt: #323537;
   --cc-border: #4e5254;
   --cc-border-soft: #454749;
   --cc-text: #a9b7c6;
@@ -17,36 +18,46 @@
   --cc-ok-bg: #2f3b2c;
   --cc-warn-bg: #4a3a24;
   --cc-warn-text: #ffc66d;
+  --cc-warn-border: #6b5527;
   --cc-input-bg: #313335;
   --cc-chip-bg: #4a4d4f;
+  --cc-chip-text: #a9b7c6;
   --cc-link: #ffc66d;
   --cc-call-bg: #26282a;
+  --cc-focus-shadow: rgba(204, 120, 50, 0.25);
+  --cc-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   --cc-radius: 10px;
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --cc-bg: #f4f6f8;
+  /* Palette lifted from the Figma process board ("MyVoice Call Center"). */
+  --cc-bg: #f2f6fa;
   --cc-surface: #ffffff;
-  --cc-border: #dde3ea;
+  --cc-surface-alt: #eef4fa;
+  --cc-border: #e3e6ea;
   --cc-border-soft: #edf1f5;
   --cc-text: #1f2a37;
-  --cc-muted: #6b7a8c;
-  --cc-primary: #0b5fff;
-  --cc-primary-dark: #0847c2;
+  --cc-muted: #64748b;
+  --cc-primary: #1f4e79;
+  --cc-primary-dark: #163d5f;
   --cc-on-primary: #ffffff;
-  --cc-danger: #b42318;
-  --cc-danger-bg: #fee4e2;
-  --cc-info: #0b5fff;
-  --cc-info-bg: #e5edff;
-  --cc-ok: #1a7f37;
-  --cc-ok-bg: #e7f6ec;
-  --cc-warn-bg: #fff4e5;
-  --cc-warn-text: #8a4b00;
+  --cc-danger: #b2342c;
+  --cc-danger-bg: #f9e9e7;
+  --cc-info: #2a6395;
+  --cc-info-bg: #e4eef7;
+  --cc-ok: #2e7d4f;
+  --cc-ok-bg: #e6f2ea;
+  --cc-warn-bg: #fff2d1;
+  --cc-warn-text: #7a5a00;
+  --cc-warn-border: #d6b656;
   --cc-input-bg: #ffffff;
-  --cc-chip-bg: #eef2f6;
-  --cc-link: #0b5fff;
-  --cc-call-bg: #0b2a5b;
+  --cc-chip-bg: #eef3f8;
+  --cc-chip-text: #1f4e79;
+  --cc-link: #1f4e79;
+  --cc-call-bg: #1f4e79;
+  --cc-focus-shadow: rgba(31, 78, 121, 0.16);
+  --cc-card-shadow: 0 12px 32px rgba(31, 78, 121, 0.07);
   --cc-radius: 10px;
   color-scheme: light;
 }
@@ -94,7 +105,7 @@ select {
   border: 1px solid var(--cc-border);
   border-radius: 16px;
   padding: 28px;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--cc-card-shadow);
 }
 
 .cc-login h1 {
@@ -160,7 +171,7 @@ select {
 .cc-field input:focus,
 .cc-field select:focus {
   border-color: var(--cc-primary);
-  box-shadow: 0 0 0 3px rgba(11, 95, 255, 0.14);
+  box-shadow: 0 0 0 3px var(--cc-focus-shadow);
 }
 
 .cc-field-inline {
@@ -419,6 +430,7 @@ select {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--cc-muted);
+  background: var(--cc-surface-alt);
   padding: 12px 16px;
   border-bottom: 1px solid var(--cc-border);
   white-space: nowrap;
@@ -456,6 +468,7 @@ select {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -556,6 +569,7 @@ select {
 .cc-alert-warn {
   background: var(--cc-warn-bg);
   color: var(--cc-warn-text);
+  border: 1px solid var(--cc-warn-border);
 }
 
 .cc-phone-lg {
@@ -581,7 +595,7 @@ select {
 
 .cc-nav a.is-active {
   background: var(--cc-chip-bg);
-  color: var(--cc-text);
+  color: var(--cc-chip-text);
 }
 
 .cc-detail-head {
