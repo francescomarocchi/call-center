@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { errorMessage, lookupCases } from './api';
 import { CASE_STATE_LABELS } from './labels';
 import { navigate } from './routing';
@@ -25,6 +25,16 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && openingId === null) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, openingId]);
 
   if (!me) {
     return null;

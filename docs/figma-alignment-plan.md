@@ -81,14 +81,19 @@ a documented default and keep it easy to change.
 - Incoming panel, transfer list, plate → surname search, no-match script.
 - Reuses existing realtime/3CX integration; no new telephony.
 
-### Step 7 — Close-out
+### Step 7 — Close-out — **done**
 - State-transition tests, queue-ordering tests, README update, demo seed, final UI pass.
+- Implemented: 4 queue-ordering/next tests (136 total), Escape-to-close on both dialogs,
+  README operator-flow section, runtime verification against the live stack, and a fix that
+  keeps decided cases out of the work queues.
 
-## Out of scope
+## Deferred
 
-- Real SMS/email delivery, MyCarSafe job creation.
-- Campaigns and bulk import.
-- Supervisor unlock UI.
+- Real SMS/email delivery and MyCarSafe job creation (simulated in the UI).
+- Campaigns and bulk import (wireframe outbound campaign flow).
+- Call transfer (screen 5): the C# connector has no 3CX transfer call.
+- Supervisor unlock for stale locks (screen 10 follow-up).
+- AI/voice agent for unknown callers (wireframe “fase 2”).
 
 ## Status log
 

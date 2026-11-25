@@ -132,6 +132,28 @@ Realtime messages include `hello`, `telephony-status`, `incoming-call`,
 `outbound-call`, `call-state`, `call-ended`, `call-dismissed`, `routing-alert` and
 `operator-prompt*`.
 
+## Operator flow
+
+The workspace follows the low-fidelity wireframe in
+[`docs/figma-operator-flow.md`](docs/figma-operator-flow.md):
+
+- **Code di lavoro**: filters by claim state, due callbacks first, search by name, claim,
+  company or plate, and **Prossimo incarico** (the backend chooses and locks the case).
+- **Anteprima pratica**: context rail, call action, practice summary, recent activity and
+  the **Diario pratica** with internal/external notes. One operator holds a case at a time;
+  the others see it read-only.
+- **Chiudi chiamata**: per-call summary (decisione presa / ricontatto concordato / non
+  raggiunto) and per-case outcome (canalizzato / non canalizzato / non canalizzabile).
+  Callbacks, appointments, substates, notes and the claim number are recorded here.
+- **In attesa sinistro**: channeled cases wait for the claim number; inserting it moves the
+  case to `Sinistro aperto` and shows the simulated MyCarSafe job.
+- **Chiamata in ingresso**: context strip, unknown-caller lookup by plate or surname, and
+  the no-match script with the company contact number.
+- **Promemoria ricontatto**: a global reminder appears up to five minutes before a callback.
+
+SMS, email and MyCarSafe job creation are **simulated** and labelled as such in the UI.
+Outbound calls are blocked outside `CallWindow` (default 9:00–20:00, Europe/Rome).
+
 ## Authentication
 
 ### Dev (default)

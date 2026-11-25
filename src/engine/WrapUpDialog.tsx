@@ -98,6 +98,16 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
   const claimAlreadyOpen = caseItem.claimStatus === 'Open';
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, saving]);
+
+  useEffect(() => {
     if (summary === 'CallbackAgreed') {
       setCallbackLocal((current) => current || nextHour());
     } else {
