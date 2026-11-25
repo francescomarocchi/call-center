@@ -66,17 +66,17 @@ export async function setCompany(insuranceCode: string): Promise<Me> {
   return data;
 }
 
+export type CaseQueue = 'all' | 'todo' | 'progress' | 'mine' | 'closed';
+
 export type CaseFilters = {
-  assignedToMe: boolean;
-  status: string;
+  queue: CaseQueue;
   search: string;
 };
 
 export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
   const { data } = await http.get<CaseItem[]>('/cases', {
     params: {
-      assignedToMe: filters.assignedToMe || undefined,
-      status: filters.status || undefined,
+      queue: filters.queue === 'all' ? undefined : filters.queue,
       search: filters.search.trim() || undefined,
     },
   });

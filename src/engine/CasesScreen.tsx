@@ -1,17 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { CaseQueue } from './api';
 import { PRIORITY_LABELS, STATUS_LABELS } from './labels';
 import { useEngineStore } from './store';
 import type { CaseItem } from './types';
 
-function caseTone(item: CaseItem): string {
-  if (item.status === 'Closed') {
-    return 'cc-badge cc-badge-muted';
+const QUEUES: Array<{ id: CaseQueue; label: string; hint: string }> = [
+  { id: 'todo', label: 'Da lavorare', hint: 'Nuove e assegnate, ancora da contattare' },
+  { id: 'progress', label: 'In lavorazione', hint: 'Pratiche con un contatto avviato' },
+  { id: 'mine', label: 'Le mie', hint: 'Assegnate a te e non ancora chiuse' },
+  { id: 'closed', label: 'Chiuse', hint: 'Pratiche concluse' },
+  { id: 'all', label: 'Tutte', hint: 'Tutte le pratiche della compagnia' },
+];
+
+function statusTone(status: string): string {
+  switch (status) {
+    case 'New':
+      return 'cc-badge cc-badge-warn';
+    case 'Assigned':
+      return 'cc-badge cc-badge-info';
+    case 'InProgress':
+      return 'cc-badge cc-badge-ok';
+    case 'Closed':
+      return 'cc-badge cc-badge-muted';
+    default:
+      return 'cc-badge';
   }
-  if (item.priority === 'High') {
+}
+
+function priorityTone(priority: string): string {
+  if (priority === 'High') {
     return 'cc-badge cc-badge-danger';
   }
-  if (item.status === 'InProgress') {
-    return 'cc-badge cc-badge-info';
+  if (priority === 'Low') {
+    return 'cc-badge cc-badge-muted';
   }
   return 'cc-badge';
 }
@@ -25,22 +46,23 @@ export function CasesScreen() {
   const assign = useEngineStore((s) => s.assign);
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
 
-  const [assignedToMe, setAssignedToMe] = useState(false);
-  const [status, setStatus] = useState('');
+  const [queue, setQueue] = useState<CaseQueue>('todo');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadCases({ assignedToMe, status, search });
+      void loadCases({ queue, search });
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [assignedToMe, status, search, loadCases, companyRevision]);
+  }, [queue, search, loadCases, companyRevision]);
 
   const mineCount = useMemo(
     () => cases.filter((item) => item.assignedOperatorId === me?.id).length,
     [cases, me?.id],
   );
+
+  const activeQueue = QUEUES.find((item) => item.id === queue) ?? QUEUES[0];
 
   if (!me) {
     return null;
@@ -50,21 +72,37 @@ export function CasesScreen() {
     <>
       <div className="cc-title-row">
         <div>
-          <h1>Pratiche</h1>
+          <h1>Code di lavoro</h1>
           <p className="cc-muted">
-            Della compagnia {me.insurance.code}. Apri una pratica per il dettaglio e le chiamate.
+            Compagnia {me.insurance.code}. Scegli una coda, apri la pratica e chiama il cliente.
           </p>
         </div>
         <div className="cc-stats">
           <div>
             <strong>{cases.length}</strong>
-            <span>caricate</span>
+            <span>in coda</span>
           </div>
           <div>
             <strong>{mineCount}</strong>
             <span>tue</span>
           </div>
         </div>
+      </div>
+
+      <div className="cc-tabs" role="tablist" aria-label="Code di lavoro">
+        {QUEUES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={queue === item.id}
+            className={queue === item.id ? 'cc-tab is-active' : 'cc-tab'}
+            title={item.hint}
+            onClick={() => setQueue(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
       <div className="cc-toolbar">
@@ -77,25 +115,7 @@ export function CasesScreen() {
           />
         </label>
 
-        <label className="cc-field cc-field-inline">
-          <span>Stato</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">Tutti</option>
-            <option value="New">Nuova</option>
-            <option value="Assigned">Assegnata</option>
-            <option value="InProgress">In lavorazione</option>
-            <option value="Closed">Chiusa</option>
-          </select>
-        </label>
-
-        <label className="cc-check">
-          <input
-            type="checkbox"
-            checked={assignedToMe}
-            onChange={(event) => setAssignedToMe(event.target.checked)}
-          />
-          Solo le mie
-        </label>
+        <p className="cc-muted cc-queue-hint">{activeQueue.hint}</p>
       </div>
 
       <div className="cc-table-wrap">
@@ -122,7 +142,7 @@ export function CasesScreen() {
             ) : cases.length === 0 ? (
               <tr>
                 <td colSpan={8} className="cc-empty">
-                  Nessuna pratica con questi filtri.
+                  Nessuna pratica in questa coda.
                 </td>
               </tr>
             ) : (
@@ -152,12 +172,12 @@ export function CasesScreen() {
                       {item.email ? <small className="cc-muted">{item.email}</small> : null}
                     </td>
                     <td>
-                      <span className={item.priority === 'High' ? 'cc-badge cc-badge-danger' : 'cc-badge'}>
+                      <span className={priorityTone(item.priority)}>
                         {PRIORITY_LABELS[item.priority] ?? item.priority}
                       </span>
                     </td>
                     <td>
-                      <span className={caseTone(item)}>
+                      <span className={statusTone(item.status)}>
                         {STATUS_LABELS[item.status] ?? item.status}
                       </span>
                     </td>

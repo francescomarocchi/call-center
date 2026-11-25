@@ -378,6 +378,46 @@ select {
   color: var(--cc-muted);
 }
 
+.cc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 24px 0 14px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-tab {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  color: var(--cc-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-tab:hover {
+  background: var(--cc-chip-bg);
+  color: var(--cc-text);
+}
+
+.cc-tab.is-active {
+  color: var(--cc-primary);
+  border-bottom-color: var(--cc-primary);
+}
+
+.cc-tabs + .cc-toolbar {
+  margin-top: 0;
+}
+
+.cc-queue-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
 .cc-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -446,6 +486,10 @@ select {
   border-bottom: none;
 }
 
+.cc-table tbody tr:hover {
+  background: var(--cc-surface-alt);
+}
+
 .cc-table small {
   display: block;
   font-size: 12px;
@@ -477,6 +521,16 @@ select {
 .cc-badge-danger {
   background: var(--cc-danger-bg);
   color: var(--cc-danger);
+}
+
+.cc-badge-warn {
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+}
+
+.cc-badge-ok {
+  background: var(--cc-ok-bg);
+  color: var(--cc-ok);
 }
 
 .cc-badge-info {

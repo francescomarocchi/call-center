@@ -73,12 +73,14 @@ Recurring UI conventions:
 
 ## 5. Phased plan
 
-### Phase 1 — information architecture and look (no schema change)
+### Phase 1 — information architecture and look (no schema change) — *in progress*
 
-- queue tabs computed from existing status/assignment;
-- chip component and status semantics;
-- CRM-style case detail: identity, contact, practice summary rail;
-- table density, header tint, empty states, Italian labels.
+- [x] queue tabs (`Da lavorare`, `In lavorazione`, `Le mie`, `Chiuse`, `Tutte`),
+      server-side `queue` filter and priority ordering;
+- [x] status chips with board semantics (amber = to work, blue = assigned,
+      green = in progress, grey = closed);
+- [ ] CRM-style case detail: identity, contact, practice summary rail;
+- [x] table header tint, row hover, Italian labels.
 
 ### Phase 2 — wrap-up loop (schema change)
 

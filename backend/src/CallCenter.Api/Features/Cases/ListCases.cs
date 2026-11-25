@@ -14,6 +14,7 @@ public static class ListCases
         bool? assignedToMe,
         CaseStatus? status,
         string? search,
+        string? queue,
         int? take,
         CancellationToken ct)
     {
@@ -29,6 +30,35 @@ public static class ListCases
         var query = db.Cases
             .AsNoTracking()
             .Where(x => x.InsuranceId == op.InsuranceId);
+
+        var normalizedQueue = queue?.Trim().ToLowerInvariant() ?? "all";
+        var orderedQueue = normalizedQueue is not ("all" or "");
+        switch (normalizedQueue)
+        {
+            case "all":
+            case "":
+                break;
+            case "todo":
+                query = query.Where(x =>
+                    x.Status == CaseStatus.New || x.Status == CaseStatus.Assigned);
+                break;
+            case "progress":
+                query = query.Where(x => x.Status == CaseStatus.InProgress);
+                break;
+            case "mine":
+                query = query.Where(x =>
+                    x.AssignedOperatorId == op.Id && x.Status != CaseStatus.Closed);
+                break;
+            case "closed":
+                query = query.Where(x => x.Status == CaseStatus.Closed);
+                break;
+            default:
+                return Results.BadRequest(new
+                {
+                    error = "Unknown queue",
+                    allowed = new[] { "all", "todo", "progress", "mine", "closed" }
+                });
+        }
 
         if (assignedToMe == true)
         {
@@ -51,8 +81,12 @@ public static class ListCases
         }
 
         var limit = Math.Clamp(take ?? 100, 1, 500);
-        var items = await query
-            .OrderByDescending(x => x.CreatedAtUtc)
+        var ordered = orderedQueue
+            ? query
+                .OrderByDescending(x => x.Priority)
+                .ThenBy(x => x.CreatedAtUtc)
+            : query.OrderByDescending(x => x.CreatedAtUtc);
+        var items = await ordered
             .Take(limit)
             .Select(CaseProjection.Value)
             .ToListAsync(ct);
