@@ -212,7 +212,7 @@ export function CasesScreen() {
             <col style={{ width: '96px' }} />
             <col style={{ width: '104px' }} />
             <col style={{ width: '150px' }} />
-            <col style={{ width: '44px' }} />
+            <col style={{ width: '80px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -238,7 +238,16 @@ export function CasesScreen() {
             ) : cases.length === 0 ? (
               <tr>
                 <td colSpan={10} className="cc-empty">
-                  Nessuna pratica in questa coda.
+                  {queue === 'all' ? (
+                    <>
+                      <strong>Nessuna pratica assegnabile</strong>
+                      <p className="cc-muted cc-small-text">
+                        Prossimo incarico si riattiva quando ne arriva una.
+                      </p>
+                    </>
+                  ) : (
+                    'Nessuna pratica in questa coda.'
+                  )}
                 </td>
               </tr>
             ) : (
@@ -300,7 +309,7 @@ export function CasesScreen() {
                     </td>
                     <td className="cc-actions">
                       <a className="cc-link" href={`#/cases/${item.id}`}>
-                        Apri
+                        {queue === 'waiting-claim' ? 'Numero' : 'Apri'}
                       </a>
                     </td>
                   </tr>

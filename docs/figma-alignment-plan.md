@@ -72,6 +72,10 @@ a documented default and keep it easy to change.
 ### Step 5 — Post-call and edge screens
 - Waiting list (A7), claim number entry (A8), Canalizzato (A9).
 - Blocked case (10), empty queue (9), call-not-possible (11), reminder (12).
+- Implemented: waiting-claim queue action (“Numero”), `POST /cases/{id}/claim-number`,
+  Canalizzato card with simulated MyCarSafe job, definitive-outcome card, queue empty
+  state, “Sola lettura” badge, call-window check (UI + API) and attempt/lock/outcome
+  guards on outbound calls, global callback reminder within five minutes. 4 new tests.
 
 ### Step 6 — Inbound and unknown caller
 - Incoming panel, transfer list, plate → surname search, no-match script.

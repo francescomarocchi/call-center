@@ -171,6 +171,7 @@ api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
 api.MapPost("/cases/{id:int}/open", OpenCase.Handle);
 api.MapPost("/cases/{id:int}/release", ReleaseCase.Handle);
 api.MapPost("/cases/{id:int}/wrap-up", WrapUpCase.Handle);
+api.MapPost("/cases/{id:int}/claim-number", SetClaimNumber.Handle);
 api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
 api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
 

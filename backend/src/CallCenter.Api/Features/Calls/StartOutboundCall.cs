@@ -16,6 +16,7 @@ public static class StartOutboundCall
         CallCenterDbContext db,
         ICurrentUser user,
         OutboundCallService outbound,
+        IConfiguration configuration,
         CancellationToken ct)
     {
         var op = await OperatorContext.FindAsync(db, user.Sub, ct);
@@ -60,6 +61,39 @@ public static class StartOutboundCall
                 statusCode: StatusCodes.Status409Conflict);
         }
 
+        if (caseFile.LockedByOperatorId is not null && caseFile.LockedByOperatorId != op.Id)
+        {
+            return Results.Problem(
+                title: "Case is locked",
+                detail: "Another operator is working on this case.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (caseFile.Outcome is not null)
+        {
+            return Results.Problem(
+                title: "Case already decided",
+                detail: "The case has a definitive outcome.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (caseFile.AttemptCount >= caseFile.MaxAttempts)
+        {
+            return Results.Problem(
+                title: "No attempts left",
+                detail: "The maximum number of attempts has been reached.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var windowError = CallWindowError(configuration);
+        if (windowError is not null)
+        {
+            return Results.Problem(
+                title: "Outside call window",
+                detail: windowError,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         try
         {
             var record = await outbound.StartAsync(op, extension, caseFile, ct);
@@ -80,5 +114,34 @@ public static class StartOutboundCall
                 detail: ex.Message,
                 statusCode: StatusCodes.Status502BadGateway);
         }
+    }
+
+    private static string? CallWindowError(IConfiguration configuration)
+    {
+        var start = configuration.GetValue("CallWindow:StartHour", 9);
+        var end = configuration.GetValue("CallWindow:EndHour", 20);
+        var timeZoneId = configuration["CallWindow:TimeZone"] ?? "Europe/Rome";
+
+        TimeZoneInfo timeZone;
+        try
+        {
+            timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            timeZone = TimeZoneInfo.Utc;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            timeZone = TimeZoneInfo.Utc;
+        }
+
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone);
+        if (local.Hour < start || local.Hour >= end)
+        {
+            return $"Le chiamate sono consentite dalle {start:00}:00 alle {end:00}:00.";
+        }
+
+        return null;
     }
 }

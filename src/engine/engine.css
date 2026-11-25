@@ -1330,6 +1330,105 @@ select {
   }
 }
 
+
+/* --- claim opening / callback reminder (A7, A8, A12) ------------------- */
+
+.cc-claim-card {
+  max-width: none;
+  padding: 16px 20px;
+  box-shadow: none;
+}
+
+.cc-claim-card p {
+  margin: 4px 0;
+}
+
+.cc-claim-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.cc-claim-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.cc-reminder {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 520px;
+  padding: 14px 16px;
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
+}
+
+.cc-reminder.is-agreed {
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn-border);
+  color: var(--cc-warn-text);
+}
+
+.cc-reminder.is-mine {
+  background: var(--cc-info-bg);
+  border-color: var(--cc-info);
+  color: var(--cc-info);
+}
+
+.cc-reminder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-reminder-main strong {
+  font-size: 13px;
+}
+
+.cc-reminder-main span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.cc-reminder-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.cc-reminder-actions .cc-primary {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 620px) {
+  .cc-reminder {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    max-width: none;
+  }
+}
+
 /* --- PBX prompt -------------------------------------------------------- */
 
 .cc-prompt-backdrop {

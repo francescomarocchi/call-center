@@ -10,7 +10,9 @@ import {
   listCalls,
   openCase,
   releaseCase,
+  setClaimNumber,
 } from './api';
+import { callWindowLabel, isCallWindowOpen } from './callWindow';
 import {
   CALL_DISPOSITION_LABELS,
   CALL_STATUS_LABELS,
@@ -60,6 +62,9 @@ export function CaseDetail({ id }: Props) {
   const [linking, setLinking] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
+  const [claimDraft, setClaimDraft] = useState('');
+  const [claimSaving, setClaimSaving] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
   const [notes, setNotes] = useState<CaseNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
   const [noteDraft, setNoteDraft] = useState('');
@@ -182,6 +187,21 @@ export function CaseDetail({ id }: Props) {
   const readOnly = lockedByOther || closed;
   const hasOutcome = item.outcome !== null;
 
+  const callBlockedReason = closed
+    ? 'Pratica chiusa.'
+    : hasOutcome
+      ? `Esito già registrato: ${OUTCOME_LABELS[item.outcome!] ?? item.outcome}.`
+      : lockedByOther
+        ? `In lavorazione da ${item.lockedByOperatorName ?? 'un altro operatore'}.`
+        : busy
+          ? 'Chiamata in corso.'
+          : item.attemptCount >= item.maxAttempts
+            ? 'Numero massimo di tentativi raggiunto.'
+            : !isCallWindowOpen()
+              ? `Fuori dagli orari di chiamata consentiti (${callWindowLabel()}).`
+              : null;
+  const canCall = callBlockedReason === null;
+
   const liveLink =
     incomingCall &&
     typeof incomingCall.recordId === 'number' &&
@@ -219,6 +239,26 @@ export function CaseDetail({ id }: Props) {
       setError(errorMessage(releaseError));
     } finally {
       setReleasing(false);
+    }
+  }
+
+  async function handleOpenClaim(event: FormEvent) {
+    event.preventDefault();
+    const number = claimDraft.trim();
+    if (!number || claimSaving) {
+      return;
+    }
+
+    setClaimSaving(true);
+    setClaimError(null);
+    try {
+      const updated = await setClaimNumber(item!.id, number);
+      setItem(updated);
+      setClaimDraft('');
+    } catch (saveError) {
+      setClaimError(errorMessage(saveError));
+    } finally {
+      setClaimSaving(false);
     }
   }
 
@@ -279,6 +319,9 @@ export function CaseDetail({ id }: Props) {
             <span className={`cc-badge ${stateTone(item.state)}`}>
               {CASE_STATE_LABELS[item.state] ?? item.state}
             </span>
+            {readOnly && !closed ? (
+              <span className="cc-badge cc-badge-danger">Sola lettura</span>
+            ) : null}
           </h1>
           <p className="cc-muted">
             {item.lastName} {item.firstName} · {item.insuranceCode}
@@ -289,14 +332,8 @@ export function CaseDetail({ id }: Props) {
             type="button"
             className="cc-primary"
             onClick={() => void startOutbound(item)}
-            disabled={busy || readOnly}
-            title={
-              readOnly
-                ? 'Pratica in sola lettura'
-                : busy
-                  ? 'Chiamata in corso'
-                  : undefined
-            }
+            disabled={!canCall}
+            title={callBlockedReason ?? undefined}
           >
             {busy ? 'In chiamata' : 'Chiama cliente'}
           </button>
@@ -453,7 +490,8 @@ export function CaseDetail({ id }: Props) {
                   type="button"
                   className="cc-primary"
                   onClick={() => void startOutbound(item)}
-                  disabled={busy || readOnly}
+                  disabled={!canCall}
+                  title={callBlockedReason ?? undefined}
                 >
                   {busy ? 'In chiamata' : 'Chiama cliente'}
                 </button>
@@ -468,13 +506,8 @@ export function CaseDetail({ id }: Props) {
               </div>
             </div>
             <p className="cc-muted cc-action-hint">
-              {closed
-                ? 'Pratica chiusa: sola lettura.'
-                : hasOutcome
-                  ? `Esito già registrato: ${OUTCOME_LABELS[item.outcome!] ?? item.outcome}.`
-                  : lockedByOther
-                    ? 'Un altro operatore sta lavorando su questa pratica.'
-                    : 'La chiamata passa dal backend ed è collegata alla pratica fin dall’inizio.'}
+              {callBlockedReason ??
+                'La chiamata passa dal backend ed è collegata alla pratica fin dall’inizio.'}
             </p>
           </section>
 
@@ -490,6 +523,58 @@ export function CaseDetail({ id }: Props) {
                 : ''}
             </p>
           </section>
+
+          {item.outcome === 'Channeled' ? (
+            <section className="cc-card cc-claim-card">
+              {item.claimStatus === 'Open' ? (
+                <>
+                  <p className="cc-rail-label">Canalizzato · Sinistro aperto</p>
+                  <p>
+                    <strong>{item.claimNumber}</strong>
+                    {item.workshopName ? ` · ${item.workshopName}` : ''}
+                  </p>
+                  <p className="cc-muted cc-small-text">
+                    Pratica creata in MyCarSafe (simulata) · JOB-
+                    {String(item.id).padStart(6, '0')}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="cc-rail-label">Canalizzato · In attesa sinistro</p>
+                  <p className="cc-muted cc-small-text">
+                    L’email di apertura sinistro è stata inviata (simulata). Inserisci il numero
+                    quando arriva dalla compagnia.
+                  </p>
+                  <form className="cc-claim-form" onSubmit={handleOpenClaim}>
+                    <input
+                      value={claimDraft}
+                      onChange={(event) => setClaimDraft(event.target.value)}
+                      placeholder="SN-000123"
+                      maxLength={64}
+                      disabled={claimSaving || lockedByOther}
+                    />
+                    <button
+                      type="submit"
+                      className="cc-primary cc-small"
+                      disabled={claimSaving || lockedByOther || !claimDraft.trim()}
+                    >
+                      {claimSaving ? 'Salvataggio…' : 'Apri sinistro'}
+                    </button>
+                  </form>
+                  {claimError ? <div className="cc-alert">{claimError}</div> : null}
+                </>
+              )}
+            </section>
+          ) : item.outcome ? (
+            <section className="cc-card cc-claim-card">
+              <p className="cc-rail-label">Esito definitivo</p>
+              <p>
+                <strong>{OUTCOME_LABELS[item.outcome] ?? item.outcome}</strong>
+                {item.outcomeSubstate ? ` · ${item.outcomeSubstate}` : ''}
+              </p>
+              <p className="cc-muted cc-small-text">La pratica è chiusa.</p>
+            </section>
+          ) : null}
 
           <section className="cc-card cc-recent-card">
             <p className="cc-rail-label">Attività recente</p>

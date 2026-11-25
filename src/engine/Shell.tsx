@@ -1,9 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { listInsurances } from './api';
+import { listCallbacks, listInsurances } from './api';
 import { PromptCard } from './PromptCard';
+import { callbackHint, formatTime } from './labels';
 import { navigate, useRoute } from './routing';
 import { useEngineStore } from './store';
-import type { Insurance } from './types';
+import type { CaseItem, Insurance } from './types';
 
 type Props = {
   children: ReactNode;
@@ -29,6 +30,8 @@ export function Shell({ children }: Props) {
   const [editingExtension, setEditingExtension] = useState(false);
   const [extensionDraft, setExtensionDraft] = useState(me?.extension ?? '');
   const [insurances, setInsurances] = useState<Insurance[]>([]);
+  const [reminder, setReminder] = useState<CaseItem | null>(null);
+  const dismissedReminders = useRef<Set<string>>(new Set());
   const autoOpenedCall = useRef<string | null>(null);
 
   useEffect(() => {
@@ -46,6 +49,60 @@ export function Shell({ children }: Props) {
       active = false;
     };
   }, []);
+
+  // A1/A12: callbacks due within five minutes (or overdue) pop up above any screen.
+  useEffect(() => {
+    if (!me) {
+      return;
+    }
+
+    let active = true;
+    const check = () => {
+      listCallbacks()
+        .then((items) => {
+          if (!active) {
+            return;
+          }
+
+          const now = Date.now();
+          const due = items
+            .filter((item) => {
+              if (item.callbackAtUtc === null) {
+                return false;
+              }
+              const at = new Date(item.callbackAtUtc).getTime();
+              // Upcoming within five minutes, or at most one hour late.
+              return at >= now - 60 * 60_000 && at <= now + 5 * 60_000;
+            })
+            .sort(
+              (a, b) =>
+                new Date(a.callbackAtUtc!).getTime() - new Date(b.callbackAtUtc!).getTime(),
+            )[0];
+
+          if (!due) {
+            setReminder(null);
+            return;
+          }
+
+          const key = `${due.id}:${due.callbackAtUtc}`;
+          if (dismissedReminders.current.has(key)) {
+            return;
+          }
+
+          setReminder(due);
+        })
+        .catch(() => {
+          // The reminder is an enhancement; never block the workspace.
+        });
+    };
+
+    check();
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [me]);
 
   // A single matching case is attached by the backend as soon as the call is
   // routed. There is no popup in that flow, so open the case detail here.
@@ -232,6 +289,45 @@ export function Shell({ children }: Props) {
 
         {children}
       </main>
+
+      {reminder ? (
+        <div
+          className={`cc-reminder ${
+            reminder.callbackKind === 'Agreed' ? 'is-agreed' : 'is-mine'
+          }`}
+          role="status"
+        >
+          <div className="cc-reminder-main">
+            <strong>
+              {reminder.callbackKind === 'Agreed' ? '◆ Ricontatto concordato' : '◇ Mio ricontatto'}
+              {' · '}
+              {formatTime(reminder.callbackAtUtc)}
+            </strong>
+            <span>
+              {reminder.lastName} {reminder.firstName} · {callbackHint(reminder.callbackAtUtc)}
+            </span>
+          </div>
+          <div className="cc-reminder-actions">
+            <a
+              className="cc-primary cc-small"
+              href={`#/cases/${reminder.id}`}
+              onClick={() => setReminder(null)}
+            >
+              Apri
+            </a>
+            <button
+              type="button"
+              className="cc-secondary cc-small"
+              onClick={() => {
+                dismissedReminders.current.add(`${reminder.id}:${reminder.callbackAtUtc}`);
+                setReminder(null);
+              }}
+            >
+              Più tardi
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <PromptCard />
 

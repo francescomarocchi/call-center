@@ -81,6 +81,7 @@ The Docker Compose stack reads `.env`. The most important variables:
 | `PBX_INCOMING_DID`, `PBX_FALLBACK_EXTENSION` | Incoming routing settings |
 | `PBX_AUTOROUTE` | `true`: Call Control routes; `false`: the PBX queue/script owns routing |
 | `TELEPHONY_ENABLED` | Start the 3CX connector |
+| `CallWindow:StartHour` / `EndHour` / `TimeZone` | Allowed outbound-call window, enforced by the API (default 9–20 Europe/Rome) |
 | `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
 | `AUTH_MODE` | `Dev` or `Cognito` |
 | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Compose MySQL credentials |
@@ -110,6 +111,7 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | POST | `/api/cases/{id}/open` | Lock a case to the current operator (409 if held by another) |
 | POST | `/api/cases/{id}/release` | Release the operator lock (“Torna alla coda”) |
 | POST | `/api/cases/{id}/wrap-up` | Per-call summary + case outcome (`Channeled`/`NotChanneled`/`NotChannelable`), callback, appointment, claim number |
+| POST | `/api/cases/{id}/claim-number` | A8: opens the claim on a Channeled case (“In attesa sinistro” → “Sinistro aperto”) |
 | POST | `/api/cases/{id}/assignment` | Assign or release a case |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |

@@ -134,6 +134,11 @@ export async function wrapUpCase(caseId: number, payload: WrapUpPayload): Promis
   return data;
 }
 
+export async function setClaimNumber(caseId: number, claimNumber: string): Promise<CaseItem> {
+  const { data } = await http.post<CaseItem>(`/cases/${caseId}/claim-number`, { claimNumber });
+  return data;
+}
+
 export async function assignCase(caseId: number, operatorId: number | null): Promise<CaseItem> {
   const { data } = await http.post<CaseItem>(`/cases/${caseId}/assignment`, { operatorId });
   return data;
