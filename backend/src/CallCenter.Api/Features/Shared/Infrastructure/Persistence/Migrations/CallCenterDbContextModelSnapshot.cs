@@ -667,6 +667,59 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.ToTable("insurances", (string)null);
                 });
 
+            modelBuilder.Entity("CallCenter.Api.Features.Settings.Domain.AppSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CallWindowEnabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("call_window_enabled");
+
+                    b.Property<int>("CallWindowEndHour")
+                        .HasColumnType("int")
+                        .HasColumnName("call_window_end_hour");
+
+                    b.Property<int>("CallWindowStartHour")
+                        .HasColumnType("int")
+                        .HasColumnName("call_window_start_hour");
+
+                    b.Property<string>("CallWindowTimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("call_window_time_zone");
+
+                    b.Property<int>("CallbackReminderMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("callback_reminder_minutes");
+
+                    b.Property<int>("DefaultMaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("default_max_attempts");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<int?>("UpdatedByOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("updated_by_operator_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_settings");
+
+                    b.ToTable("app_settings", (string)null);
+                });
+
             modelBuilder.Entity("CallCenter.Api.Features.Auth.Domain.Operator", b =>
                 {
                     b.HasOne("CallCenter.Api.Features.Insurances.Domain.Insurance", "Insurance")

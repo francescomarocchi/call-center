@@ -77,14 +77,15 @@ export function Shell({ children }: Props) {
           }
 
           const now = Date.now();
+          const leadMinutes = me.callbackReminderMinutes ?? 5;
           const due = items
             .filter((item) => {
               if (item.callbackAtUtc === null) {
                 return false;
               }
               const at = new Date(item.callbackAtUtc).getTime();
-              // Upcoming within five minutes, or at most one hour late.
-              return at >= now - 60 * 60_000 && at <= now + 5 * 60_000;
+              // Upcoming within the configured lead time, or at most one hour late.
+              return at >= now - 60 * 60_000 && at <= now + leadMinutes * 60_000;
             })
             .sort(
               (a, b) =>
@@ -213,6 +214,9 @@ export function Shell({ children }: Props) {
           </a>
           <a className={route.name === 'calls' ? 'is-active' : ''} href="#/calls">
             Chiamate
+          </a>
+          <a className={route.name === 'settings' ? 'is-active' : ''} href="#/settings">
+            Configurazione
           </a>
         </nav>
 

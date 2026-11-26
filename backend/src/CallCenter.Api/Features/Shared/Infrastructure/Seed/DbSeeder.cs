@@ -1,6 +1,7 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Settings.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +33,21 @@ public static class DbSeeder
                 "UNIPOL" => "800 222 222",
                 _ => null,
             };
+        }
+
+        if (!await db.AppSettings.AnyAsync())
+        {
+            db.AppSettings.Add(new AppSettings
+            {
+                CallWindowEnabled = true,
+                CallWindowStartHour = configuration.GetValue("CallWindow:StartHour", 9),
+                CallWindowEndHour = configuration.GetValue("CallWindow:EndHour", 20),
+                CallWindowTimeZone = configuration["CallWindow:TimeZone"] ?? "Europe/Rome",
+                DefaultMaxAttempts = 5,
+                CallbackReminderMinutes = 5,
+                UpdatedAtUtc = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
         }
 
         var axa = await db.Insurances.SingleAsync(x => x.Code == "AXA");

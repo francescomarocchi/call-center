@@ -81,7 +81,7 @@ The Docker Compose stack reads `.env`. The most important variables:
 | `PBX_INCOMING_DID`, `PBX_FALLBACK_EXTENSION` | Incoming routing settings |
 | `PBX_AUTOROUTE` | `true`: Call Control routes; `false`: the PBX queue/script owns routing |
 | `TELEPHONY_ENABLED` | Start the 3CX connector |
-| `CallWindow:StartHour` / `EndHour` / `TimeZone` | Allowed outbound-call window, enforced by the API (default 9–20 Europe/Rome) |
+| `CallWindow:StartHour` / `EndHour` / `TimeZone` | Initial defaults for the outbound-call window. After the first startup they are editable from `#/settings` |
 | `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
 | `AUTH_MODE` | `Dev` or `Cognito` |
 | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Compose MySQL credentials |
@@ -113,6 +113,8 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | POST | `/api/cases/{id}/release` | Release the operator lock (“Torna alla coda”) |
 | POST | `/api/cases/{id}/wrap-up` | Per-call summary + case outcome (`Channeled`/`NotChanneled`/`NotChannelable`), callback, appointment, claim number |
 | POST | `/api/cases/{id}/claim-number` | A8: opens the claim on a Channeled case (“In attesa sinistro” → “Sinistro aperto”) |
+| GET | `/api/settings` | Runtime settings and company contact numbers |
+| PUT | `/api/settings` | Update call window, default attempts, callback reminder and company phones |
 | POST | `/api/cases/{id}/assignment` | Assign or release a case |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |
@@ -150,9 +152,16 @@ The workspace follows the low-fidelity wireframe in
 - **Chiamata in ingresso**: context strip, unknown-caller lookup by plate or surname, and
   the no-match script with the company contact number.
 - **Promemoria ricontatto**: a global reminder appears up to five minutes before a callback.
+- **Configurazione** (`#/settings`): call window, default attempts, callback reminder and
+  company contact numbers. Open to every operator in this PoC; admin-only in production.
 
 SMS, email and MyCarSafe job creation are **simulated** and labelled as such in the UI.
 Outbound calls are blocked outside `CallWindow` (default 9:00–20:00, Europe/Rome).
+
+Runtime settings (call window, default max attempts, callback reminder and company contact
+phones) live in the `app_settings` table and are edited from `#/settings`. The API applies
+them immediately. PBX host, client credentials and DID remain deployment environment
+variables and require a restart; they are shown read-only on that page.
 
 ## Authentication
 

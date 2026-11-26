@@ -3,6 +3,7 @@ using CallCenter.Api.Features.Cases;
 using CallCenter.Api.Features.Calls;
 using CallCenter.Api.Features.Insurances;
 using CallCenter.Api.Features.Prompts;
+using CallCenter.Api.Features.Settings;
 using CallCenter.Api.Features.Telephony;
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
@@ -161,6 +162,9 @@ api.MapPut("/me/company", SetMyCompany.Handle);
 api.MapPut("/me/extension", SetMyExtension.Handle);
 
 api.MapGet("/insurances", ListInsurances.Handle);
+
+api.MapGet("/settings", SettingsEndpoints.Get);
+api.MapPut("/settings", SettingsEndpoints.Update);
 
 api.MapGet("/cases", ListCases.Handle);
 api.MapGet("/cases/{id:int}", GetCase.Handle);

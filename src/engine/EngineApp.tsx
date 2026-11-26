@@ -3,6 +3,7 @@ import { Activation } from './Activation';
 import { CaseDetail } from './CaseDetail';
 import { CasesScreen } from './CasesScreen';
 import { CallsScreen } from './CallsScreen';
+import { SettingsScreen } from './SettingsScreen';
 import { isDevAuth } from './config';
 import { Login } from './Login';
 import { startRealtime, stopRealtime } from './realtime';
@@ -67,6 +68,8 @@ export function EngineApp() {
         <CaseDetail key={route.id} id={route.id} />
       ) : route.name === 'calls' ? (
         <CallsScreen />
+      ) : route.name === 'settings' ? (
+        <SettingsScreen />
       ) : (
         <CasesScreen />
       )}

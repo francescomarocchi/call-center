@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { engineConfig, isDevAuth } from './config';
 import { getToken } from './session';
-import type { CallRecord, CaseNote, CaseItem, Insurance, Me } from './types';
+import type { CallRecord, CaseNote, CaseItem, CallWindow, Insurance, Me } from './types';
 
 const http = axios.create({ baseURL: '/api', timeout: 15000 });
 
@@ -90,6 +90,45 @@ export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
       search: filters.search.trim() || undefined,
     },
   });
+  return data;
+}
+
+export type SettingsInsurance = {
+  id: number;
+  code: string;
+  name: string;
+  contactPhone: string | null;
+};
+
+export type AppSettings = {
+  callWindowEnabled: boolean;
+  callWindowStartHour: number;
+  callWindowEndHour: number;
+  callWindowTimeZone: string;
+  defaultMaxAttempts: number;
+  callbackReminderMinutes: number;
+  insurances: SettingsInsurance[];
+  updatedAtUtc: string;
+  updatedByName: string | null;
+};
+
+export type UpdateSettingsPayload = {
+  callWindowEnabled: boolean;
+  callWindowStartHour: number;
+  callWindowEndHour: number;
+  callWindowTimeZone: string;
+  defaultMaxAttempts: number;
+  callbackReminderMinutes: number;
+  insurances: Array<{ id: number; contactPhone: string | null }>;
+};
+
+export async function getSettings(): Promise<AppSettings> {
+  const { data } = await http.get<AppSettings>('/settings');
+  return data;
+}
+
+export async function updateSettings(payload: UpdateSettingsPayload): Promise<AppSettings> {
+  const { data } = await http.put<AppSettings>('/settings', payload);
   return data;
 }
 

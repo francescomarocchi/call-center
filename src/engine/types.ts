@@ -5,12 +5,21 @@ export type Insurance = {
   contactPhone: string | null;
 };
 
+export type CallWindow = {
+  enabled: boolean;
+  startHour: number;
+  endHour: number;
+  timeZone: string;
+};
+
 export type Me = {
   id: number;
   displayName: string;
   email: string | null;
   extension: string | null;
   insurance: Insurance;
+  callWindow: CallWindow;
+  callbackReminderMinutes: number;
   isActive: boolean;
 };
 

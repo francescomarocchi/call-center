@@ -87,6 +87,21 @@ a documented default and keep it easy to change.
   README operator-flow section, runtime verification against the live stack, and a fix that
   keeps decided cases out of the work queues.
 
+## Post-plan addition — Configurazione
+
+Not part of the wireframe steps, requested after the pilot review:
+
+- `#/settings` page and `GET/PUT /api/settings`.
+- Editable at runtime: call window (enabled/start/end/timezone), default max attempts for
+  new cases, callback reminder lead time, company contact phones.
+- Stored in the singleton `app_settings` table; the API reads the call window from the DB
+  on every outbound attempt.
+- Access is open to every authenticated operator for now; the page states that production
+  will restrict it to administrators.
+- PBX host/client credentials/DID stay in deployment environment variables and are shown
+  read-only, because they require a restart.
+- 4 tests; total suite at 140.
+
 ## Deferred
 
 - Real SMS/email delivery and MyCarSafe job creation (simulated in the UI).

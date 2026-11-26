@@ -2,6 +2,7 @@ using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Settings.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence;
@@ -15,6 +16,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
     public DbSet<CallSegment> CallSegments => Set<CallSegment>();
+    public DbSet<AppSettings> AppSettings => Set<AppSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -26,6 +28,15 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Name).HasMaxLength(128).IsRequired();
             entity.Property(x => x.ContactPhone).HasMaxLength(32);
             entity.HasIndex(x => x.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<AppSettings>(entity =>
+        {
+            entity.ToTable("app_settings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.CallWindowTimeZone).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.DefaultMaxAttempts).HasDefaultValue(5);
+            entity.Property(x => x.CallbackReminderMinutes).HasDefaultValue(5);
         });
 
         modelBuilder.Entity<Operator>(entity =>

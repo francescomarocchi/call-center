@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Settings.Domain;
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Calls.Infrastructure;
@@ -16,7 +17,6 @@ public static class StartOutboundCall
         CallCenterDbContext db,
         ICurrentUser user,
         OutboundCallService outbound,
-        IConfiguration configuration,
         CancellationToken ct)
     {
         var op = await OperatorContext.FindAsync(db, user.Sub, ct);
@@ -85,7 +85,8 @@ public static class StartOutboundCall
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        var windowError = CallWindowError(configuration);
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var windowError = CallWindowError(settings);
         if (windowError is not null)
         {
             return Results.Problem(
@@ -116,11 +117,16 @@ public static class StartOutboundCall
         }
     }
 
-    private static string? CallWindowError(IConfiguration configuration)
+    private static string? CallWindowError(AppSettings? settings)
     {
-        var start = configuration.GetValue("CallWindow:StartHour", 9);
-        var end = configuration.GetValue("CallWindow:EndHour", 20);
-        var timeZoneId = configuration["CallWindow:TimeZone"] ?? "Europe/Rome";
+        if (settings is { CallWindowEnabled: false })
+        {
+            return null;
+        }
+
+        var start = settings?.CallWindowStartHour ?? 9;
+        var end = settings?.CallWindowEndHour ?? 20;
+        var timeZoneId = settings?.CallWindowTimeZone ?? "Europe/Rome";
 
         TimeZoneInfo timeZone;
         try

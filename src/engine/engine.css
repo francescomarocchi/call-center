@@ -1606,6 +1606,109 @@ select {
   }
 }
 
+
+/* --- settings ----------------------------------------------------------- */
+
+.cc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 960px;
+  margin-top: 20px;
+}
+
+.cc-settings-card {
+  max-width: none;
+  padding: 20px;
+  box-shadow: none;
+}
+
+.cc-settings-card h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--cc-text);
+}
+
+.cc-settings-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.cc-settings-switch input {
+  margin: 0;
+  accent-color: var(--cc-primary);
+}
+
+.cc-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cc-settings-table {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.cc-settings-table th,
+.cc-settings-table td {
+  padding: 8px 10px;
+}
+
+.cc-settings-table td {
+  vertical-align: middle;
+}
+
+.cc-settings-table input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.cc-settings-telephony {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cc-settings-meta {
+  background: var(--cc-surface-alt);
+}
+
+.cc-settings-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  flex-wrap: wrap;
+}
+
+.cc-detail-actions .cc-primary,
+.cc-detail-actions .cc-secondary {
+  white-space: nowrap;
+}
+
+.cc-alert-success {
+  border: 1px solid var(--cc-ok);
+  background: var(--cc-ok-bg);
+  color: var(--cc-ok);
+}
+
+@media (max-width: 800px) {
+  .cc-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- PBX prompt -------------------------------------------------------- */
 
 .cc-prompt-backdrop {

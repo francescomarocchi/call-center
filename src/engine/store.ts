@@ -60,6 +60,7 @@ type EngineState = {
   promptError: string | null;
 
   init: () => Promise<void>;
+  refreshMe: () => Promise<void>;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => void;
   activate: (insuranceCode: string, extension: string) => Promise<void>;
@@ -111,6 +112,15 @@ export const useEngineStore = create<EngineState>((set, get) => ({
       set({ error: api.errorMessage(error), meLoaded: true });
     } finally {
       set({ loadingMe: false });
+    }
+  },
+
+  refreshMe: async () => {
+    try {
+      const me = await api.getMe();
+      set({ me });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
     }
   },
 

@@ -197,8 +197,8 @@ export function CaseDetail({ id }: Props) {
           ? 'Chiamata in corso.'
           : item.attemptCount >= item.maxAttempts
             ? 'Numero massimo di tentativi raggiunto.'
-            : !isCallWindowOpen()
-              ? `Fuori dagli orari di chiamata consentiti (${callWindowLabel()}).`
+            : !isCallWindowOpen(me?.callWindow)
+              ? `Fuori dagli orari di chiamata consentiti (${callWindowLabel(me?.callWindow)}).`
               : null;
   const canCall = callBlockedReason === null;
 
