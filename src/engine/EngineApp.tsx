@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Activation } from './Activation';
 import { CaseDetail } from './CaseDetail';
 import { CasesScreen } from './CasesScreen';
@@ -14,6 +15,7 @@ import { applyTheme } from './theme';
 import './engine.css';
 
 export function EngineApp() {
+  const { t } = useTranslation();
   const token = useEngineStore((s) => s.token);
   const me = useEngineStore((s) => s.me);
   const meLoaded = useEngineStore((s) => s.meLoaded);
@@ -53,7 +55,7 @@ export function EngineApp() {
     return (
       <div className="cc-centered">
         <div className="cc-spinner" />
-        <p>Caricamento postazione…</p>
+        <p>{t('app.loadingStation')}</p>
       </div>
     );
   }

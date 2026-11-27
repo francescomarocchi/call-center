@@ -1,18 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { errorMessage, listCallbacks, nextCase } from './api';
 import type { CaseQueue } from './api';
-import { CASE_STATE_LABELS, PRIORITY_LABELS, callbackHint, formatDue, formatTime } from './labels';
+import {
+  callbackHint,
+  caseStateLabel,
+  formatDue,
+  formatTime,
+  priorityLabel,
+} from './labels';
 import { navigate } from './routing';
 import { useEngineStore } from './store';
 import type { CaseItem } from './types';
 
-const FILTERS: Array<{ id: CaseQueue; label: string; hint: string; archive?: boolean }> = [
-  { id: 'all', label: 'Tutte', hint: 'Pratiche aperte della compagnia' },
-  { id: 'claim-not-open', label: 'Sinistro non aperto', hint: 'Pratiche senza numero di sinistro' },
-  { id: 'claim-open', label: 'Sinistro aperto', hint: 'Pratiche con numero di sinistro' },
-  { id: 'callback', label: 'Da richiamare', hint: 'Pratiche in attesa di ricontatto' },
-  { id: 'waiting-claim', label: 'In attesa sinistro', hint: 'Canalizzate in attesa del numero di sinistro' },
-  { id: 'closed', label: 'Chiuse', hint: 'Archivio delle pratiche concluse', archive: true },
+const FILTERS: Array<{ id: CaseQueue; labelKey: string; hintKey: string; archive?: boolean }> = [
+  { id: 'all', labelKey: 'queue.filters.all', hintKey: 'queue.filters.allHint' },
+  {
+    id: 'claim-not-open',
+    labelKey: 'queue.filters.claimNotOpen',
+    hintKey: 'queue.filters.claimNotOpenHint',
+  },
+  {
+    id: 'claim-open',
+    labelKey: 'queue.filters.claimOpen',
+    hintKey: 'queue.filters.claimOpenHint',
+  },
+  {
+    id: 'callback',
+    labelKey: 'queue.filters.callback',
+    hintKey: 'queue.filters.callbackHint',
+  },
+  {
+    id: 'waiting-claim',
+    labelKey: 'queue.filters.waitingClaim',
+    hintKey: 'queue.filters.waitingClaimHint',
+  },
+  {
+    id: 'closed',
+    labelKey: 'queue.filters.closed',
+    hintKey: 'queue.filters.closedHint',
+    archive: true,
+  },
 ];
 
 const PRIORITY_SYMBOL: Record<string, string> = {
@@ -37,6 +65,7 @@ function stateTone(state: string): string {
 }
 
 export function CasesScreen() {
+  const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
   const cases = useEngineStore((s) => s.cases);
   const loadingCases = useEngineStore((s) => s.loadingCases);
@@ -104,14 +133,19 @@ export function CasesScreen() {
     }
   }
 
+  const caseCountLabel = t(
+    queue === 'all' ? 'queue.summary.assignableCases' : 'queue.summary.cases',
+    { count: cases.length },
+  );
+  const mineCountLabel = t('queue.summary.yourCases', { count: mineCount });
+
   return (
     <>
       <div className="cc-title-row cc-queue-head">
         <div>
-          <h1>Coda di lavoro</h1>
+          <h1>{t('queue.title')}</h1>
           <p className="cc-muted">
-            {cases.length} {cases.length === 1 ? 'pratica' : 'pratiche'}
-            {queue === 'all' ? ' assegnabili' : ''} · {mineCount} tue
+            {caseCountLabel} · {mineCountLabel}
           </p>
         </div>
         <div className="cc-detail-actions">
@@ -122,13 +156,13 @@ export function CasesScreen() {
             disabled={starting || busy || (cases.length === 0 && queue !== 'closed')}
             title={
               busy
-                ? 'Chiamata in corso'
+                ? t('queue.nextCaseTitle.busy')
                 : cases.length === 0
-                  ? 'Nessuna pratica assegnabile'
-                  : 'Apre la pratica più urgente'
+                  ? t('queue.nextCaseTitle.empty')
+                  : t('queue.nextCaseTitle.openUrgent')
             }
           >
-            {starting ? 'Apertura…' : 'Prossimo incarico'}
+            {starting ? t('common.opening') : t('queue.nextCase')}
           </button>
         </div>
       </div>
@@ -150,8 +184,10 @@ export function CasesScreen() {
               >
                 <div className="cc-callback-main">
                   <strong>
-                    {agreed ? '◆ Ricontatto concordato' : '◇ Mio ricontatto'} alle{' '}
-                    {formatTime(item.callbackAtUtc)}
+                    {t(
+                      agreed ? 'queue.callback.agreed' : 'queue.callback.mine',
+                      { time: formatTime(item.callbackAtUtc) },
+                    )}
                   </strong>
                   <span className="cc-callback-sub">
                     {item.lastName} {item.firstName} · {callbackHint(item.callbackAtUtc)}
@@ -159,7 +195,7 @@ export function CasesScreen() {
                   </span>
                 </div>
                 <a className="cc-secondary cc-small" href={`#/cases/${item.id}`}>
-                  Apri
+                  {t('common.open')}
                 </a>
               </article>
             );
@@ -167,7 +203,7 @@ export function CasesScreen() {
         </div>
       ) : null}
 
-      <div className="cc-filters" role="group" aria-label="Filtri coda">
+      <div className="cc-filters" role="group" aria-label={t('queue.filters.aria')}>
         {FILTERS.map((item) => (
           <button
             key={item.id}
@@ -180,24 +216,24 @@ export function CasesScreen() {
             ]
               .filter(Boolean)
               .join(' ')}
-            title={item.hint}
+            title={t(item.hintKey)}
             onClick={() => setQueue(item.id)}
           >
-            {item.label}
+            {t(item.labelKey)}
           </button>
         ))}
       </div>
 
       <div className="cc-toolbar cc-queue-toolbar">
         <label className="cc-field cc-field-inline">
-          <span>Cerca</span>
+          <span>{t('queue.searchLabel')}</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nome, numero sinistro, compagnia, targa"
+            placeholder={t('queue.searchPlaceholder')}
           />
         </label>
-        <p className="cc-muted cc-queue-hint">{activeFilter.hint}</p>
+        <p className="cc-muted cc-queue-hint">{t(activeFilter.hintKey)}</p>
       </div>
 
       <div className="cc-table-wrap">
@@ -216,23 +252,23 @@ export function CasesScreen() {
           </colgroup>
           <thead>
             <tr>
-              <th>Priorità</th>
-              <th>Cliente</th>
-              <th>Compagnia</th>
-              <th>Sinistro</th>
-              <th>Stato</th>
-              <th>Tentativi</th>
-              <th>Carrozzeria</th>
-              <th>Scadenza</th>
-              <th>In lavorazione</th>
-              <th aria-label="Azioni" />
+              <th>{t('queue.table.priority')}</th>
+              <th>{t('queue.table.client')}</th>
+              <th>{t('queue.table.company')}</th>
+              <th>{t('queue.table.claim')}</th>
+              <th>{t('queue.table.state')}</th>
+              <th>{t('queue.table.attempts')}</th>
+              <th>{t('queue.table.workshop')}</th>
+              <th>{t('queue.table.due')}</th>
+              <th>{t('queue.table.inProgress')}</th>
+              <th aria-label={t('queue.table.actions')} />
             </tr>
           </thead>
           <tbody>
             {loadingCases ? (
               <tr>
                 <td colSpan={10} className="cc-empty">
-                  Caricamento…
+                  {t('common.loading')}
                 </td>
               </tr>
             ) : cases.length === 0 ? (
@@ -240,13 +276,11 @@ export function CasesScreen() {
                 <td colSpan={10} className="cc-empty">
                   {queue === 'all' ? (
                     <>
-                      <strong>Nessuna pratica assegnabile</strong>
-                      <p className="cc-muted cc-small-text">
-                        Prossimo incarico si riattiva quando ne arriva una.
-                      </p>
+                      <strong>{t('queue.empty.allTitle')}</strong>
+                      <p className="cc-muted cc-small-text">{t('queue.empty.allHint')}</p>
                     </>
                   ) : (
-                    'Nessuna pratica in questa coda.'
+                    t('queue.empty.queue')
                   )}
                 </td>
               </tr>
@@ -260,7 +294,7 @@ export function CasesScreen() {
                     <td>
                       <span className={`cc-priority is-${item.priority}`}>
                         <span aria-hidden="true">{PRIORITY_SYMBOL[item.priority] ?? '■'}</span>
-                        {PRIORITY_LABELS[item.priority] ?? item.priority}
+                        {priorityLabel(item.priority)}
                       </span>
                     </td>
                     <td className="cc-queue-client">
@@ -277,39 +311,52 @@ export function CasesScreen() {
                     <td className="cc-queue-claim">
                       {item.claimStatus === 'Open' ? (
                         <span className="cc-badge cc-badge-ok">
-                          ● {item.claimNumber ?? 'Aperto'}
+                          ● {item.claimNumber ?? t('queue.claim.open')}
                         </span>
                       ) : (
-                        <span className="cc-badge cc-badge-warn">○ Non aperto</span>
+                        <span className="cc-badge cc-badge-warn">
+                          ○ {t('queue.claim.notOpen')}
+                        </span>
                       )}
-                      <small className="cc-muted">Livello {item.claimLevel}</small>
+                      <small className="cc-muted">
+                        {t('queue.claim.level', { level: item.claimLevel })}
+                      </small>
                     </td>
                     <td>
                       <span className={stateTone(item.state)}>
-                        {CASE_STATE_LABELS[item.state] ?? item.state}
+                        {caseStateLabel(item.state)}
                       </span>
                     </td>
                     <td className="cc-num cc-queue-attempts">
-                      {item.attemptCount} di {item.maxAttempts}
+                      {t('queue.attempts', {
+                        current: item.attemptCount,
+                        max: item.maxAttempts,
+                      })}
                     </td>
                     <td className="cc-queue-workshop" title={item.workshopName ?? undefined}>
-                      {item.workshopDistanceKm === null ? '—' : `${item.workshopDistanceKm} km`}
+                      {item.workshopDistanceKm === null
+                        ? t('common.dash')
+                        : t('queue.distance', { distance: item.workshopDistanceKm })}
                     </td>
                     <td className="cc-queue-due">{formatDue(item.dueAtUtc)}</td>
                     <td className="cc-queue-lock">
                       {lockedByMe ? (
-                        <span className="cc-badge cc-badge-info">In lavorazione (tu)</span>
+                        <span className="cc-badge cc-badge-info">{t('queue.lockedByMe')}</span>
                       ) : lockedByOther ? (
                         <span className="cc-badge cc-badge-danger">
-                          Bloccata: {item.lockedByOperatorName ?? 'altro operatore'}
+                          {t('queue.lockedBy', {
+                            name: item.lockedByOperatorName ?? t('queue.lockedFallback'),
+                          })}
                         </span>
                       ) : (
-                        <span className="cc-muted">—</span>
+                        <span className="cc-muted">{t('common.dash')}</span>
                       )}
                     </td>
                     <td className="cc-actions">
                       <a className="cc-link" href={`#/cases/${item.id}`}>
-                        {queue === 'waiting-claim' ? 'Numero' : 'Apri'}
+                        {queue === 'waiting-claim'
+                          ? t('queue.action.claimNumber')
+                          : t('queue.action.open')}
                       </a>
                     </td>
                   </tr>

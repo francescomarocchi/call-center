@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CallTable } from './CallTable';
 import { Pagination } from './Pagination';
 import { errorMessage, listCalls } from './api';
@@ -9,6 +10,7 @@ const PAGE_SIZE = 10;
 const FETCH_LIMIT = 500;
 
 export function CallsScreen() {
+  const { t } = useTranslation();
   const callsRevision = useEngineStore((s) => s.callsRevision);
   const [direction, setDirection] = useState<'Outbound' | 'Inbound' | ''>('Outbound');
   const [page, setPage] = useState(1);
@@ -51,16 +53,14 @@ export function CallsScreen() {
     <>
       <div className="cc-title-row">
         <div>
-          <h1>Chiamate</h1>
-          <p className="cc-muted">
-            Chiamate registrate da questa postazione, in ordine di data.
-          </p>
+          <h1>{t('calls.title')}</h1>
+          <p className="cc-muted">{t('calls.description')}</p>
         </div>
       </div>
 
       <div className="cc-toolbar">
         <label className="cc-field cc-field-inline">
-          <span>Vista</span>
+          <span>{t('calls.view')}</span>
           <select
             value={direction}
             onChange={(event) => {
@@ -68,9 +68,9 @@ export function CallsScreen() {
               setPage(1);
             }}
           >
-            <option value="Outbound">Effettuate</option>
-            <option value="Inbound">Ricevute</option>
-            <option value="">Tutte</option>
+            <option value="Outbound">{t('calls.outbound')}</option>
+            <option value="Inbound">{t('calls.inbound')}</option>
+            <option value="">{t('calls.all')}</option>
           </select>
         </label>
       </div>

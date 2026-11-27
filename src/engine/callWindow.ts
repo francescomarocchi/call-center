@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import type { CallWindow } from './types';
 
 /**
@@ -18,7 +19,7 @@ export function isCallWindowOpen(
 
 export function callWindowLabel(callWindow: CallWindow | null | undefined): string {
   if (!callWindow) {
-    return '—';
+    return i18n.t('common.dash');
   }
   return `${callWindow.startHour}:00–${callWindow.endHour}:00`;
 }

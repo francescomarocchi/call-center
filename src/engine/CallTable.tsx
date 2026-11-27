@@ -1,7 +1,9 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import {
-  CALL_DISPOSITION_LABELS,
-  CALL_STATUS_LABELS,
-  DIRECTION_LABELS,
+  callDispositionLabel,
+  callStatusLabel,
+  directionLabel,
   formatDateTime,
   formatDuration,
 } from './labels';
@@ -27,63 +29,68 @@ function statusClass(disposition: string | null | undefined, status: string): st
   return 'cc-badge';
 }
 
-function durationDetails(record: CallRecord): string[] {
+function durationDetails(record: CallRecord, t: TFunction): string[] {
   const parts: string[] = [];
   if (record.queueWaitSeconds !== null && record.queueWaitSeconds !== undefined) {
     parts.push(
-      `coda${record.queueDn ? ` ${record.queueDn}` : ''} ${formatDuration(record.queueWaitSeconds)}`,
+      t('callTable.queue', {
+        dn: record.queueDn ? ` ${record.queueDn}` : '',
+        duration: formatDuration(record.queueWaitSeconds),
+      }),
     );
   }
   if (record.ringSeconds !== null && record.ringSeconds !== undefined) {
-    parts.push(`squillo ${formatDuration(record.ringSeconds)}`);
+    parts.push(t('callTable.ring', { duration: formatDuration(record.ringSeconds) }));
   }
   if (record.talkSeconds !== null && record.talkSeconds !== undefined) {
-    parts.push(`voce ${formatDuration(record.talkSeconds)}`);
+    parts.push(t('callTable.talk', { duration: formatDuration(record.talkSeconds) }));
   }
   return parts;
 }
 
 export function CallTable({ records, loading = false, showCase = false }: Props) {
+  const { t } = useTranslation();
+
   return (
     <div className="cc-table-wrap">
       <table className="cc-table cc-call-table">
         <thead>
           <tr>
-            <th>Data</th>
-            <th>Direzione</th>
-            {showCase ? <th>Pratica / cittadino</th> : null}
-            <th>Telefono</th>
-            <th>Operatore</th>
-            <th>Stato</th>
-            <th>Durata</th>
+            <th>{t('callTable.date')}</th>
+            <th>{t('callTable.direction')}</th>
+            {showCase ? <th>{t('callTable.case')}</th> : null}
+            <th>{t('callTable.phone')}</th>
+            <th>{t('callTable.operator')}</th>
+            <th>{t('callTable.status')}</th>
+            <th>{t('callTable.duration')}</th>
           </tr>
         </thead>
         <tbody>
           {loading ? (
             <tr>
               <td colSpan={showCase ? 7 : 6} className="cc-empty">
-                Caricamento…
+                {t('common.loading')}
               </td>
             </tr>
           ) : records.length === 0 ? (
             <tr>
               <td colSpan={showCase ? 7 : 6} className="cc-empty">
-                Nessuna chiamata.
+                {t('callTable.empty')}
               </td>
             </tr>
           ) : (
             records.map((record) => {
               const dispositionLabel = record.disposition
-                ? (CALL_DISPOSITION_LABELS[record.disposition] ?? record.disposition)
-                : (CALL_STATUS_LABELS[record.status] ?? record.status);
-              const details = durationDetails(record);
+                ? callDispositionLabel(record.disposition)
+                : callStatusLabel(record.status);
+              const details = durationDetails(record, t);
 
               return (
                 <tr key={record.id}>
                   <td>{formatDateTime(record.startedAtUtc)}</td>
                   <td>
                     <span className={record.direction === 'Outbound' ? 'cc-badge' : 'cc-badge cc-badge-info'}>
-                      {DIRECTION_LABELS[record.direction] ?? record.direction}
+                      {directionLabel(record.direction)}
                     </span>
                   </td>
                   {showCase ? (
@@ -93,7 +100,7 @@ export function CallTable({ records, loading = false, showCase = false }: Props)
                           {record.externalRef ?? `#${record.caseId}`}
                         </a>
                       ) : (
-                        <span className="cc-muted">—</span>
+                        <span className="cc-muted">{t('common.dash')}</span>
                       )}
                       <small className="cc-muted">
                         {record.lastName ?? ''} {record.firstName ?? ''}
@@ -106,8 +113,12 @@ export function CallTable({ records, loading = false, showCase = false }: Props)
                     </a>
                   </td>
                   <td>
-                    {record.operatorName ?? <span className="cc-muted">—</span>}
-                    <small className="cc-muted">int. {record.extension || '—'}</small>
+                    {record.operatorName ?? <span className="cc-muted">{t('common.dash')}</span>}
+                    <small className="cc-muted">
+                      {t('callTable.extension', {
+                        extension: record.extension || t('common.dash'),
+                      })}
+                    </small>
                   </td>
                   <td>
                     <span className={statusClass(record.disposition, record.status)}>

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import i18n from '../i18n';
 import { engineConfig, isDevAuth } from './config';
 import { getToken } from './session';
 import type { CallRecord, CaseNote, CaseItem, CallWindow, Insurance, Me } from './types';
@@ -31,8 +32,8 @@ export async function login(username: string, password: string): Promise<string>
   if (!data.token) {
     throw new Error(
       data.responseType
-        ? `Login incomplete (${data.responseType}). Complete the required step in the CRM.`
-        : 'Login failed: no token returned.',
+        ? i18n.t('errors.loginIncomplete', { responseType: data.responseType })
+        : i18n.t('errors.loginNoToken'),
     );
   }
 
@@ -260,10 +261,10 @@ export function errorMessage(error: unknown): string {
       return payload.title;
     }
     if (error.response?.status === 401) {
-      return 'Not authenticated. Sign in again.';
+      return i18n.t('errors.notAuthenticated');
     }
     return error.message;
   }
 
-  return error instanceof Error ? error.message : 'Unexpected error.';
+  return error instanceof Error ? error.message : i18n.t('errors.unexpected');
 }

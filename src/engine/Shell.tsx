@@ -1,6 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
+import { LanguageToggle } from './LanguageToggle';
 import { PromptCard } from './PromptCard';
 import { callbackHint, formatTime } from './labels';
 import { navigate, useRoute } from './routing';
@@ -12,6 +14,7 @@ type Props = {
 };
 
 export function Shell({ children }: Props) {
+  const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
   const telephony = useEngineStore((s) => s.telephony);
   const socketStatus = useEngineStore((s) => s.socketStatus);
@@ -170,12 +173,12 @@ export function Shell({ children }: Props) {
   const busy = incomingCall !== null || outboundCall !== null;
 
   const telephonyLabel = !telephony
-    ? '3CX…'
+    ? t('shell.telephony.loading')
     : !telephony.enabled
-      ? '3CX non configurato'
+      ? t('shell.telephony.notConfigured')
       : telephony.connected
-        ? '3CX connesso'
-        : '3CX non connesso';
+        ? t('shell.telephony.connected')
+        : t('shell.telephony.disconnected');
   const telephonyClass = telephony?.connected ? 'is-on' : telephony?.enabled ? 'is-off' : 'is-idle';
 
   async function handleExtensionSubmit(event: FormEvent) {
@@ -199,9 +202,9 @@ export function Shell({ children }: Props) {
     <div className="cc-app">
       <header className="cc-topbar">
         <div className="cc-brand">
-          <span className="cc-brand-mark">MCS</span>
+          <span className="cc-brand-mark">{t('app.brandMark')}</span>
           <div>
-            <strong>MyCarSafe · Call Center</strong>
+            <strong>{t('app.title')}</strong>
             <small>
               {me.insurance.name} · {me.displayName}
             </small>
@@ -210,21 +213,21 @@ export function Shell({ children }: Props) {
 
         <nav className="cc-nav">
           <a className={route.name === 'cases' || route.name === 'case' ? 'is-active' : ''} href="#/">
-            Coda di lavoro
+            {t('nav.queue')}
           </a>
           <a className={route.name === 'calls' ? 'is-active' : ''} href="#/calls">
-            Chiamate
+            {t('nav.calls')}
           </a>
           <a className={route.name === 'settings' ? 'is-active' : ''} href="#/settings">
-            Configurazione
+            {t('nav.settings')}
           </a>
         </nav>
 
         <div className="cc-session">
-          <label className="cc-company-select" title="Compagnia attiva">
-            <span className="cc-pill">Compagnia</span>
+          <label className="cc-company-select" title={t('shell.company.active')}>
+            <span className="cc-pill">{t('shell.company.label')}</span>
             <select
-              aria-label="Compagnia attiva"
+              aria-label={t('shell.company.active')}
               value={me.insurance.code}
               disabled={busy || insurances.length === 0}
               onChange={(event) => void handleCompanyChange(event.target.value)}
@@ -238,17 +241,20 @@ export function Shell({ children }: Props) {
           </label>
           <span
             className={`cc-telephony ${telephonyClass}`}
-            title={telephony?.lastError ?? (socketStatus === 'open' ? '' : 'Realtime non connesso')}
+            title={
+              telephony?.lastError ??
+              (socketStatus === 'open' ? '' : t('shell.realtimeDisconnected'))
+            }
           >
             <span className="cc-dot" />
             {telephonyLabel}
           </span>
           {busy ? (
-            <span className="cc-busy-pill" title="Azioni disabilitate fino a fine chiamata">
-              In chiamata
+            <span className="cc-busy-pill" title={t('shell.busy.actionsDisabled')}>
+              {t('shell.busy.inCall')}
             </span>
           ) : null}
-          <span className="cc-pill">Interno</span>
+          <span className="cc-pill">{t('shell.extension.label')}</span>
           {editingExtension ? (
             <form className="cc-inline-form" onSubmit={handleExtensionSubmit}>
               <input
@@ -257,20 +263,20 @@ export function Shell({ children }: Props) {
                 onChange={(event) => setExtensionDraft(event.target.value)}
                 autoFocus
               />
-              <button type="submit">Salva</button>
+              <button type="submit">{t('common.save')}</button>
               <button type="button" onClick={() => setEditingExtension(false)}>
-                Annulla
+                {t('common.cancel')}
               </button>
             </form>
           ) : (
             <>
-              <strong className="cc-extension">{me.extension ?? '—'}</strong>
+              <strong className="cc-extension">{me.extension ?? t('common.dash')}</strong>
               <button
                 type="button"
                 className="cc-link cc-icon-button"
                 disabled={busy}
-                aria-label="Cambia interno"
-                title="Cambia interno"
+                aria-label={t('shell.extension.change')}
+                title={t('shell.extension.change')}
                 onClick={() => {
                   setExtensionDraft(me.extension ?? '');
                   setEditingExtension(true);
@@ -280,11 +286,12 @@ export function Shell({ children }: Props) {
               </button>
             </>
           )}
+          <LanguageToggle />
           <button
             type="button"
             className="cc-link cc-icon-button"
-            aria-label={theme === 'darcula' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
-            title={theme === 'darcula' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+            aria-label={theme === 'darcula' ? t('shell.theme.toLight') : t('shell.theme.toDark')}
+            title={theme === 'darcula' ? t('shell.theme.toLight') : t('shell.theme.toDark')}
             onClick={toggleTheme}
           >
             {theme === 'darcula' ? <SunIcon /> : <MoonIcon />}
@@ -292,8 +299,8 @@ export function Shell({ children }: Props) {
           <button
             type="button"
             className="cc-link cc-icon-button"
-            aria-label="Esci"
-            title="Esci"
+            aria-label={t('shell.signOut')}
+            title={t('shell.signOut')}
             onClick={signOut}
           >
             <SignOutIcon />
@@ -306,7 +313,7 @@ export function Shell({ children }: Props) {
           <div className="cc-alert" role="alert">
             <span>{error}</span>
             <button type="button" className="cc-link" onClick={clearError}>
-              Chiudi
+              {t('common.close')}
             </button>
           </div>
         ) : null}
@@ -315,11 +322,11 @@ export function Shell({ children }: Props) {
           <div className="cc-alert cc-alert-warn" role="alert">
             <span>
               <strong>{routingAlert.reason}</strong> —{' '}
-              {routingAlert.detail || 'Chiamata non instradata.'}
+              {routingAlert.detail || t('shell.routing.unrouted')}
               {routingAlert.phone ? ` (${routingAlert.phone})` : ''}
             </span>
             <button type="button" className="cc-link" onClick={dismissAlert}>
-              Chiudi
+              {t('common.close')}
             </button>
           </div>
         ) : null}
@@ -333,20 +340,22 @@ export function Shell({ children }: Props) {
             <span className="cc-dot" aria-hidden="true" />
             <div className="cc-incoming-main">
               <strong>
-                Chiamata in ingresso ·{' '}
+                {t('shell.incoming.title')} ·{' '}
                 {incomingCall.callerName || incomingCall.phone}
               </strong>
               <span>
                 {incomingCall.phone}
                 {incomingCall.caseId !== null
-                  ? ` · Pratica ${incomingCall.externalRef ?? `#${incomingCall.caseId}`}`
-                  : ' · Numero non riconosciuto'}
+                  ? ` · ${t('shell.incoming.caseRef', {
+                      ref: incomingCall.externalRef ?? `#${incomingCall.caseId}`,
+                    })}`
+                  : ` · ${t('shell.incoming.unknownNumber')}`}
               </span>
             </div>
             <div className="cc-incoming-actions">
               {incomingCall.caseId !== null ? (
                 <a className="cc-primary cc-small" href={`#/cases/${incomingCall.caseId}`}>
-                  Apri pratica
+                  {t('shell.incoming.openCase')}
                 </a>
               ) : (
                 <button
@@ -354,7 +363,7 @@ export function Shell({ children }: Props) {
                   className="cc-primary cc-small"
                   onClick={() => setLookupOpen(true)}
                 >
-                  Cerca pratica
+                  {t('shell.incoming.lookupCase')}
                 </button>
               )}
               <button
@@ -362,7 +371,7 @@ export function Shell({ children }: Props) {
                 className="cc-secondary cc-small"
                 onClick={() => setStripHiddenKey(incomingKey)}
               >
-                Ignora
+                {t('shell.incoming.ignore')}
               </button>
             </div>
           </div>
@@ -390,7 +399,9 @@ export function Shell({ children }: Props) {
         >
           <div className="cc-reminder-main">
             <strong>
-              {reminder.callbackKind === 'Agreed' ? '◆ Ricontatto concordato' : '◇ Mio ricontatto'}
+              {reminder.callbackKind === 'Agreed'
+                ? t('shell.reminder.agreed')
+                : t('shell.reminder.mine')}
               {' · '}
               {formatTime(reminder.callbackAtUtc)}
             </strong>
@@ -404,7 +415,7 @@ export function Shell({ children }: Props) {
               href={`#/cases/${reminder.id}`}
               onClick={() => setReminder(null)}
             >
-              Apri
+              {t('shell.reminder.open')}
             </a>
             <button
               type="button"
@@ -414,7 +425,7 @@ export function Shell({ children }: Props) {
                 setReminder(null);
               }}
             >
-              Più tardi
+              {t('shell.reminder.later')}
             </button>
           </div>
         </div>

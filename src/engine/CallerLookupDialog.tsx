@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { errorMessage, lookupCases } from './api';
-import { CASE_STATE_LABELS } from './labels';
+import { caseStateLabel } from './labels';
 import { navigate } from './routing';
 import { useEngineStore } from './store';
 import type { CaseItem, IncomingCall } from './types';
@@ -10,12 +11,13 @@ type Props = {
   onClose: () => void;
 };
 
-function callerLabel(call: IncomingCall): string {
+function callerLabel(call: IncomingCall, fallback: string): string {
   const name = [call.firstName, call.lastName].filter(Boolean).join(' ');
-  return name || call.callerName || 'Numero sconosciuto';
+  return name || call.callerName || fallback;
 }
 
 export function CallerLookupDialog({ incomingCall, onClose }: Props) {
+  const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
 
@@ -93,15 +95,17 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
         aria-labelledby="lookup-title"
       >
         <div className="cc-lookup-head">
-          <p className="cc-prompt-head">Chiamata in ingresso · {me.insurance.code}</p>
-          <h2 id="lookup-title">Trova la pratica</h2>
+          <p className="cc-prompt-head">
+            {t('lookup.heading', { company: me.insurance.code })}
+          </p>
+          <h2 id="lookup-title">{t('lookup.title')}</h2>
           <p className="cc-muted">
-            {callerLabel(incomingCall)} · {incomingCall.phone}
+            {callerLabel(incomingCall, t('lookup.unknownCaller'))} · {incomingCall.phone}
           </p>
         </div>
 
         <div className="cc-lookup-body">
-          <p className="cc-rail-label">Prima la targa, poi il cognome</p>
+          <p className="cc-rail-label">{t('lookup.hint')}</p>
           <form className="cc-lookup-form" onSubmit={handleSearch}>
             <input
               value={query}
@@ -109,7 +113,7 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
                 setQuery(event.target.value);
                 setSearched(false);
               }}
-              placeholder="Targa (es. AB 123 CD) o cognome"
+              placeholder={t('lookup.placeholder')}
               maxLength={40}
               autoFocus
             />
@@ -118,11 +122,11 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
               className="cc-primary cc-small"
               disabled={loading || query.trim().length < 2}
             >
-              {loading ? 'Ricerca…' : 'Cerca'}
+              {loading ? t('common.searching') : t('common.search')}
             </button>
           </form>
           <p className="cc-muted cc-small-text">
-            La ricerca copre solo le pratiche di {me.insurance.name}.
+            {t('lookup.scope', { company: me.insurance.name })}
           </p>
 
           {error ? <div className="cc-alert">{error}</div> : null}
@@ -130,7 +134,7 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
           {results.length > 0 ? (
             <div className="cc-lookup-results">
               <p className="cc-rail-label">
-                {results.length} {results.length === 1 ? 'pratica trovata' : 'pratiche trovate'}
+                {t('lookup.results', { count: results.length })}
               </p>
               {results.map((item) => (
                 <button
@@ -145,35 +149,33 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
                       {item.lastName} {item.firstName}
                     </strong>
                     <span className="cc-muted">
-                      {item.plate ?? 'Targa non disponibile'} ·{' '}
-                      {item.claimNumber ?? 'Nessun numero sinistro'} ·{' '}
-                      {CASE_STATE_LABELS[item.state] ?? item.state}
+                      {item.plate ?? t('lookup.plateMissing')} ·{' '}
+                      {item.claimNumber ?? t('lookup.claimMissing')} ·{' '}
+                      {caseStateLabel(item.state)}
                     </span>
                   </span>
                   <span className="cc-lookup-result-action">
-                    {openingId === item.id ? 'Apertura…' : 'Apri'}
+                    {openingId === item.id ? t('lookup.opening') : t('lookup.open')}
                   </span>
                 </button>
               ))}
             </div>
           ) : searched && !loading ? (
             <div className="cc-lookup-empty">
-              <p className="cc-rail-label">Nessuna pratica trovata</p>
-              <p>Nessun risultato per «{query.trim()}».</p>
+              <p className="cc-rail-label">{t('lookup.noResults')}</p>
+              <p>{t('lookup.noResultsFor', { query: query.trim() })}</p>
               <div className="cc-script">
-                <p className="cc-rail-label">Cosa dire al cliente</p>
+                <p className="cc-rail-label">{t('lookup.scriptLabel')}</p>
                 <p>
-                  «Non trovo il suo sinistro. Contatti la linea sinistri di{' '}
-                  {me.insurance.name}
-                  {me.insurance.contactPhone
-                    ? ` al ${me.insurance.contactPhone}`
-                    : ''}
-                  .»
+                  {t('lookup.script', {
+                    company: me.insurance.name,
+                    phone: me.insurance.contactPhone
+                      ? t('lookup.scriptPhone', { phone: me.insurance.contactPhone })
+                      : '',
+                  })}
                 </p>
                 {!me.insurance.contactPhone ? (
-                  <p className="cc-muted cc-small-text">
-                    Numero della compagnia non configurato.
-                  </p>
+                  <p className="cc-muted cc-small-text">{t('lookup.phoneMissing')}</p>
                 ) : null}
               </div>
             </div>
@@ -182,7 +184,7 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
 
         <div className="cc-lookup-foot">
           <button type="button" className="cc-secondary" onClick={onClose}>
-            Chiudi
+            {t('lookup.close')}
           </button>
         </div>
       </div>

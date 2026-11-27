@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import i18n from '../i18n';
 import * as api from './api';
 import { getToken, setToken } from './session';
 import type {
@@ -240,7 +241,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
   linkCallCase: async (caseId) => {
     const incoming = get().incomingCall;
     if (!incoming || typeof incoming.recordId !== 'number') {
-      set({ error: 'Nessuna chiamata in corso da collegare.' });
+      set({ error: i18n.t('errors.noCallToLink') });
       return;
     }
 
@@ -413,7 +414,9 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         if (current && message.requestId === current.requestId) {
           set({
             promptBusy: false,
-            promptError: message.ok ? null : (message.error ?? 'Risposta non valida.')
+            promptError: message.ok
+              ? null
+              : (message.error ?? i18n.t('errors.invalidPromptResponse'))
           });
         }
         break;
@@ -470,7 +473,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     set(
       sent
         ? { promptBusy: true, promptError: null }
-        : { promptError: 'WebSocket non connesso.' }
+        : { promptError: i18n.t('errors.socketClosed') }
     );
 
     return sent;

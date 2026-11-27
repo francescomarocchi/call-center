@@ -1,62 +1,80 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { errorMessage, wrapUpCase } from './api';
 import type { WrapUpOutcome, WrapUpPayload, WrapUpReason, WrapUpSummary } from './api';
 import type { CaseItem } from './types';
 
-const SUMMARIES: Array<{ id: WrapUpSummary; title: string; hint: string }> = [
+const SUMMARIES: Array<{ id: WrapUpSummary; titleKey: string; hintKey: string }> = [
   {
     id: 'DecisionTaken',
-    title: 'Decisione presa',
-    hint: 'Cliente raggiunto, la pratica può chiudersi qui',
+    titleKey: 'wrapUp.summaries.decisionTaken',
+    hintKey: 'wrapUp.summaries.decisionTakenHint',
   },
   {
     id: 'CallbackAgreed',
-    title: 'Ricontatto concordato',
-    hint: 'Il cliente vuole essere richiamato',
+    titleKey: 'wrapUp.summaries.callbackAgreed',
+    hintKey: 'wrapUp.summaries.callbackAgreedHint',
   },
   {
     id: 'NotReached',
-    title: 'Non raggiunto',
-    hint: 'Nessuna risposta, occupato o numero errato',
+    titleKey: 'wrapUp.summaries.notReached',
+    hintKey: 'wrapUp.summaries.notReachedHint',
   },
 ];
 
-const REASONS: Array<{ id: WrapUpReason; label: string }> = [
-  { id: 'NoAnswer', label: 'Nessuna risposta' },
-  { id: 'Busy', label: 'Occupato' },
-  { id: 'WrongNumber', label: 'Numero errato' },
+const REASONS: Array<{ id: WrapUpReason; labelKey: string }> = [
+  { id: 'NoAnswer', labelKey: 'wrapUp.notReached.reasons.noAnswer' },
+  { id: 'Busy', labelKey: 'wrapUp.notReached.reasons.busy' },
+  { id: 'WrongNumber', labelKey: 'wrapUp.notReached.reasons.wrongNumber' },
 ];
 
-const OUTCOMES: Array<{ id: WrapUpOutcome; title: string; hint: string }> = [
+const OUTCOMES: Array<{ id: WrapUpOutcome; titleKey: string; hintKey: string }> = [
   {
     id: 'Channeled',
-    title: 'Canalizzato',
-    hint: 'La pratica prosegue con la carrozzeria / MyCarSafe',
+    titleKey: 'wrapUp.outcomes.channeled',
+    hintKey: 'wrapUp.outcomes.channeledHint',
   },
   {
     id: 'NotChanneled',
-    title: 'Non canalizzato',
-    hint: 'Il cliente ha rifiutato la carrozzeria',
+    titleKey: 'wrapUp.outcomes.notChanneled',
+    hintKey: 'wrapUp.outcomes.notChanneledHint',
   },
   {
     id: 'NotChannelable',
-    title: 'Non canalizzabile',
-    hint: 'Tipo sinistro non idoneo',
+    titleKey: 'wrapUp.outcomes.notChannelable',
+    hintKey: 'wrapUp.outcomes.notChannelableHint',
   },
 ];
 
-const SUBSTATES: Record<'NotChanneled' | 'NotChannelable', string[]> = {
+type SubstateOption = { value: string; labelKey: string };
+
+const SUBSTATES: Record<'NotChanneled' | 'NotChannelable', SubstateOption[]> = {
   NotChanneled: [
-    'Cliente ha rifiutato',
-    'Prezzo non competitivo',
-    'Ha già una carrozzeria',
-    'Altro',
+    {
+      value: 'Cliente ha rifiutato',
+      labelKey: 'wrapUp.substate.notChanneled.refused',
+    },
+    {
+      value: 'Prezzo non competitivo',
+      labelKey: 'wrapUp.substate.notChanneled.price',
+    },
+    {
+      value: 'Ha già una carrozzeria',
+      labelKey: 'wrapUp.substate.notChanneled.hasWorkshop',
+    },
+    { value: 'Altro', labelKey: 'wrapUp.substate.notChanneled.other' },
   ],
   NotChannelable: [
-    'Tipo sinistro non idoneo',
-    'Veicolo non assicurato',
-    'Fuori zona',
-    'Altro',
+    {
+      value: 'Tipo sinistro non idoneo',
+      labelKey: 'wrapUp.substate.notChannelable.wrongType',
+    },
+    {
+      value: 'Veicolo non assicurato',
+      labelKey: 'wrapUp.substate.notChannelable.uninsured',
+    },
+    { value: 'Fuori zona', labelKey: 'wrapUp.substate.notChannelable.outsideArea' },
+    { value: 'Altro', labelKey: 'wrapUp.substate.notChannelable.other' },
   ],
 };
 
@@ -84,6 +102,7 @@ function nextHour(): string {
 }
 
 export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
+  const { t } = useTranslation();
   const [summary, setSummary] = useState<WrapUpSummary>('DecisionTaken');
   const [outcome, setOutcome] = useState<WrapUpOutcome>('Channeled');
   const [substate, setSubstate] = useState('');
@@ -129,25 +148,25 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
   const actions: string[] = [];
   if (summary === 'DecisionTaken') {
     if (outcome === 'Channeled') {
-      actions.push('Imposta lo stato Canalizzato.');
+      actions.push(t('wrapUp.automaticActions.channeledState'));
       actions.push(
         claimNumber.trim()
-          ? 'Apre il sinistro con il numero indicato e passa a Sinistro aperto.'
-          : 'Resta In attesa sinistro finché non viene inserito il numero.',
+          ? t('wrapUp.automaticActions.channeledOpenClaim')
+          : t('wrapUp.automaticActions.channeledWaiting'),
       );
-      actions.push('Email e SMS a cliente e carrozzeria: simulati in questa PoC.');
+      actions.push(t('wrapUp.automaticActions.channeledSimulated'));
     } else {
-      actions.push('Chiude la pratica con esito definitivo.');
-      actions.push('Nessuna email di apertura sinistro.');
+      actions.push(t('wrapUp.automaticActions.closesCase'));
+      actions.push(t('wrapUp.automaticActions.noClaimEmail'));
     }
   } else if (summary === 'CallbackAgreed') {
-    actions.push("La pratica torna in testa alla coda all'orario concordato.");
-    actions.push('Promemoria prima del ricontatto e SMS al cliente: simulati.');
+    actions.push(t('wrapUp.automaticActions.callbackQueue'));
+    actions.push(t('wrapUp.automaticActions.callbackSimulated'));
   } else {
-    actions.push('Conta un tentativo in più sulla pratica.');
-    actions.push('Porta la pratica in Da richiamare e invia l’SMS di tentato contatto (simulato).');
+    actions.push(t('wrapUp.automaticActions.notReachedAttempt'));
+    actions.push(t('wrapUp.automaticActions.notReachedState'));
     if (caseItem.attemptCount + 1 >= caseItem.maxAttempts) {
-      actions.push('Ultimo tentativo: la pratica diventa Non canalizzato.');
+      actions.push(t('wrapUp.automaticActions.notReachedLast'));
     }
   }
 
@@ -208,7 +227,7 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
         onSubmit={handleSubmit}
       >
         <header className="cc-wrapup-head">
-          <p className="cc-prompt-head">Chiudi chiamata</p>
+          <p className="cc-prompt-head">{t('wrapUp.title')}</p>
           <h2 id="wrapup-title">
             {caseItem.lastName} {caseItem.firstName} · {caseItem.externalRef ?? `#${caseItem.id}`}
           </h2>
@@ -216,7 +235,7 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
 
         <div className="cc-wrapup-body">
           <section>
-            <p className="cc-rail-label">Riepilogo chiamata · uno per ogni chiamata</p>
+            <p className="cc-rail-label">{t('wrapUp.summaryLabel')}</p>
             <div className="cc-choice-list">
               {SUMMARIES.map((option) => (
                 <label
@@ -233,8 +252,8 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
                     onChange={() => setSummary(option.id)}
                   />
                   <span>
-                    <strong>{option.title}</strong>
-                    <span>{option.hint}</span>
+                    <strong>{t(option.titleKey)}</strong>
+                    <span>{t(option.hintKey)}</span>
                   </span>
                 </label>
               ))}
@@ -243,7 +262,7 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
 
           {summary === 'DecisionTaken' ? (
             <section>
-              <p className="cc-rail-label">Esito pratica · uno per pratica, definitivo</p>
+              <p className="cc-rail-label">{t('wrapUp.outcomeLabel')}</p>
               <div className="cc-choice-list">
                 {OUTCOMES.map((option) => (
                   <label
@@ -259,14 +278,14 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
                     />
                     <span>
                       <strong>
-                        {option.title}
+                        {t(option.titleKey)}
                         {option.id === 'Channeled'
                           ? claimAlreadyOpen
-                            ? ' · Sinistro aperto'
-                            : ' · In attesa sinistro'
+                            ? t('wrapUp.claimAlreadyOpen')
+                            : t('wrapUp.claimWaiting')
                           : ''}
                       </strong>
-                      <span>{option.hint}</span>
+                      <span>{t(option.hintKey)}</span>
                     </span>
                   </label>
                 ))}
@@ -274,15 +293,15 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
 
               {outcome !== 'Channeled' ? (
                 <label className="cc-field">
-                  <span>Sottostato (obbligatorio)</span>
+                  <span>{t('wrapUp.substate.label')}</span>
                   <select
                     value={substate}
                     onChange={(event) => setSubstate(event.target.value)}
                   >
-                    <option value="">Scegli un sottostato…</option>
-                    {SUBSTATES[outcome].map((value) => (
-                      <option key={value} value={value}>
-                        {value}
+                    <option value="">{t('wrapUp.substate.placeholder')}</option>
+                    {SUBSTATES[outcome].map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(option.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -292,7 +311,7 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
               {outcome === 'Channeled' ? (
                 <div className="cc-wrapup-grid">
                   <label className="cc-field">
-                    <span>Data appuntamento (facoltativa)</span>
+                    <span>{t('wrapUp.appointment')}</span>
                     <input
                       type="datetime-local"
                       value={appointmentLocal}
@@ -300,11 +319,15 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
                     />
                   </label>
                   <label className="cc-field">
-                    <span>Numero sinistro {claimAlreadyOpen ? '(già aperto)' : '(facoltativo)'}</span>
+                    <span>
+                      {claimAlreadyOpen
+                        ? t('wrapUp.claimNumber.alreadyOpen')
+                        : t('wrapUp.claimNumber.optional')}
+                    </span>
                     <input
                       value={claimAlreadyOpen ? (caseItem.claimNumber ?? '') : claimNumber}
                       onChange={(event) => setClaimNumber(event.target.value)}
-                      placeholder="SN-000123"
+                      placeholder={t('wrapUp.claimNumber.placeholder')}
                       disabled={claimAlreadyOpen}
                     />
                   </label>
@@ -315,9 +338,9 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
 
           {summary === 'CallbackAgreed' ? (
             <section>
-              <p className="cc-rail-label">Ricontatto concordato</p>
+              <p className="cc-rail-label">{t('wrapUp.callback.label')}</p>
               <label className="cc-field">
-                <span>Data e ora (obbligatorie)</span>
+                <span>{t('wrapUp.callback.datetime')}</span>
                 <input
                   type="datetime-local"
                   value={callbackLocal}
@@ -325,55 +348,51 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
                   required
                 />
               </label>
-              <p className="cc-muted cc-small-text">
-                L’orario è promesso al cliente e porta la pratica in testa a tutta la coda.
-              </p>
+              <p className="cc-muted cc-small-text">{t('wrapUp.callback.hint')}</p>
             </section>
           ) : null}
 
           {summary === 'NotReached' ? (
             <section>
-              <p className="cc-rail-label">Motivo (obbligatorio)</p>
+              <p className="cc-rail-label">{t('wrapUp.notReached.label')}</p>
               <label className="cc-field">
-                <span>Perché non è stato raggiunto</span>
+                <span>{t('wrapUp.notReached.question')}</span>
                 <select
                   value={reason}
                   onChange={(event) => setReason(event.target.value as WrapUpReason)}
                 >
                   {REASONS.map((option) => (
                     <option key={option.id} value={option.id}>
-                      {option.label}
+                      {t(option.labelKey)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="cc-field">
-                <span>Mio ricontatto (facoltativo)</span>
+                <span>{t('wrapUp.notReached.callback')}</span>
                 <input
                   type="datetime-local"
                   value={callbackLocal}
                   onChange={(event) => setCallbackLocal(event.target.value)}
                 />
               </label>
-              <p className="cc-muted cc-small-text">
-                È un promemoria personale: non viene promesso al cliente.
-              </p>
+              <p className="cc-muted cc-small-text">{t('wrapUp.notReached.hint')}</p>
             </section>
           ) : null}
 
           <label className="cc-field">
-            <span>Note</span>
+            <span>{t('wrapUp.notes.label')}</span>
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Scrivi cosa è successo in questa chiamata…"
+              placeholder={t('wrapUp.notes.placeholder')}
               rows={3}
               maxLength={2000}
             />
           </label>
 
           <section className="cc-wrapup-actions">
-            <strong>Azioni automatiche dopo il salvataggio</strong>
+            <strong>{t('wrapUp.automaticActions.title')}</strong>
             <ul>
               {actions.map((action) => (
                 <li key={action}>{action}</li>
@@ -386,10 +405,10 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
 
         <footer className="cc-wrapup-foot">
           <button type="button" className="cc-secondary" onClick={onClose} disabled={saving}>
-            Annulla
+            {t('common.cancel')}
           </button>
           <button type="submit" className="cc-primary" disabled={!canSave}>
-            {saving ? 'Salvataggio…' : 'Salva esito'}
+            {saving ? t('common.saving') : t('wrapUp.save')}
           </button>
         </footer>
       </form>

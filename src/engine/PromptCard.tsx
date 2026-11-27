@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
-import { STATUS_LABELS } from './labels';
+import { useTranslation } from 'react-i18next';
+import { statusLabel } from './labels';
 import { navigate } from './routing';
 import { useEngineStore } from './store';
 
@@ -43,6 +44,7 @@ function readCases(meta: Record<string, unknown> | null | undefined): PromptCase
  * it without a case, or decline it.
  */
 export function PromptCard() {
+  const { t } = useTranslation();
   const prompt = useEngineStore((s) => s.prompt);
   const busy = useEngineStore((s) => s.promptBusy);
   const error = useEngineStore((s) => s.promptError);
@@ -95,15 +97,15 @@ export function PromptCard() {
         aria-label={prompt.title}
       >
         <div className="cc-prompt-head">
-          <span>{selectingCase ? 'Chiamata in arrivo' : 'Chiamata in ingresso'}</span>
+          <span>{selectingCase ? t('prompt.arriving') : t('prompt.incoming')}</span>
           <span className="cc-badge cc-badge-info">
-            {selectingCase ? 'In squillo' : 'In attesa'}
+            {selectingCase ? t('prompt.ringing') : t('prompt.waiting')}
           </span>
         </div>
 
         <strong className="cc-prompt-title">{prompt.title}</strong>
         <p className="cc-prompt-question">{prompt.question}</p>
-        {caller ? <p className="cc-muted">Chiamante: {caller}</p> : null}
+        {caller ? <p className="cc-muted">{t('prompt.caller', { caller })}</p> : null}
 
         {error ? <div className="cc-alert">{error}</div> : null}
 
@@ -123,20 +125,20 @@ export function PromptCard() {
                     {item.lastName} {item.firstName}
                   </span>
                   <small className="cc-muted">
-                    {STATUS_LABELS[item.status] ?? item.status}
+                    {statusLabel(item.status)}
                     {item.assignedOperatorName
                       ? ` · ${item.assignedOperatorName}`
-                      : ' · Non assegnata'}
+                      : ` · ${t('prompt.unassigned')}`}
                   </small>
                 </span>
                 <span className="cc-prompt-case-action">
-                  {selectingCase ? 'Seleziona questa pratica' : 'Ricevi con questa pratica'}
+                  {selectingCase ? t('prompt.selectCase') : t('prompt.receiveWithCase')}
                 </span>
               </button>
             ))}
           </div>
         ) : (
-          <p className="cc-muted">Nessuna pratica aperta per questo numero.</p>
+          <p className="cc-muted">{t('prompt.noCases')}</p>
         )}
 
         <div className="cc-prompt-actions">
@@ -146,7 +148,7 @@ export function PromptCard() {
             disabled={busy || !extension}
             onClick={receiveWithoutCase}
           >
-            {selectingCase ? 'Nessuna pratica' : 'Ricevi senza pratica'}
+            {selectingCase ? t('prompt.noCase') : t('prompt.receiveWithoutCase')}
           </button>
           <button
             type="button"
@@ -154,7 +156,7 @@ export function PromptCard() {
             disabled={busy}
             onClick={() => answerPrompt('__decline__', null)}
           >
-            {selectingCase ? 'Chiudi' : 'Rifiuta'}
+            {selectingCase ? t('prompt.close') : t('prompt.decline')}
           </button>
         </div>
 
@@ -163,19 +165,17 @@ export function PromptCard() {
             <input
               value={custom}
               onChange={(event) => setCustom(event.target.value)}
-              placeholder="Risposta libera…"
+              placeholder={t('prompt.customPlaceholder')}
               autoFocus
             />
             <button type="submit" className="cc-secondary cc-small" disabled={busy || !custom.trim()}>
-              Invia
+              {t('prompt.send')}
             </button>
           </form>
         ) : null}
 
         <p className="cc-muted cc-prompt-hint">
-          {selectingCase
-            ? 'La chiamata sta squillando sul tuo interno. Seleziona la pratica per collegarla; puoi anche chiudere e collegarla più tardi.'
-            : 'La chiamata resta in attesa finché non scegli. Se ricevi, rispondi sul telefono o sull’app 3CX. Se rifiuti, va al fallback della coda.'}
+          {selectingCase ? t('prompt.hintSelecting') : t('prompt.hintWaiting')}
         </p>
       </section>
     </div>

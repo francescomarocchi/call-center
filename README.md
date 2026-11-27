@@ -17,6 +17,7 @@ backend/
     README.md                 # PBX-side configuration and deployment
 src/
   engine/                   # operator workspace (React + Zustand)
+  i18n/                     # i18next setup and it/en catalogs
   main.tsx                  # browser entry
 docker/
   web.Dockerfile            # Vite dev server used by docker compose
@@ -66,6 +67,13 @@ npm run preview       # preview the production build
 npm run typecheck     # TypeScript
 npm run test:cs       # xUnit tests
 ```
+
+## Internationalization
+
+The operator UI is translated with `i18next` + `react-i18next`. Catalogs live in
+`src/i18n/locales/it.ts` and `src/i18n/locales/en.ts`; Italian is the default and the
+language chosen in the top bar (or login screen) is persisted in `localStorage`. Dates,
+times and plural forms follow the active language.
 
 ## Configuration
 

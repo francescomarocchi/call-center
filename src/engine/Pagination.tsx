@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 type Props = {
   page: number;
   total: number;
@@ -7,21 +9,23 @@ type Props = {
 };
 
 export function Pagination({ page, total, pageSize, disabled = false, onChange }: Props) {
+  const { t } = useTranslation();
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(Math.max(1, page), pageCount);
+  const unit = t('pagination.call', { count: total });
 
   return (
-    <nav className="cc-pagination" aria-label="Paginazione">
+    <nav className="cc-pagination" aria-label={t('pagination.aria')}>
       <button
         type="button"
         className="cc-secondary cc-small"
         disabled={disabled || current <= 1}
         onClick={() => onChange(current - 1)}
       >
-        ← Precedente
+        {t('pagination.previous')}
       </button>
       <span className="cc-muted">
-        Pagina {current} di {pageCount} · {total} {total === 1 ? 'chiamata' : 'chiamate'}
+        {t('pagination.page', { page: current, pageCount, total, unit })}
       </span>
       <button
         type="button"
@@ -29,7 +33,7 @@ export function Pagination({ page, total, pageSize, disabled = false, onChange }
         disabled={disabled || current >= pageCount}
         onClick={() => onChange(current + 1)}
       >
-        Successiva →
+        {t('pagination.next')}
       </button>
     </nav>
   );

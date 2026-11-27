@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getLocale } from '../i18n';
 import { errorMessage, getSettings, updateSettings } from './api';
 import type { AppSettings, UpdateSettingsPayload } from './api';
 import { currentHourInTimeZone } from './callWindow';
@@ -16,6 +18,7 @@ const TIME_ZONES = [
 ];
 
 export function SettingsScreen() {
+  const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
   const telephony = useEngineStore((s) => s.telephony);
   const refreshMe = useEngineStore((s) => s.refreshMe);
@@ -75,19 +78,19 @@ export function SettingsScreen() {
     }
 
     if (settings.callWindowStartHour >= settings.callWindowEndHour) {
-      setError("L'ora di fine deve essere successiva all'ora di inizio.");
+      setError(t('settings.validation.endHour'));
       return;
     }
     if (settings.defaultMaxAttempts < 1 || settings.defaultMaxAttempts > 20) {
-      setError('I tentativi devono essere tra 1 e 20.');
+      setError(t('settings.validation.attempts'));
       return;
     }
     if (settings.callbackReminderMinutes < 0 || settings.callbackReminderMinutes > 120) {
-      setError('Il promemoria deve essere tra 0 e 120 minuti.');
+      setError(t('settings.validation.reminder'));
       return;
     }
     if (!settings.callWindowTimeZone.trim()) {
-      setError('Indica un fuso orario IANA, ad esempio Europe/Rome.');
+      setError(t('settings.validation.timeZone'));
       return;
     }
 
@@ -121,13 +124,13 @@ export function SettingsScreen() {
   }
 
   if (loading) {
-    return <p className="cc-muted">Caricamento configurazione…</p>;
+    return <p className="cc-muted">{t('settings.loading')}</p>;
   }
 
   if (!settings) {
     return (
       <div className="cc-card cc-detail-card">
-        <p>Impossibile caricare la configurazione.</p>
+        <p>{t('settings.loadError')}</p>
         {error ? <div className="cc-alert">{error}</div> : null}
       </div>
     );
@@ -139,33 +142,33 @@ export function SettingsScreen() {
     (currentHour >= settings.callWindowStartHour && currentHour < settings.callWindowEndHour);
   const currentTimeLabel = (() => {
     try {
-      return new Intl.DateTimeFormat('it-IT', {
+      return new Intl.DateTimeFormat(getLocale(), {
         timeZone: settings.callWindowTimeZone,
         hour: '2-digit',
         minute: '2-digit',
       }).format(new Date());
     } catch {
-      return new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      return new Date().toLocaleTimeString(getLocale(), {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     }
   })();
 
   const telephonyLabel = !telephony
-    ? 'Stato sconosciuto'
+    ? t('settings.telephony.unknown')
     : !telephony.enabled
-      ? 'Non configurato'
+      ? t('settings.telephony.notConfigured')
       : telephony.connected
-        ? '3CX connesso'
-        : '3CX non connesso';
+        ? t('settings.telephony.connected')
+        : t('settings.telephony.disconnected');
 
   return (
     <>
       <div className="cc-title-row cc-queue-head">
         <div>
-          <h1>Configurazione</h1>
-          <p className="cc-muted">
-            Impostazioni applicative con effetto immediato. La modifica è aperta a tutti in
-            questa PoC; in produzione sarà riservata agli amministratori.
-          </p>
+          <h1>{t('settings.title')}</h1>
+          <p className="cc-muted">{t('settings.description')}</p>
         </div>
         <div className="cc-detail-actions">
           <button
@@ -174,7 +177,7 @@ export function SettingsScreen() {
             onClick={() => void handleSave()}
             disabled={saving}
           >
-            {saving ? 'Salvataggio…' : 'Salva configurazione'}
+            {saving ? t('common.saving') : t('settings.save')}
           </button>
         </div>
       </div>
@@ -186,25 +189,25 @@ export function SettingsScreen() {
       ) : null}
       {saved ? (
         <div className="cc-alert cc-alert-success" role="status">
-          <span>Configurazione salvata. Le modifiche sono già attive.</span>
+          <span>{t('settings.saved')}</span>
         </div>
       ) : null}
 
       <div className="cc-settings">
         <section className="cc-card cc-settings-card">
-          <h2>Orari di chiamata</h2>
+          <h2>{t('settings.callWindow.title')}</h2>
           <label className="cc-settings-switch">
             <input
               type="checkbox"
               checked={settings.callWindowEnabled}
               onChange={(event) => patch({ callWindowEnabled: event.target.checked })}
             />
-            Applica il limite agli orari di chiamata
+            {t('settings.callWindow.enabled')}
           </label>
 
           <div className="cc-settings-grid">
             <label className="cc-field">
-              <span>Dalle</span>
+              <span>{t('settings.callWindow.from')}</span>
               <select
                 value={settings.callWindowStartHour}
                 onChange={(event) =>
@@ -220,7 +223,7 @@ export function SettingsScreen() {
             </label>
 
             <label className="cc-field">
-              <span>Alle</span>
+              <span>{t('settings.callWindow.to')}</span>
               <select
                 value={settings.callWindowEndHour}
                 onChange={(event) =>
@@ -236,12 +239,12 @@ export function SettingsScreen() {
             </label>
 
             <label className="cc-field">
-              <span>Fuso orario</span>
+              <span>{t('settings.callWindow.timeZone')}</span>
               <input
                 list="cc-timezones"
                 value={settings.callWindowTimeZone}
                 onChange={(event) => patch({ callWindowTimeZone: event.target.value })}
-                placeholder="Europe/Rome"
+                placeholder={t('settings.callWindow.timeZonePlaceholder')}
               />
               <datalist id="cc-timezones">
                 {TIME_ZONES.map((zone) => (
@@ -251,10 +254,7 @@ export function SettingsScreen() {
             </label>
           </div>
 
-          <p className="cc-muted cc-small-text">
-            Fuori dalla finestra il backend rifiuta le chiamate e il pulsante “Chiama
-            cliente” resta disattivato con il motivo.
-          </p>
+          <p className="cc-muted cc-small-text">{t('settings.callWindow.hint')}</p>
           <p className="cc-settings-status">
             <span
               className={
@@ -263,19 +263,24 @@ export function SettingsScreen() {
                   : 'cc-badge cc-badge-warn'
               }
             >
-              {callsAllowedNow ? 'Chiamate consentite ora' : 'Chiamate bloccate ora'}
+              {callsAllowedNow
+                ? t('settings.callWindow.allowed')
+                : t('settings.callWindow.blocked')}
             </span>
             <span className="cc-muted cc-small-text">
-              Ora nel fuso {settings.callWindowTimeZone}: {currentTimeLabel}
+              {t('settings.callWindow.currentTime', {
+                timeZone: settings.callWindowTimeZone,
+                time: currentTimeLabel,
+              })}
             </span>
           </p>
         </section>
 
         <section className="cc-card cc-settings-card">
-          <h2>Tentativi e promemoria</h2>
+          <h2>{t('settings.retries.title')}</h2>
           <div className="cc-settings-grid">
             <label className="cc-field">
-              <span>Tentativi massimi (nuove pratiche)</span>
+              <span>{t('settings.retries.maxAttempts')}</span>
               <input
                 type="number"
                 min={1}
@@ -288,7 +293,7 @@ export function SettingsScreen() {
             </label>
 
             <label className="cc-field">
-              <span>Promemoria ricontatto (minuti prima)</span>
+              <span>{t('settings.retries.reminderMinutes')}</span>
               <input
                 type="number"
                 min={0}
@@ -300,23 +305,18 @@ export function SettingsScreen() {
               />
             </label>
           </div>
-          <p className="cc-muted cc-small-text">
-            I tentativi massimi valgono per le pratiche create dopo il salvataggio; il
-            promemoria vale per il popup globale dei ricontatti.
-          </p>
+          <p className="cc-muted cc-small-text">{t('settings.retries.hint')}</p>
         </section>
 
         <section className="cc-card cc-settings-card">
-          <h2>Compagnie e contatti</h2>
-          <p className="cc-muted cc-small-text">
-            Il numero è usato dallo script quando il chiamante non viene trovato.
-          </p>
+          <h2>{t('settings.insurances.title')}</h2>
+          <p className="cc-muted cc-small-text">{t('settings.insurances.hint')}</p>
           <table className="cc-table cc-settings-table">
             <thead>
               <tr>
-                <th>Codice</th>
-                <th>Compagnia</th>
-                <th>Telefono linea sinistri</th>
+                <th>{t('settings.insurances.code')}</th>
+                <th>{t('settings.insurances.company')}</th>
+                <th>{t('settings.insurances.phone')}</th>
               </tr>
             </thead>
             <tbody>
@@ -330,7 +330,7 @@ export function SettingsScreen() {
                     <input
                       value={insurance.contactPhone ?? ''}
                       onChange={(event) => patchPhone(insurance.id, event.target.value)}
-                      placeholder="800 000 000"
+                      placeholder={t('settings.insurances.phonePlaceholder')}
                       maxLength={32}
                     />
                   </td>
@@ -341,7 +341,7 @@ export function SettingsScreen() {
         </section>
 
         <section className="cc-card cc-settings-card">
-          <h2>Telefono / 3CX</h2>
+          <h2>{t('settings.telephony.title')}</h2>
           <div className="cc-settings-telephony">
             <span
               className={
@@ -355,25 +355,30 @@ export function SettingsScreen() {
               {telephonyLabel}
             </span>
             <span className="cc-muted">
-              AppDn {telephony?.appDn || '—'} · Interno{' '}
-              {me?.extension || telephony?.extension || '—'}
+              {t('settings.telephony.appDn', {
+                appDn: telephony?.appDn || t('common.dash'),
+                extension: me?.extension || telephony?.extension || t('common.dash'),
+              })}
             </span>
           </div>
           {telephony?.lastError ? (
-            <p className="cc-muted cc-small-text">Ultimo errore: {telephony.lastError}</p>
+            <p className="cc-muted cc-small-text">
+              {t('settings.telephony.lastError', { error: telephony.lastError })}
+            </p>
           ) : null}
-          <p className="cc-muted cc-small-text">
-            Host, Client ID/Secret, scope e DID restano nelle variabili d’ambiente del
-            deployment e richiedono un riavvio: non vengono salvati in questa maschera.
-          </p>
+          <p className="cc-muted cc-small-text">{t('settings.telephony.hint')}</p>
         </section>
 
         <section className="cc-card cc-settings-card cc-settings-meta">
           <p className="cc-muted cc-small-text">
-            Ultimo aggiornamento:{' '}
-            {settings.updatedAtUtc ? formatDateTime(settings.updatedAtUtc) : '—'}
-            {settings.updatedByName ? ` da ${settings.updatedByName}` : ''}. In produzione
-            questa pagina sarà protetta da un ruolo amministratore.
+            {t('settings.meta.updated', {
+              date: settings.updatedAtUtc
+                ? formatDateTime(settings.updatedAtUtc)
+                : t('settings.meta.never'),
+              by: settings.updatedByName
+                ? t('settings.meta.by', { name: settings.updatedByName })
+                : '',
+            })}
           </p>
         </section>
       </div>
