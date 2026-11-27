@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ActiveCallBanner } from './ActiveCallBanner';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
 import { LanguageToggle } from './LanguageToggle';
@@ -23,6 +24,7 @@ export function Shell({ children }: Props) {
   const incomingCall = useEngineStore((s) => s.incomingCall);
   const prompt = useEngineStore((s) => s.prompt);
   const outboundCall = useEngineStore((s) => s.outboundCall);
+  const pendingWrapUp = useEngineStore((s) => s.pendingWrapUp);
   const theme = useEngineStore((s) => s.theme);
   const toggleTheme = useEngineStore((s) => s.toggleTheme);
   const clearError = useEngineStore((s) => s.clearError);
@@ -38,7 +40,6 @@ export function Shell({ children }: Props) {
   const [reminder, setReminder] = useState<CaseItem | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupDismissedKey, setLookupDismissedKey] = useState<string | null>(null);
-  const [stripHiddenKey, setStripHiddenKey] = useState<string | null>(null);
   const dismissedReminders = useRef<Set<string>>(new Set());
   const autoOpenedCall = useRef<string | null>(null);
 
@@ -137,9 +138,16 @@ export function Shell({ children }: Props) {
     setLookupOpen(true);
   }, [incomingCall, incomingKey, lookupDismissedKey, prompt]);
 
+  // When a call ends, go to its case; CaseDetail opens the wrap-up dialog.
   useEffect(() => {
-    setStripHiddenKey(null);
-  }, [incomingKey]);
+    if (!pendingWrapUp) {
+      return;
+    }
+    if (route.name === 'case' && route.id === pendingWrapUp.caseId) {
+      return;
+    }
+    navigate({ name: 'case', id: pendingWrapUp.caseId });
+  }, [pendingWrapUp, route]);
 
   // A single matching case is attached by the backend as soon as the call is
   // routed. There is no popup in that flow, so open the case detail here.
@@ -171,6 +179,7 @@ export function Shell({ children }: Props) {
   }
 
   const busy = incomingCall !== null || outboundCall !== null;
+  const currentCaseId = route.name === 'case' ? route.id : null;
 
   const telephonyLabel = !telephony
     ? t('shell.telephony.loading')
@@ -331,51 +340,12 @@ export function Shell({ children }: Props) {
           </div>
         ) : null}
 
-        {incomingCall &&
-        !prompt &&
-        !lookupOpen &&
-        stripHiddenKey !== incomingKey &&
-        !(route.name === 'case' && route.id === incomingCall.caseId) ? (
-          <div className="cc-incoming-strip" role="status">
-            <span className="cc-dot" aria-hidden="true" />
-            <div className="cc-incoming-main">
-              <strong>
-                {t('shell.incoming.title')} ·{' '}
-                {incomingCall.callerName || incomingCall.phone}
-              </strong>
-              <span>
-                {incomingCall.phone}
-                {incomingCall.caseId !== null
-                  ? ` · ${t('shell.incoming.caseRef', {
-                      ref: incomingCall.externalRef ?? `#${incomingCall.caseId}`,
-                    })}`
-                  : ` · ${t('shell.incoming.unknownNumber')}`}
-              </span>
-            </div>
-            <div className="cc-incoming-actions">
-              {incomingCall.caseId !== null ? (
-                <a className="cc-primary cc-small" href={`#/cases/${incomingCall.caseId}`}>
-                  {t('shell.incoming.openCase')}
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="cc-primary cc-small"
-                  onClick={() => setLookupOpen(true)}
-                >
-                  {t('shell.incoming.lookupCase')}
-                </button>
-              )}
-              <button
-                type="button"
-                className="cc-secondary cc-small"
-                onClick={() => setStripHiddenKey(incomingKey)}
-              >
-                {t('shell.incoming.ignore')}
-              </button>
-            </div>
-          </div>
-        ) : null}
+        <ActiveCallBanner
+          incomingCall={incomingCall}
+          outboundCall={outboundCall}
+          currentCaseId={currentCaseId}
+          onLookup={() => setLookupOpen(true)}
+        />
 
         {children}
       </main>

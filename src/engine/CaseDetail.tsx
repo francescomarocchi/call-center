@@ -48,6 +48,8 @@ export function CaseDetail({ id }: Props) {
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
   const incomingCall = useEngineStore((s) => s.incomingCall);
   const callsRevision = useEngineStore((s) => s.callsRevision);
+  const pendingWrapUp = useEngineStore((s) => s.pendingWrapUp);
+  const clearPendingWrapUp = useEngineStore((s) => s.clearPendingWrapUp);
 
   const [item, setItem] = useState<CaseItem | null>(null);
   const [allCalls, setAllCalls] = useState<CallRecord[]>([]);
@@ -60,6 +62,7 @@ export function CaseDetail({ id }: Props) {
   const [linking, setLinking] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
+  const [wrapUpCallId, setWrapUpCallId] = useState<number | null>(null);
   const [claimDraft, setClaimDraft] = useState('');
   const [claimSaving, setClaimSaving] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -163,6 +166,43 @@ export function CaseDetail({ id }: Props) {
     };
   }, [id]);
 
+  // A call-ended event asks for the wrap-up of this case. Open the dialog as
+  // soon as the case (and its lock state) is known.
+  useEffect(() => {
+    if (!pendingWrapUp || pendingWrapUp.caseId !== id || loading) {
+      return;
+    }
+
+    if (notFound || !item) {
+      clearPendingWrapUp();
+      setError(t('caseDetail.wrapUpCaseMissing'));
+      return;
+    }
+
+    if (
+      item.status === 'Closed' ||
+      item.outcome !== null ||
+      (item.lockedByOperatorId !== null && item.lockedByOperatorId !== me?.id)
+    ) {
+      clearPendingWrapUp();
+      setError(t('caseDetail.wrapUpUnavailable'));
+      return;
+    }
+
+    setWrapUpCallId(pendingWrapUp.callId);
+    setWrapUpOpen(true);
+    clearPendingWrapUp();
+  }, [
+    pendingWrapUp,
+    id,
+    loading,
+    notFound,
+    item,
+    me?.id,
+    clearPendingWrapUp,
+    t,
+  ]);
+
   if (loading) {
     return <p className="cc-muted">{t('caseDetail.loading')}</p>;
   }
@@ -264,9 +304,15 @@ export function CaseDetail({ id }: Props) {
     }
   }
 
+  function openWrapUp(callId: number | null = null) {
+    setWrapUpCallId(callId);
+    setWrapUpOpen(true);
+  }
+
   async function handleWrapUpSaved(updated: CaseItem) {
     setItem(updated);
     setWrapUpOpen(false);
+    setWrapUpCallId(null);
     try {
       const [freshNotes, freshCalls] = await Promise.all([
         listCaseNotes(id),
@@ -342,7 +388,7 @@ export function CaseDetail({ id }: Props) {
           <button
             type="button"
             className="cc-secondary"
-            onClick={() => setWrapUpOpen(true)}
+            onClick={() => openWrapUp()}
             disabled={readOnly || hasOutcome}
             title={hasOutcome ? t('caseDetail.actions.outcomeRecorded') : undefined}
           >
@@ -530,7 +576,7 @@ export function CaseDetail({ id }: Props) {
                 <button
                   type="button"
                   className="cc-secondary"
-                  onClick={() => setWrapUpOpen(true)}
+                  onClick={() => openWrapUp()}
                   disabled={readOnly || hasOutcome}
                 >
                   {t('caseDetail.actions.wrapUp')}
@@ -751,7 +797,11 @@ export function CaseDetail({ id }: Props) {
       {wrapUpOpen ? (
         <WrapUpDialog
           caseItem={item}
-          onClose={() => setWrapUpOpen(false)}
+          callId={wrapUpCallId}
+          onClose={() => {
+            setWrapUpOpen(false);
+            setWrapUpCallId(null);
+          }}
           onSaved={(updated) => void handleWrapUpSaved(updated)}
         />
       ) : null}

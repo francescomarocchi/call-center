@@ -80,6 +80,7 @@ const SUBSTATES: Record<'NotChanneled' | 'NotChannelable', SubstateOption[]> = {
 
 type Props = {
   caseItem: CaseItem;
+  callId?: number | null;
   onClose: () => void;
   onSaved: (updated: CaseItem) => void;
 };
@@ -101,7 +102,7 @@ function nextHour(): string {
   return toLocalInput(date);
 }
 
-export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
+export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Props) {
   const { t } = useTranslation();
   const [summary, setSummary] = useState<WrapUpSummary>('DecisionTaken');
   const [outcome, setOutcome] = useState<WrapUpOutcome>('Channeled');
@@ -195,6 +196,7 @@ export function WrapUpDialog({ caseItem, onClose, onSaved }: Props) {
         summary === 'DecisionTaken' && outcome === 'Channeled' && !claimAlreadyOpen
           ? claimNumber.trim() || null
           : null,
+      callId,
     };
 
     setSaving(true);

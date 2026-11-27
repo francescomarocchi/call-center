@@ -141,7 +141,8 @@ public sealed class InboundCallTracker(
                             type = "call-state",
                             interactionId = tracker.InteractionId,
                             recordId = tracker.RecordId,
-                            status = lastStatus
+                            status = lastStatus,
+                            rawStatus = call.RawStatus
                         },
                         ct);
                 }
@@ -217,6 +218,7 @@ public sealed class InboundCallTracker(
                 return (
                     new TrackedCall(
                         MapStatus(match.Status),
+                        match.Status,
                         match.Id,
                         match.EstablishedAt),
                     $"xapi id={match.Id} caller={match.Caller} callee={match.Callee} status={match.Status}");
@@ -254,7 +256,11 @@ public sealed class InboundCallTracker(
         }
 
         return (
-            new TrackedCall(MapStatus(participant.Status), participant.CallId, null),
+            new TrackedCall(
+                MapStatus(participant.Status),
+                participant.Status,
+                participant.CallId,
+                null),
             $"callcontrol id={participant.Id} status={participant.Status} caller={participant.CallerId}");
     }
 
@@ -409,6 +415,7 @@ public sealed class InboundCallTracker(
 
     private sealed record TrackedCall(
         CallLifecycle Status,
+        string? RawStatus,
         long? CallId,
         DateTime? EstablishedAt);
 

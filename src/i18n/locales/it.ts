@@ -88,6 +88,10 @@ const it = {
       lookupCase: 'Cerca pratica',
       ignore: 'Ignora',
     },
+    callBanner: {
+      outgoing: 'Chiamata in uscita',
+      status: 'Stato',
+    },
     reminder: {
       agreed: '◆ Ricontatto concordato',
       mine: '◇ Mio ricontatto',
@@ -167,6 +171,9 @@ const it = {
   caseDetail: {
     loading: 'Caricamento pratica…',
     notFound: 'Pratica non trovata.',
+    wrapUpUnavailable:
+      'Impossibile aprire “Chiudi chiamata”: la pratica è chiusa o in lavorazione da un altro operatore.',
+    wrapUpCaseMissing: 'Impossibile aprire “Chiudi chiamata”: pratica non trovata.',
     backToQueue: 'Torna alla coda di lavoro',
     back: '← Coda di lavoro',
     readOnly: 'Sola lettura',

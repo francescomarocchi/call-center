@@ -205,7 +205,8 @@ public sealed class OutboundCallService(
                                 type = "call-state",
                                 recordId,
                                 callId,
-                                status = activeStatus.ToString()
+                                status = activeStatus.ToString(),
+                                rawStatus = activeMatch.Status
                             },
                             timeout.Token);
                     }
@@ -261,7 +262,10 @@ public sealed class OutboundCallService(
                             type = "call-state",
                             recordId,
                             callId,
-                            status = status.ToString()
+                            status = status.ToString(),
+                            rawStatus = participants
+                                .Select(x => x.Status)
+                                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
                         },
                         timeout.Token);
                 }

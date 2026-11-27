@@ -90,6 +90,10 @@ const en: Translation = {
       lookupCase: 'Find case',
       ignore: 'Ignore',
     },
+    callBanner: {
+      outgoing: 'Outgoing call',
+      status: 'Status',
+    },
     reminder: {
       agreed: '◆ Agreed callback',
       mine: '◇ My callback',
@@ -169,6 +173,9 @@ const en: Translation = {
   caseDetail: {
     loading: 'Loading case…',
     notFound: 'Case not found.',
+    wrapUpUnavailable:
+      'Cannot open “Close call”: the case is closed or in progress by another operator.',
+    wrapUpCaseMissing: 'Cannot open “Close call”: case not found.',
     backToQueue: 'Back to work queue',
     back: '← Work queue',
     readOnly: 'Read-only',

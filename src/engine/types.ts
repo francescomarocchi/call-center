@@ -86,6 +86,7 @@ export type IncomingCall = {
   callerName: string;
   did: string;
   status: string;
+  rawStatus?: string | null;
   atUtc: string;
   caseId: number | null;
   externalRef: string | null;
@@ -146,6 +147,7 @@ export type OutboundCall = {
   phone: string;
   extension: string;
   status: string;
+  rawStatus?: string | null;
   startedAtUtc: string;
 };
 

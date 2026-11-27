@@ -1474,11 +1474,12 @@ select {
 }
 
 
-/* --- incoming call / unknown caller (4, 15, 16) ------------------------- */
+/* --- active call banner (incoming/outgoing) ----------------------------- */
 
-.cc-incoming-strip {
+.cc-call-banner {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
   margin-bottom: 16px;
   padding: 10px 14px;
@@ -1488,25 +1489,46 @@ select {
   color: var(--cc-info);
 }
 
-.cc-incoming-strip .cc-dot {
+.cc-call-banner.is-outbound {
+  border-color: var(--cc-primary);
+  background: var(--cc-chip-bg);
+  color: var(--cc-text);
+}
+
+.cc-call-banner .cc-dot {
   width: 8px;
   height: 8px;
   flex: 0 0 auto;
 }
 
-.cc-incoming-main {
+.cc-call-banner-main {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
 
-.cc-incoming-main span {
+.cc-call-banner-main span {
   font-size: 12px;
   opacity: 0.85;
 }
 
-.cc-incoming-actions {
+.cc-call-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 12px;
+}
+
+.cc-call-status strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-call-banner-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1514,7 +1536,7 @@ select {
   flex: 0 0 auto;
 }
 
-.cc-incoming-actions .cc-primary {
+.cc-call-banner-actions .cc-primary {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -1639,11 +1661,7 @@ select {
 }
 
 @media (max-width: 620px) {
-  .cc-incoming-strip {
-    flex-wrap: wrap;
-  }
-
-  .cc-incoming-actions {
+  .cc-call-banner-actions {
     margin-left: 0;
     width: 100%;
   }

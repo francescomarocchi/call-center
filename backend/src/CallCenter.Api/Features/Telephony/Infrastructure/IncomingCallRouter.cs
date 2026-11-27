@@ -352,7 +352,8 @@ public sealed class IncomingCallRouter(
                         type = "call-state",
                         participantId = routed.IncomingParticipantId,
                         callId = routed.CallId,
-                        status = effectiveStatus
+                        status = effectiveStatus,
+                        rawStatus = effectiveStatus
                     },
                     ct);
             }

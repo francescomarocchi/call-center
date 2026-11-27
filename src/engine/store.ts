@@ -20,6 +20,7 @@ type RealtimeMessage = {
   type?: string;
   me?: Me;
   status?: unknown;
+  rawStatus?: unknown;
   call?: unknown;
   participantId?: number;
   interactionId?: string;
@@ -40,6 +41,14 @@ type RealtimeMessage = {
   error?: string;
 };
 
+export type PendingWrapUp = {
+  caseId: number;
+  callId: number | null;
+  direction: 'Inbound' | 'Outbound';
+  phone: string;
+  endedAtUtc: string;
+};
+
 type EngineState = {
   token: string | null;
   me: Me | null;
@@ -53,6 +62,8 @@ type EngineState = {
   incomingCall: IncomingCall | null;
   outboundCall: OutboundCall | null;
   routingAlert: RoutingAlert | null;
+  pendingWrapUp: PendingWrapUp | null;
+  endedCallKeys: string[];
   callsRevision: number;
   companyRevision: number;
   theme: Theme;
@@ -72,6 +83,7 @@ type EngineState = {
   startOutbound: (caseItem: CaseItem) => Promise<void>;
   linkCallCase: (caseId: number) => Promise<void>;
   clearError: () => void;
+  clearPendingWrapUp: () => void;
   setSocketStatus: (status: SocketStatus) => void;
   handleRealtimeMessage: (message: unknown) => void;
   dismissAlert: () => void;
@@ -92,6 +104,8 @@ export const useEngineStore = create<EngineState>((set, get) => ({
   incomingCall: null,
   outboundCall: null,
   routingAlert: null,
+  pendingWrapUp: null,
+  endedCallKeys: [],
   callsRevision: 0,
   companyRevision: 0,
   theme: getTheme(),
@@ -150,6 +164,8 @@ export const useEngineStore = create<EngineState>((set, get) => ({
       incomingCall: null,
       outboundCall: null,
       routingAlert: null,
+      pendingWrapUp: null,
+      endedCallKeys: [],
       prompt: null,
       promptBusy: false,
       promptError: null,
@@ -238,6 +254,8 @@ export const useEngineStore = create<EngineState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 
+  clearPendingWrapUp: () => set({ pendingWrapUp: null }),
+
   linkCallCase: async (caseId) => {
     const incoming = get().incomingCall;
     if (!incoming || typeof incoming.recordId !== 'number') {
@@ -308,6 +326,11 @@ export const useEngineStore = create<EngineState>((set, get) => ({
           break;
         }
 
+        const rawStatus =
+          typeof message.rawStatus === 'string' && message.rawStatus
+            ? message.rawStatus
+            : null;
+
         // Every transition must refresh the server-rendered call tables.
         // This was missing, so rows only changed on call-ended.
         set({ callsRevision: get().callsRevision + 1 });
@@ -319,14 +342,26 @@ export const useEngineStore = create<EngineState>((set, get) => ({
             (message.interactionId !== undefined && message.interactionId === incoming.interactionId));
 
         if (matchesIncoming) {
-          set({ incomingCall: { ...incoming, status: callStatus } });
+          set({
+            incomingCall: {
+              ...incoming,
+              status: callStatus,
+              ...(rawStatus ? { rawStatus } : {}),
+            },
+          });
           break;
         }
 
         if (message.recordId !== undefined) {
           const outbound = get().outboundCall;
           if (outbound && outbound.recordId === message.recordId) {
-            set({ outboundCall: { ...outbound, status: callStatus } });
+            set({
+              outboundCall: {
+                ...outbound,
+                status: callStatus,
+                ...(rawStatus ? { rawStatus } : {}),
+              },
+            });
           }
         }
         break;
@@ -380,12 +415,60 @@ export const useEngineStore = create<EngineState>((set, get) => ({
           incoming !== null &&
           ((message.participantId !== undefined && incoming.participantId === message.participantId) ||
             (message.interactionId !== undefined && incoming.interactionId === message.interactionId));
+        const matchesOutbound =
+          outbound !== null &&
+          message.recordId !== undefined &&
+          outbound.recordId === message.recordId;
 
-        if (matchesIncoming) {
+        // The backend can emit more than one call-ended frame for the same
+        // interaction (tracker, router, operator hangup). Keep all seen
+        // identifiers so the wrap-up popup opens at most once.
+        const eventKeys: string[] = [];
+        if (typeof message.recordId === 'number') {
+          eventKeys.push(`record:${message.recordId}`);
+        }
+        if (typeof message.interactionId === 'string') {
+          eventKeys.push(`interaction:${message.interactionId}`);
+        }
+        if (typeof message.participantId === 'number') {
+          eventKeys.push(`participant:${message.participantId}`);
+        }
+        const alreadyHandled = eventKeys.some((key) => get().endedCallKeys.includes(key));
+        let pending: PendingWrapUp | null = null;
+
+        if (matchesIncoming && incoming) {
+          const caseId = message.caseId ?? incoming.caseId;
+          if (caseId !== null && !alreadyHandled) {
+            pending = {
+              caseId,
+              callId: message.recordId ?? incoming.recordId,
+              direction: 'Inbound',
+              phone: incoming.phone,
+              endedAtUtc: message.atUtc ?? new Date().toISOString(),
+            };
+          }
           next.incomingCall = null;
         }
-        if (outbound && message.recordId !== undefined && outbound.recordId === message.recordId) {
+
+        if (matchesOutbound && outbound) {
+          const caseId = outbound.caseId > 0 ? outbound.caseId : null;
+          if (caseId !== null && !alreadyHandled) {
+            pending = {
+              caseId,
+              callId: message.recordId ?? outbound.recordId,
+              direction: 'Outbound',
+              phone: outbound.phone,
+              endedAtUtc: message.atUtc ?? new Date().toISOString(),
+            };
+          }
           next.outboundCall = null;
+        }
+
+        if (eventKeys.length > 0) {
+          next.endedCallKeys = [...get().endedCallKeys, ...eventKeys].slice(-50);
+        }
+        if (pending) {
+          next.pendingWrapUp = pending;
         }
 
         set(next);
