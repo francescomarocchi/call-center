@@ -1,10 +1,11 @@
 import axios from 'axios';
 import i18n from '../i18n';
 import { engineConfig, isDevAuth } from './config';
+import { API_LONG_TIMEOUT_MS, API_TIMEOUT_MS } from './constants';
 import { getToken } from './session';
 import type { CallRecord, CaseNote, CaseItem, CallWindow, Insurance, Me } from './types';
 
-const http = axios.create({ baseURL: '/api', timeout: 15000 });
+const http = axios.create({ baseURL: '/api', timeout: API_TIMEOUT_MS });
 
 http.interceptors.request.use((config) => {
   const token = getToken();
@@ -108,6 +109,18 @@ export type AppSettings = {
   callWindowTimeZone: string;
   defaultMaxAttempts: number;
   callbackReminderMinutes: number;
+  callbackWarningMinutes: number;
+  callbackUrgentMinutes: number;
+  callbackBannerRefreshSeconds: number;
+  callbackReminderRefreshSeconds: number;
+  agendaRefreshSeconds: number;
+  callbackListHorizonHours: number;
+  callbackListLimit: number;
+  listPageSize: number;
+  listMaxPageSize: number;
+  caseSearchMinChars: number;
+  caseSearchLimit: number;
+  caseNotesLimit: number;
   insurances: SettingsInsurance[];
   updatedAtUtc: string;
   updatedByName: string | null;
@@ -120,6 +133,18 @@ export type UpdateSettingsPayload = {
   callWindowTimeZone: string;
   defaultMaxAttempts: number;
   callbackReminderMinutes: number;
+  callbackWarningMinutes: number;
+  callbackUrgentMinutes: number;
+  callbackBannerRefreshSeconds: number;
+  callbackReminderRefreshSeconds: number;
+  agendaRefreshSeconds: number;
+  callbackListHorizonHours: number;
+  callbackListLimit: number;
+  listPageSize: number;
+  listMaxPageSize: number;
+  caseSearchMinChars: number;
+  caseSearchLimit: number;
+  caseNotesLimit: number;
   insurances: Array<{ id: number; contactPhone: string | null }>;
 };
 
@@ -143,6 +168,33 @@ export async function lookupCases(query: string): Promise<CaseItem[]> {
 export async function listCallbacks(): Promise<CaseItem[]> {
   const { data } = await http.get<CaseItem[]>('/cases/callbacks');
   return data;
+}
+
+export async function listAgenda(): Promise<CaseItem[]> {
+  const { data } = await http.get<CaseItem[]>('/cases/agenda');
+  return data;
+}
+
+export type UpdateCallbackPayload = {
+  kind: 'Agreed' | 'Mine';
+  callbackAtUtc: string;
+  note?: string | null;
+};
+
+export async function updateCallback(
+  caseId: number,
+  callbackId: number,
+  payload: UpdateCallbackPayload,
+): Promise<CaseItem> {
+  const { data } = await http.put<CaseItem>(
+    `/cases/${caseId}/callbacks/${callbackId}`,
+    payload,
+  );
+  return data;
+}
+
+export async function deleteCallback(caseId: number, callbackId: number): Promise<void> {
+  await http.delete(`/cases/${caseId}/callbacks/${callbackId}`);
 }
 
 export async function nextCase(): Promise<CaseItem> {
@@ -171,6 +223,7 @@ export type WrapUpPayload = {
   outcome?: WrapUpOutcome | null;
   outcomeSubstate?: string | null;
   callbackAtUtc?: string | null;
+  callbackNote?: string | null;
   appointmentAtUtc?: string | null;
   claimNumber?: string | null;
   callId?: number | null;
@@ -231,7 +284,7 @@ export async function startOutbound(caseId: number): Promise<{ id: number; phone
   const { data } = await http.post<{ id: number; phone: string; extension: string }>(
     '/calls/outbound',
     { caseId },
-    { timeout: 30_000 },
+    { timeout: API_LONG_TIMEOUT_MS },
   );
   return data;
 }

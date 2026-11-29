@@ -2,6 +2,7 @@ using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,11 +41,26 @@ public static class DbSeeder
             db.AppSettings.Add(new AppSettings
             {
                 CallWindowEnabled = true,
-                CallWindowStartHour = configuration.GetValue("CallWindow:StartHour", 9),
-                CallWindowEndHour = configuration.GetValue("CallWindow:EndHour", 20),
-                CallWindowTimeZone = configuration["CallWindow:TimeZone"] ?? "Europe/Rome",
-                DefaultMaxAttempts = 5,
-                CallbackReminderMinutes = 5,
+                CallWindowStartHour = configuration.GetValue(
+                    "CallWindow:StartHour", AppDefaults.CallWindowStartHour),
+                CallWindowEndHour = configuration.GetValue(
+                    "CallWindow:EndHour", AppDefaults.CallWindowEndHour),
+                CallWindowTimeZone =
+                    configuration["CallWindow:TimeZone"] ?? AppDefaults.CallWindowTimeZone,
+                DefaultMaxAttempts = AppDefaults.MaxAttempts,
+                CallbackReminderMinutes = AppDefaults.CallbackReminderMinutes,
+                CallbackWarningMinutes = AppDefaults.CallbackWarningMinutes,
+                CallbackUrgentMinutes = AppDefaults.CallbackUrgentMinutes,
+                CallbackBannerRefreshSeconds = AppDefaults.CallbackBannerRefreshSeconds,
+                CallbackReminderRefreshSeconds = AppDefaults.CallbackReminderRefreshSeconds,
+                AgendaRefreshSeconds = AppDefaults.AgendaRefreshSeconds,
+                CallbackListHorizonHours = AppDefaults.CallbackListHorizonHours,
+                CallbackListLimit = AppDefaults.CallbackListLimit,
+                ListPageSize = AppDefaults.ListPageSize,
+                ListMaxPageSize = AppDefaults.ListMaxPageSize,
+                CaseSearchMinChars = AppDefaults.CaseSearchMinChars,
+                CaseSearchLimit = AppDefaults.CaseSearchLimit,
+                CaseNotesLimit = AppDefaults.CaseNotesLimit,
                 UpdatedAtUtc = DateTime.UtcNow,
             });
             await db.SaveChangesAsync();
@@ -180,8 +196,13 @@ public static class DbSeeder
             cases[3].ClaimType = "RCA";
             cases[3].AttemptCount = 1;
             cases[3].DueAtUtc = tomorrow;
-            cases[3].CallbackAtUtc = today.AddHours(16);
-            cases[3].CallbackKind = CallbackKind.Mine;
+            cases[3].Callbacks.Add(new CaseCallback
+            {
+                Kind = CallbackKind.Mine,
+                CallbackAtUtc = today.AddHours(16),
+                CreatedByOperatorId = devOperator.Id,
+                CreatedAtUtc = now,
+            });
             cases[3].WorkshopName = "Carrozzeria Carsafe";
             cases[3].WorkshopDistanceKm = 9;
 
@@ -220,8 +241,13 @@ public static class DbSeeder
             cases[7].ClaimType = "RCA";
             cases[7].AttemptCount = 0;
             cases[7].DueAtUtc = today.AddHours(11.5);
-            cases[7].CallbackAtUtc = today.AddHours(11.5);
-            cases[7].CallbackKind = CallbackKind.Agreed;
+            cases[7].Callbacks.Add(new CaseCallback
+            {
+                Kind = CallbackKind.Agreed,
+                CallbackAtUtc = today.AddHours(11.5),
+                CreatedByOperatorId = devOperator.Id,
+                CreatedAtUtc = now,
+            });
             cases[7].WorkshopName = "Carrozzeria Carsafe";
             cases[7].WorkshopDistanceKm = 6;
 

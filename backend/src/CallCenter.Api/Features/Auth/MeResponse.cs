@@ -2,6 +2,7 @@ using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Auth;
@@ -18,6 +19,12 @@ public sealed record MeResponse(
     InsuranceRef Insurance,
     CallWindowRef CallWindow,
     int CallbackReminderMinutes,
+    int CallbackWarningMinutes,
+    int CallbackUrgentMinutes,
+    int CallbackBannerRefreshSeconds,
+    int CallbackReminderRefreshSeconds,
+    int AgendaRefreshSeconds,
+    int CaseSearchMinChars,
     bool IsActive)
 {
     public static async Task<MeResponse> CreateAsync(
@@ -43,10 +50,16 @@ public sealed record MeResponse(
             new InsuranceRef(op.Insurance.Id, op.Insurance.Code, op.Insurance.Name, op.Insurance.ContactPhone),
             new CallWindowRef(
                 settings?.CallWindowEnabled ?? true,
-                settings?.CallWindowStartHour ?? 9,
-                settings?.CallWindowEndHour ?? 20,
-                settings?.CallWindowTimeZone ?? "Europe/Rome"),
-            settings?.CallbackReminderMinutes ?? 5,
+                settings?.CallWindowStartHour ?? AppDefaults.CallWindowStartHour,
+                settings?.CallWindowEndHour ?? AppDefaults.CallWindowEndHour,
+                settings?.CallWindowTimeZone ?? AppDefaults.CallWindowTimeZone),
+            settings?.CallbackReminderMinutes ?? AppDefaults.CallbackReminderMinutes,
+            settings?.CallbackWarningMinutes ?? AppDefaults.CallbackWarningMinutes,
+            settings?.CallbackUrgentMinutes ?? AppDefaults.CallbackUrgentMinutes,
+            settings?.CallbackBannerRefreshSeconds ?? AppDefaults.CallbackBannerRefreshSeconds,
+            settings?.CallbackReminderRefreshSeconds ?? AppDefaults.CallbackReminderRefreshSeconds,
+            settings?.AgendaRefreshSeconds ?? AppDefaults.AgendaRefreshSeconds,
+            settings?.CaseSearchMinChars ?? AppDefaults.CaseSearchMinChars,
             op.IsActive);
     }
 }

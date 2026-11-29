@@ -6,6 +6,7 @@ using CallCenter.Api.Features.Prompts;
 using CallCenter.Api.Features.Settings;
 using CallCenter.Api.Features.Telephony;
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Prompts.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
@@ -35,8 +36,10 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 var connectionString = builder.Configuration.GetConnectionString("MySql")
     ?? throw new InvalidOperationException("ConnectionStrings:MySql is required.");
 
+var serverVersion = builder.Configuration["Database:ServerVersion"]
+    ?? AppDefaults.MySqlServerVersion;
 builder.Services.AddDbContext<CallCenterDbContext>(options =>
-    options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 4, 0)))
+    options.UseMySql(connectionString, new MySqlServerVersion(Version.Parse(serverVersion)))
         .UseSnakeCaseNamingConvention());
 
 builder.Services.Configure<TelephonyOptions>(
@@ -170,12 +173,15 @@ api.MapGet("/cases", ListCases.Handle);
 api.MapGet("/cases/{id:int}", GetCase.Handle);
 api.MapPost("/cases", CreateCase.Handle);
 api.MapGet("/cases/callbacks", ListCallbacks.Handle);
+api.MapGet("/cases/agenda", ListAgenda.Handle);
 api.MapGet("/cases/lookup", SearchCases.Handle);
 api.MapPost("/cases/next", NextCase.Handle);
 api.MapPost("/cases/{id:int}/assignment", AssignCase.Handle);
 api.MapPost("/cases/{id:int}/open", OpenCase.Handle);
 api.MapPost("/cases/{id:int}/release", ReleaseCase.Handle);
 api.MapPost("/cases/{id:int}/wrap-up", WrapUpCase.Handle);
+api.MapPut("/cases/{id:int}/callbacks/{callbackId:long}", ManageCaseCallback.Update);
+api.MapDelete("/cases/{id:int}/callbacks/{callbackId:long}", ManageCaseCallback.Delete);
 api.MapPost("/cases/{id:int}/claim-number", SetClaimNumber.Handle);
 api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
 api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
@@ -203,7 +209,12 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
 
-    const int maxAttempts = 15;
+    var maxAttempts = app.Configuration.GetValue(
+        "Database:MigrationMaxAttempts",
+        AppLimits.DefaultMigrationMaxAttempts);
+    var retrySeconds = app.Configuration.GetValue(
+        "Database:MigrationRetrySeconds",
+        AppLimits.DefaultMigrationRetrySeconds);
     for (var attempt = 1; attempt <= maxAttempts; attempt++)
     {
         try
@@ -213,8 +224,13 @@ static async Task InitializeDatabaseAsync(WebApplication app)
         }
         catch (Exception ex) when (attempt < maxAttempts)
         {
-            logger.LogWarning(ex, "Database not ready (attempt {Attempt}/{Max}). Retrying in 2s.", attempt, maxAttempts);
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            logger.LogWarning(
+                ex,
+                "Database not ready (attempt {Attempt}/{Max}). Retrying in {Seconds}s.",
+                attempt,
+                maxAttempts,
+                retrySeconds);
+            await Task.Delay(TimeSpan.FromSeconds(retrySeconds));
         }
     }
 

@@ -4,10 +4,11 @@ import { getLocale } from '../i18n';
 import { errorMessage, getSettings, updateSettings } from './api';
 import type { AppSettings, UpdateSettingsPayload } from './api';
 import { currentHourInTimeZone } from './callWindow';
+import { MAX_PHONE_LENGTH, SETTINGS_LIMITS } from './constants';
 import { formatDateTime } from './labels';
 import { useEngineStore } from './store';
 
-const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
+const HOURS = Array.from({ length: SETTINGS_LIMITS.hoursInDay + 1 }, (_, hour) => hour);
 const TIME_ZONES = [
   'Europe/Rome',
   'Europe/London',
@@ -81,12 +82,67 @@ export function SettingsScreen() {
       setError(t('settings.validation.endHour'));
       return;
     }
-    if (settings.defaultMaxAttempts < 1 || settings.defaultMaxAttempts > 20) {
+    if (
+      settings.defaultMaxAttempts < SETTINGS_LIMITS.maxAttemptsMin ||
+      settings.defaultMaxAttempts > SETTINGS_LIMITS.maxAttemptsMax
+    ) {
       setError(t('settings.validation.attempts'));
       return;
     }
-    if (settings.callbackReminderMinutes < 0 || settings.callbackReminderMinutes > 120) {
+    if (
+      settings.callbackReminderMinutes < SETTINGS_LIMITS.reminderMinutesMin ||
+      settings.callbackReminderMinutes > SETTINGS_LIMITS.reminderMinutesMax
+    ) {
       setError(t('settings.validation.reminder'));
+      return;
+    }
+    if (
+      settings.callbackWarningMinutes < SETTINGS_LIMITS.thresholdMinutesMin ||
+      settings.callbackWarningMinutes > SETTINGS_LIMITS.thresholdMinutesMax
+    ) {
+      setError(t('settings.validation.warningMinutes'));
+      return;
+    }
+    if (
+      settings.callbackUrgentMinutes < SETTINGS_LIMITS.thresholdMinutesMin ||
+      settings.callbackUrgentMinutes > SETTINGS_LIMITS.thresholdMinutesMax
+    ) {
+      setError(t('settings.validation.urgentMinutes'));
+      return;
+    }
+    if (settings.callbackUrgentMinutes > settings.callbackWarningMinutes) {
+      setError(t('settings.validation.urgentBeforeWarning'));
+      return;
+    }
+    if (
+      settings.callbackBannerRefreshSeconds < SETTINGS_LIMITS.refreshSecondsMin ||
+      settings.callbackBannerRefreshSeconds > SETTINGS_LIMITS.refreshSecondsMax ||
+      settings.callbackReminderRefreshSeconds < SETTINGS_LIMITS.refreshSecondsMin ||
+      settings.callbackReminderRefreshSeconds > SETTINGS_LIMITS.refreshSecondsMax ||
+      settings.agendaRefreshSeconds < SETTINGS_LIMITS.refreshSecondsMin ||
+      settings.agendaRefreshSeconds > SETTINGS_LIMITS.refreshSecondsMax
+    ) {
+      setError(t('settings.validation.refreshSeconds'));
+      return;
+    }
+    if (
+      settings.callbackListHorizonHours < SETTINGS_LIMITS.horizonHoursMin ||
+      settings.callbackListHorizonHours > SETTINGS_LIMITS.horizonHoursMax ||
+      settings.callbackListLimit < SETTINGS_LIMITS.callbackListLimitMin ||
+      settings.callbackListLimit > SETTINGS_LIMITS.callbackListLimitMax ||
+      settings.listPageSize < SETTINGS_LIMITS.pageSizeMin ||
+      settings.listPageSize > SETTINGS_LIMITS.pageSizeMax ||
+      settings.listMaxPageSize < SETTINGS_LIMITS.pageSizeMin ||
+      settings.listMaxPageSize > SETTINGS_LIMITS.pageSizeMax ||
+      settings.listPageSize > settings.listMaxPageSize ||
+      settings.caseSearchMinChars < SETTINGS_LIMITS.searchMinCharsMin ||
+      settings.caseSearchMinChars > SETTINGS_LIMITS.searchMinCharsMax ||
+      settings.caseSearchLimit < SETTINGS_LIMITS.searchLimitMin ||
+      settings.caseSearchLimit > SETTINGS_LIMITS.searchLimitMax ||
+      settings.caseNotesLimit < SETTINGS_LIMITS.notesLimitMin ||
+      settings.caseNotesLimit > SETTINGS_LIMITS.notesLimitMax
+    ) {
+      setError(t('settings.validation.lists'));
       return;
     }
     if (!settings.callWindowTimeZone.trim()) {
@@ -105,6 +161,18 @@ export function SettingsScreen() {
       callWindowTimeZone: settings.callWindowTimeZone.trim(),
       defaultMaxAttempts: settings.defaultMaxAttempts,
       callbackReminderMinutes: settings.callbackReminderMinutes,
+      callbackWarningMinutes: settings.callbackWarningMinutes,
+      callbackUrgentMinutes: settings.callbackUrgentMinutes,
+      callbackBannerRefreshSeconds: settings.callbackBannerRefreshSeconds,
+      callbackReminderRefreshSeconds: settings.callbackReminderRefreshSeconds,
+      agendaRefreshSeconds: settings.agendaRefreshSeconds,
+      callbackListHorizonHours: settings.callbackListHorizonHours,
+      callbackListLimit: settings.callbackListLimit,
+      listPageSize: settings.listPageSize,
+      listMaxPageSize: settings.listMaxPageSize,
+      caseSearchMinChars: settings.caseSearchMinChars,
+      caseSearchLimit: settings.caseSearchLimit,
+      caseNotesLimit: settings.caseNotesLimit,
       insurances: settings.insurances.map((item) => ({
         id: item.id,
         contactPhone: item.contactPhone?.trim() || null,
@@ -283,8 +351,8 @@ export function SettingsScreen() {
               <span>{t('settings.retries.maxAttempts')}</span>
               <input
                 type="number"
-                min={1}
-                max={20}
+                min={SETTINGS_LIMITS.maxAttemptsMin}
+                max={SETTINGS_LIMITS.maxAttemptsMax}
                 value={settings.defaultMaxAttempts}
                 onChange={(event) =>
                   patch({ defaultMaxAttempts: Number(event.target.value) })
@@ -296,8 +364,8 @@ export function SettingsScreen() {
               <span>{t('settings.retries.reminderMinutes')}</span>
               <input
                 type="number"
-                min={0}
-                max={120}
+                min={SETTINGS_LIMITS.reminderMinutesMin}
+                max={SETTINGS_LIMITS.reminderMinutesMax}
                 value={settings.callbackReminderMinutes}
                 onChange={(event) =>
                   patch({ callbackReminderMinutes: Number(event.target.value) })
@@ -306,6 +374,180 @@ export function SettingsScreen() {
             </label>
           </div>
           <p className="cc-muted cc-small-text">{t('settings.retries.hint')}</p>
+        </section>
+
+        <section className="cc-card cc-settings-card">
+          <h2>{t('settings.callbackColors.title')}</h2>
+          <div className="cc-settings-grid">
+            <label className="cc-field">
+              <span>{t('settings.callbackColors.warning')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.thresholdMinutesMin}
+                max={SETTINGS_LIMITS.thresholdMinutesMax}
+                value={settings.callbackWarningMinutes}
+                onChange={(event) =>
+                  patch({ callbackWarningMinutes: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.callbackColors.urgent')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.thresholdMinutesMin}
+                max={SETTINGS_LIMITS.thresholdMinutesMax}
+                value={settings.callbackUrgentMinutes}
+                onChange={(event) =>
+                  patch({ callbackUrgentMinutes: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <p className="cc-muted cc-small-text">{t('settings.callbackColors.hint')}</p>
+        </section>
+
+        <section className="cc-card cc-settings-card">
+          <h2>{t('settings.refresh.title')}</h2>
+          <div className="cc-settings-grid">
+            <label className="cc-field">
+              <span>{t('settings.refresh.banners')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.refreshSecondsMin}
+                max={SETTINGS_LIMITS.refreshSecondsMax}
+                value={settings.callbackBannerRefreshSeconds}
+                onChange={(event) =>
+                  patch({ callbackBannerRefreshSeconds: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.refresh.reminder')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.refreshSecondsMin}
+                max={SETTINGS_LIMITS.refreshSecondsMax}
+                value={settings.callbackReminderRefreshSeconds}
+                onChange={(event) =>
+                  patch({ callbackReminderRefreshSeconds: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.refresh.agenda')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.refreshSecondsMin}
+                max={SETTINGS_LIMITS.refreshSecondsMax}
+                value={settings.agendaRefreshSeconds}
+                onChange={(event) =>
+                  patch({ agendaRefreshSeconds: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <p className="cc-muted cc-small-text">{t('settings.refresh.hint')}</p>
+        </section>
+
+        <section className="cc-card cc-settings-card">
+          <h2>{t('settings.lists.title')}</h2>
+          <div className="cc-settings-grid">
+            <label className="cc-field">
+              <span>{t('settings.lists.callbackHorizon')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.horizonHoursMin}
+                max={SETTINGS_LIMITS.horizonHoursMax}
+                value={settings.callbackListHorizonHours}
+                onChange={(event) =>
+                  patch({ callbackListHorizonHours: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.callbackLimit')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.callbackListLimitMin}
+                max={SETTINGS_LIMITS.callbackListLimitMax}
+                value={settings.callbackListLimit}
+                onChange={(event) =>
+                  patch({ callbackListLimit: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.pageSize')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.pageSizeMin}
+                max={SETTINGS_LIMITS.pageSizeMax}
+                value={settings.listPageSize}
+                onChange={(event) =>
+                  patch({ listPageSize: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.maxPageSize')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.pageSizeMin}
+                max={SETTINGS_LIMITS.pageSizeMax}
+                value={settings.listMaxPageSize}
+                onChange={(event) =>
+                  patch({ listMaxPageSize: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.searchMinChars')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.searchMinCharsMin}
+                max={SETTINGS_LIMITS.searchMinCharsMax}
+                value={settings.caseSearchMinChars}
+                onChange={(event) =>
+                  patch({ caseSearchMinChars: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.searchLimit')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.searchLimitMin}
+                max={SETTINGS_LIMITS.searchLimitMax}
+                value={settings.caseSearchLimit}
+                onChange={(event) =>
+                  patch({ caseSearchLimit: Number(event.target.value) })
+                }
+              />
+            </label>
+
+            <label className="cc-field">
+              <span>{t('settings.lists.notesLimit')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.notesLimitMin}
+                max={SETTINGS_LIMITS.notesLimitMax}
+                value={settings.caseNotesLimit}
+                onChange={(event) =>
+                  patch({ caseNotesLimit: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <p className="cc-muted cc-small-text">{t('settings.lists.hint')}</p>
         </section>
 
         <section className="cc-card cc-settings-card">
@@ -331,7 +573,7 @@ export function SettingsScreen() {
                       value={insurance.contactPhone ?? ''}
                       onChange={(event) => patchPhone(insurance.id, event.target.value)}
                       placeholder={t('settings.insurances.phonePlaceholder')}
-                      maxLength={32}
+                      maxLength={MAX_PHONE_LENGTH}
                     />
                   </td>
                 </tr>

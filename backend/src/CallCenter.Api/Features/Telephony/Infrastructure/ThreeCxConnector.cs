@@ -93,7 +93,9 @@ public sealed class ThreeCxConnector(
                         break;
                     }
 
-                    var delay = TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(attempt, 5))));
+                    var delay = TimeSpan.FromSeconds(Math.Min(
+                        telephony.ReconnectMaxDelaySeconds,
+                        Math.Pow(2, Math.Min(attempt, telephony.ReconnectMaxExponent))));
                     attempt++;
                     logger.LogInformation("Reconnecting to 3CX in {Delay}s.", delay.TotalSeconds);
 

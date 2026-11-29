@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, listCallbacks, nextCase } from './api';
 import type { CaseQueue } from './api';
+import { callbackUrgency, nearestCallbacks, thresholdsFromMe } from './callbackUrgency';
+import {
+  CLOCK_TICK_MS,
+  DEFAULT_CALLBACK_REFRESH_SECONDS,
+  MIN_REFRESH_SECONDS,
+  SEARCH_DEBOUNCE_MS,
+} from './constants';
 import {
   callbackHint,
   caseStateLabel,
@@ -43,6 +50,8 @@ const FILTERS: Array<{ id: CaseQueue; labelKey: string; hintKey: string; archive
   },
 ];
 
+const QUEUE_COLUMNS = 10;
+
 const PRIORITY_SYMBOL: Record<string, string> = {
   High: '▲',
   Normal: '■',
@@ -78,11 +87,19 @@ export function CasesScreen() {
   const [callbacks, setCallbacks] = useState<CaseItem[]>([]);
   const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const thresholds = useMemo(() => thresholdsFromMe(me), [me]);
+  const bannerRefreshMs =
+    Math.max(
+      MIN_REFRESH_SECONDS,
+      me?.callbackBannerRefreshSeconds ?? DEFAULT_CALLBACK_REFRESH_SECONDS,
+    ) * 1000;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadCases({ queue, search });
-    }, 250);
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
   }, [queue, search, loadCases, companyRevision]);
@@ -94,6 +111,7 @@ export function CasesScreen() {
         .then((items) => {
           if (active) {
             setCallbacks(items);
+            setNow(Date.now());
           }
         })
         .catch(() => {
@@ -102,12 +120,25 @@ export function CasesScreen() {
     };
 
     load();
-    const timer = window.setInterval(load, 60_000);
+    const timer = window.setInterval(load, bannerRefreshMs);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [companyRevision]);
+  }, [companyRevision, bannerRefreshMs]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const topCallbacks = useMemo(
+    () =>
+      nearestCallbacks(callbacks).filter(
+        (item) => callbackUrgency(item.callbackAtUtc, now, thresholds) !== 'calm',
+      ),
+    [callbacks, now, thresholds],
+  );
 
   const mineCount = useMemo(
     () => cases.filter((item) => item.assignedOperatorId === me?.id).length,
@@ -173,10 +204,11 @@ export function CasesScreen() {
         </div>
       ) : null}
 
-      {callbacks.length > 0 ? (
+      {topCallbacks.length > 0 ? (
         <div className="cc-callbacks">
-          {callbacks.map((item) => {
+          {topCallbacks.map((item) => {
             const agreed = item.callbackKind === 'Agreed';
+            const urgency = callbackUrgency(item.callbackAtUtc, now, thresholds);
             return (
               <article
                 key={item.id}
@@ -192,6 +224,26 @@ export function CasesScreen() {
                   <span className="cc-callback-sub">
                     {item.lastName} {item.firstName} · {callbackHint(item.callbackAtUtc)}
                     {item.externalRef ? ` · ${item.externalRef}` : ''}
+                    {item.callbackNote ? ` · ${item.callbackNote}` : ''}
+                  </span>
+                  <span className={`cc-callback-urgency is-${urgency}`}>
+                    <span className="cc-callback-urgency-dot" aria-hidden="true" />
+                    {urgency === 'overdue' ? '! ' : ''}
+                    {t(
+                      urgency === 'overdue'
+                        ? 'queue.callback.overdue'
+                        : urgency === 'urgent'
+                          ? 'queue.callback.urgent'
+                          : urgency === 'soon'
+                            ? 'queue.callback.soon'
+                            : 'queue.callback.onTime',
+                      {
+                        minutes:
+                          urgency === 'urgent'
+                            ? thresholds.urgentMinutes
+                            : thresholds.warningMinutes,
+                      },
+                    )}
                   </span>
                 </div>
                 <a className="cc-secondary cc-small" href={`#/cases/${item.id}`}>
@@ -267,13 +319,13 @@ export function CasesScreen() {
           <tbody>
             {loadingCases ? (
               <tr>
-                <td colSpan={10} className="cc-empty">
+                <td colSpan={QUEUE_COLUMNS} className="cc-empty">
                   {t('common.loading')}
                 </td>
               </tr>
             ) : cases.length === 0 ? (
               <tr>
-                <td colSpan={10} className="cc-empty">
+                <td colSpan={QUEUE_COLUMNS} className="cc-empty">
                   {queue === 'all' ? (
                     <>
                       <strong>{t('queue.empty.allTitle')}</strong>

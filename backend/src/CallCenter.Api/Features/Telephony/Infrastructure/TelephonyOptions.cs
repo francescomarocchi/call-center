@@ -24,6 +24,12 @@ public sealed class TelephonyOptions
 
     public int RequestTimeoutMs { get; set; } = 15_000;
     public int TokenTimeoutMs { get; set; } = 10_000;
+    public int ConnectTimeoutMs { get; set; } = 15_000;
+    public int CloseTimeoutMs { get; set; } = 2_000;
+
+    /// <summary>Reconnect backoff starts at 2^0 seconds and is capped here.</summary>
+    public int ReconnectMaxDelaySeconds { get; set; } = 30;
+    public int ReconnectMaxExponent { get; set; } = 5;
 
     /// <summary>
     /// When false, the Call Control listener does not auto-route incoming

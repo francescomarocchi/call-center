@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,8 +8,6 @@ namespace CallCenter.Api.Features.Cases;
 
 public static class ListCaseNotes
 {
-    private const int MaxNotes = 500;
-
     public static async Task<IResult> Handle(
         int id,
         CallCenterDbContext db,
@@ -32,11 +31,17 @@ public static class ListCaseNotes
             return Results.NotFound();
         }
 
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var limit = Math.Clamp(
+            settings?.CaseNotesLimit ?? AppDefaults.CaseNotesLimit,
+            AppLimits.NotesLimitMinimum,
+            AppLimits.NotesLimitMaximum);
+
         var notes = await db.CaseNotes
             .AsNoTracking()
             .Where(x => x.CaseId == id)
             .OrderByDescending(x => x.CreatedAtUtc)
-            .Take(MaxNotes)
+            .Take(limit)
             .Select(CaseNoteProjection.Value)
             .ToListAsync(ct);
 

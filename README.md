@@ -85,14 +85,21 @@ The Docker Compose stack reads `.env`. The most important variables:
 | `PBX_CLIENT_ID`, `PBX_CLIENT_SECRET`, `PBX_SCOPE` | 3CX OAuth |
 | `PBX_EXTENSION` | Default/service extension |
 | `PBX_INCOMING_DID` | Only calls to this DID are considered; empty = all |
-| `PBX_APP_DN` | DN receiving incoming calls; defaults to the client id (`a21`) |
-| `PBX_INCOMING_DID`, `PBX_FALLBACK_EXTENSION` | Incoming routing settings |
+| `PBX_APP_DN` | DN receiving incoming calls; defaults to the client id |
+| `PBX_FALLBACK_EXTENSION` | Extension used when no operator can be resolved |
 | `PBX_AUTOROUTE` | `true`: Call Control routes; `false`: the PBX queue/script owns routing |
 | `TELEPHONY_ENABLED` | Start the 3CX connector |
-| `CallWindow:StartHour` / `EndHour` / `TimeZone` | Initial defaults for the outbound-call window. After the first startup they are editable from `#/settings` |
+| `PBX_REQUEST_TIMEOUT_MS`, `PBX_TOKEN_TIMEOUT_MS` | 3CX HTTP/auth timeouts |
+| `PBX_CONNECT_TIMEOUT_MS`, `PBX_CLOSE_TIMEOUT_MS` | Call Control WebSocket timeouts |
+| `PBX_RECONNECT_MAX_DELAY_SECONDS`, `PBX_RECONNECT_MAX_EXPONENT` | Reconnect backoff |
 | `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
+| `PROMPT_TIMEOUT_MS`, `PROMPT_MAX_TIMEOUT_MS`, `PROMPT_MAX_OPTIONS` | Prompt limits |
+| `PROMPT_CASE_SELECTION_TIMEOUT_MS` | Case picker timeout for ambiguous callers |
+| `CDR_INGESTION_*` | Post-call ingest interval, lookback, page size and page limit |
 | `AUTH_MODE` | `Dev` or `Cognito` |
 | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Compose MySQL credentials |
+| `DB_SERVER_VERSION`, `DB_MIGRATION_MAX_ATTEMPTS`, `DB_MIGRATION_RETRY_SECONDS` | Database startup and migration retry settings |
+| `SEED_ENABLED` | Insert the demo data on startup |
 | `VITE_AUTH_MODE` | `dev` or `cognito` |
 | `VITE_AUTH_API_URL` | Existing Auth API, used only in Cognito mode |
 | `VITE_DEV_USER` | Dev subject, default `dev-operator` |

@@ -23,13 +23,16 @@ services:
     build: ./backend
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__MySql: server=db;port=3306;database=callcenter;user=callcenter;password=${MYSQL_PASSWORD:-callcenter}
+      Database__ServerVersion: ${DB_SERVER_VERSION:-8.4.0}
+      Database__MigrationMaxAttempts: ${DB_MIGRATION_MAX_ATTEMPTS:-15}
+      Database__MigrationRetrySeconds: ${DB_MIGRATION_RETRY_SECONDS:-2}
       Auth__Mode: ${AUTH_MODE:-Dev}
       Cognito__Authority: ${COGNITO_AUTHORITY:-https://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_LdVIIgrJu}
       Cors__Origins__0: http://localhost:5173
       Cors__Origins__1: http://127.0.0.1:5173
-      Seed__Enabled: "true"
+      Seed__Enabled: ${SEED_ENABLED:-true}
       Telephony__Enabled: ${TELEPHONY_ENABLED:-true}
       Telephony__Host: ${PBX_HOST:-}
       Telephony__ClientId: ${PBX_CLIENT_ID:-}
@@ -41,14 +44,22 @@ services:
       Telephony__FallbackExtension: ${PBX_FALLBACK_EXTENSION:-}
       Telephony__RequestTimeoutMs: ${PBX_REQUEST_TIMEOUT_MS:-15000}
       Telephony__TokenTimeoutMs: ${PBX_TOKEN_TIMEOUT_MS:-10000}
+      Telephony__ConnectTimeoutMs: ${PBX_CONNECT_TIMEOUT_MS:-15000}
+      Telephony__CloseTimeoutMs: ${PBX_CLOSE_TIMEOUT_MS:-2000}
+      Telephony__ReconnectMaxDelaySeconds: ${PBX_RECONNECT_MAX_DELAY_SECONDS:-30}
+      Telephony__ReconnectMaxExponent: ${PBX_RECONNECT_MAX_EXPONENT:-5}
       Telephony__AutoRouteIncoming: ${PBX_AUTOROUTE:-true}
       Prompt__ApiToken: ${PROMPT_API_TOKEN:-}
       Prompt__DefaultTimeoutMs: ${PROMPT_TIMEOUT_MS:-30000}
       Prompt__MaxTimeoutMs: ${PROMPT_MAX_TIMEOUT_MS:-120000}
+      Prompt__MaxOptions: ${PROMPT_MAX_OPTIONS:-50}
+      Prompt__CaseSelectionTimeoutMs: ${PROMPT_CASE_SELECTION_TIMEOUT_MS:-60000}
       CdrIngestion__Enabled: ${CDR_INGESTION_ENABLED:-true}
       CdrIngestion__IntervalSeconds: ${CDR_INGESTION_INTERVAL_SECONDS:-120}
       CdrIngestion__InitialLookbackMinutes: ${CDR_INGESTION_INITIAL_LOOKBACK_MINUTES:-1440}
       CdrIngestion__LookbackMinutes: ${CDR_INGESTION_LOOKBACK_MINUTES:-15}
+      CdrIngestion__PageSize: ${CDR_INGESTION_PAGE_SIZE:-500}
+      CdrIngestion__MaxPages: ${CDR_INGESTION_MAX_PAGES:-40}
     depends_on:
       db:
         condition: service_healthy

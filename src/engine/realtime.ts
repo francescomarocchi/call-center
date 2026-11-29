@@ -1,4 +1,10 @@
 import { engineConfig, isDevAuth } from './config';
+import {
+  REALTIME_PING_INTERVAL_MS,
+  REALTIME_RECONNECT_BASE_DELAY_MS,
+  REALTIME_RECONNECT_MAX_DELAY_MS,
+  REALTIME_RECONNECT_MAX_EXPONENT,
+} from './constants';
 import { getToken } from './session';
 import type { SocketStatus } from './types';
 
@@ -46,7 +52,11 @@ function scheduleReconnect(): void {
     return;
   }
 
-  const delay = Math.min(10_000, 1_000 * 2 ** Math.min(attempts, 4));
+  const delay = Math.min(
+    REALTIME_RECONNECT_MAX_DELAY_MS,
+    REALTIME_RECONNECT_BASE_DELAY_MS *
+      2 ** Math.min(attempts, REALTIME_RECONNECT_MAX_EXPONENT),
+  );
   attempts += 1;
   reconnectTimer = window.setTimeout(connect, delay);
 }
@@ -68,7 +78,7 @@ function connect(): void {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'ping' }));
       }
-    }, 20_000);
+    }, REALTIME_PING_INTERVAL_MS);
   };
 
   ws.onmessage = (event) => {

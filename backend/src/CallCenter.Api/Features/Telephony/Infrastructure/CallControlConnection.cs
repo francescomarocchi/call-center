@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CallCenter.Api.Features.Shared.Domain;
 using Microsoft.Extensions.Options;
 
 namespace CallCenter.Api.Features.Telephony.Infrastructure;
@@ -18,6 +19,13 @@ internal sealed record CallControlPacket(int EventType, string? Entity, JsonElem
 /// </summary>
 public sealed class CallControlConnection : IAsyncDisposable
 {
+    private const int ParticipantUpsertedEventType = 0;
+    private const int ParticipantRemovedEventType = 1;
+    private const int ResponseEventType = 4;
+    private const int HttpSuccessMinimum = 200;
+    private const int HttpSuccessMaximumExclusive = 300;
+    private const int HttpNotFound = 404;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex EntityPattern = new(
         @"^/callcontrol/([^/]+)/participants/(\d+)$",
@@ -27,12 +35,14 @@ public sealed class CallControlConnection : IAsyncDisposable
     private readonly ConcurrentDictionary<string, PendingRequest> _pending = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly int _requestTimeoutMs;
+    private readonly int _closeTimeoutMs;
     private int _counter;
 
-    private CallControlConnection(ClientWebSocket socket, int requestTimeoutMs)
+    private CallControlConnection(ClientWebSocket socket, int requestTimeoutMs, int closeTimeoutMs)
     {
         _socket = socket;
         _requestTimeoutMs = requestTimeoutMs;
+        _closeTimeoutMs = closeTimeoutMs;
     }
 
     public bool IsOpen => _socket.State == WebSocketState.Open;
@@ -60,7 +70,7 @@ public sealed class CallControlConnection : IAsyncDisposable
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            timeout.CancelAfter(options.ConnectTimeoutMs);
             await socket.ConnectAsync(
                 new Uri($"wss://{options.NormalizedHost}/callcontrol/ws"),
                 timeout.Token);
@@ -72,14 +82,17 @@ public sealed class CallControlConnection : IAsyncDisposable
             throw;
         }
 
-        return new CallControlConnection(socket, options.RequestTimeoutMs);
+        return new CallControlConnection(
+            socket,
+            options.RequestTimeoutMs,
+            options.CloseTimeoutMs);
     }
 
     public async Task RunAsync(
         Func<ParticipantEvent, ValueTask> onEvent,
         CancellationToken ct)
     {
-        var buffer = new byte[16 * 1024];
+        var buffer = new byte[AppLimits.RealtimeBufferBytes];
         using var message = new MemoryStream();
 
         try
@@ -198,7 +211,7 @@ public sealed class CallControlConnection : IAsyncDisposable
         {
             if (_socket.State == WebSocketState.Open)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                using var timeout = new CancellationTokenSource(_closeTimeoutMs);
                 await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "shutdown", timeout.Token);
             }
         }
@@ -282,7 +295,7 @@ public sealed class CallControlConnection : IAsyncDisposable
             return;
         }
 
-        if (parsed.EventType == 4 && parsed.AttachedData is { } attached)
+        if (parsed.EventType == ResponseEventType && parsed.AttachedData is { } attached)
         {
             CompleteRequest(attached);
             return;
@@ -294,11 +307,11 @@ public sealed class CallControlConnection : IAsyncDisposable
             return;
         }
 
-        if (parsed.EventType == 0)
+        if (parsed.EventType == ParticipantUpsertedEventType)
         {
             await onEvent(new ParticipantEvent(dn, participantId, Upserted: true));
         }
-        else if (parsed.EventType == 1)
+        else if (parsed.EventType == ParticipantRemovedEventType)
         {
             await onEvent(new ParticipantEvent(dn, participantId, Upserted: false));
         }
@@ -339,14 +352,15 @@ public sealed class CallControlConnection : IAsyncDisposable
                 ? finalElement.GetString()
                 : null;
 
-        if (statusCode is >= 200 and < 300
+        if (statusCode is >= HttpSuccessMinimum and < HttpSuccessMaximumExclusive
             && (finalStatus is null || finalStatus.Equals("Success", StringComparison.OrdinalIgnoreCase)))
         {
             pending.Completion.TrySetResult(response);
             return;
         }
 
-        if (statusCode == 404 && path?.EndsWith("/drop", StringComparison.Ordinal) == true)
+        if (statusCode == HttpNotFound &&
+            path?.EndsWith("/drop", StringComparison.Ordinal) == true)
         {
             pending.Completion.TrySetResult(null);
             return;

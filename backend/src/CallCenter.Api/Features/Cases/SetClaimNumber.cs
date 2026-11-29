@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -68,9 +69,10 @@ public static class SetClaimNumber
         {
             errors["claimNumber"] = ["Claim number is required."];
         }
-        else if (claimNumber.Length > 64)
+        else if (claimNumber.Length > AppLimits.MaxClaimNumberLength)
         {
-            errors["claimNumber"] = ["Claim number cannot exceed 64 characters."];
+            errors["claimNumber"] =
+                [$"Claim number cannot exceed {AppLimits.MaxClaimNumberLength} characters."];
         }
 
         if (errors.Count > 0)

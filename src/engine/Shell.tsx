@@ -1,10 +1,19 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActiveCallBanner } from './ActiveCallBanner';
+import { AgendaDrawer } from './AgendaDrawer';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
 import { LanguageToggle } from './LanguageToggle';
 import { PromptCard } from './PromptCard';
+import { callbackUrgency, thresholdsFromMe } from './callbackUrgency';
+import {
+  DEFAULT_CALLBACK_REFRESH_SECONDS,
+  DEFAULT_REMINDER_MINUTES,
+  ENDED_CALL_KEYS_LIMIT,
+  MIN_REFRESH_SECONDS,
+  MS_PER_MINUTE,
+} from './constants';
 import { callbackHint, formatTime } from './labels';
 import { navigate, useRoute } from './routing';
 import { useEngineStore } from './store';
@@ -42,6 +51,12 @@ export function Shell({ children }: Props) {
   const [lookupDismissedKey, setLookupDismissedKey] = useState<string | null>(null);
   const dismissedReminders = useRef<Set<string>>(new Set());
   const autoOpenedCall = useRef<string | null>(null);
+  const reminderRefreshMs =
+    Math.max(
+      MIN_REFRESH_SECONDS,
+      me?.callbackReminderRefreshSeconds ?? DEFAULT_CALLBACK_REFRESH_SECONDS,
+    ) * 1000;
+  const thresholds = thresholdsFromMe(me);
 
   const incomingKey = incomingCall
     ? (incomingCall.interactionId ??
@@ -81,32 +96,33 @@ export function Shell({ children }: Props) {
           }
 
           const now = Date.now();
-          const leadMinutes = me.callbackReminderMinutes ?? 5;
+          const leadMinutes = me.callbackReminderMinutes ?? DEFAULT_REMINDER_MINUTES;
+          // The reminder can narrow the warning window but never open it earlier
+          // than the orange threshold, so the toast never appears green.
+          const toastLeadMinutes = Math.min(leadMinutes, thresholds.warningMinutes);
           const due = items
             .filter((item) => {
               if (item.callbackAtUtc === null) {
                 return false;
               }
               const at = new Date(item.callbackAtUtc).getTime();
-              // Upcoming within the configured lead time, or at most one hour late.
-              return at >= now - 60 * 60_000 && at <= now + leadMinutes * 60_000;
+              // Upcoming within the configured lead time, or overdue. It stays
+              // until the operator dismisses it for the session or the case is
+              // closed/resolved.
+              return at <= now + toastLeadMinutes * MS_PER_MINUTE;
             })
+            // A dismissed reminder must not block other callbacks later in the
+            // same session.
+            .filter(
+              (item) =>
+                !dismissedReminders.current.has(`${item.id}:${item.callbackAtUtc}`),
+            )
             .sort(
               (a, b) =>
                 new Date(a.callbackAtUtc!).getTime() - new Date(b.callbackAtUtc!).getTime(),
             )[0];
 
-          if (!due) {
-            setReminder(null);
-            return;
-          }
-
-          const key = `${due.id}:${due.callbackAtUtc}`;
-          if (dismissedReminders.current.has(key)) {
-            return;
-          }
-
-          setReminder(due);
+          setReminder(due ?? null);
         })
         .catch(() => {
           // The reminder is an enhancement; never block the workspace.
@@ -114,12 +130,12 @@ export function Shell({ children }: Props) {
     };
 
     check();
-    const timer = window.setInterval(check, 60_000);
+    const timer = window.setInterval(check, reminderRefreshMs);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [me]);
+  }, [me, reminderRefreshMs]);
 
   // Unknown caller (16): open the plate/surname lookup automatically, unless a
   // PBX prompt is already asking the operator to choose a case.
@@ -180,6 +196,9 @@ export function Shell({ children }: Props) {
 
   const busy = incomingCall !== null || outboundCall !== null;
   const currentCaseId = route.name === 'case' ? route.id : null;
+  const reminderUrgency = reminder
+    ? callbackUrgency(reminder.callbackAtUtc, Date.now(), thresholds)
+    : null;
 
   const telephonyLabel = !telephony
     ? t('shell.telephony.loading')
@@ -362,13 +381,12 @@ export function Shell({ children }: Props) {
 
       {reminder ? (
         <div
-          className={`cc-reminder ${
-            reminder.callbackKind === 'Agreed' ? 'is-agreed' : 'is-mine'
-          }`}
+          className={`cc-reminder is-${reminderUrgency ?? 'calm'}`}
           role="status"
         >
           <div className="cc-reminder-main">
             <strong>
+              {reminderUrgency === 'overdue' ? '! ' : ''}
               {reminder.callbackKind === 'Agreed'
                 ? t('shell.reminder.agreed')
                 : t('shell.reminder.mine')}
@@ -378,6 +396,9 @@ export function Shell({ children }: Props) {
             <span>
               {reminder.lastName} {reminder.firstName} · {callbackHint(reminder.callbackAtUtc)}
             </span>
+            {reminder.callbackNote ? (
+              <span className="cc-reminder-note">{reminder.callbackNote}</span>
+            ) : null}
           </div>
           <div className="cc-reminder-actions">
             <a
@@ -401,6 +422,7 @@ export function Shell({ children }: Props) {
         </div>
       ) : null}
 
+      <AgendaDrawer />
       <PromptCard />
 
     </div>

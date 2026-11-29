@@ -1,6 +1,7 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Calls.Infrastructure;
@@ -124,8 +125,8 @@ public static class StartOutboundCall
             return null;
         }
 
-        var start = settings?.CallWindowStartHour ?? 9;
-        var end = settings?.CallWindowEndHour ?? 20;
+        var start = settings?.CallWindowStartHour ?? AppDefaults.CallWindowStartHour;
+        var end = settings?.CallWindowEndHour ?? AppDefaults.CallWindowEndHour;
         var timeZoneId = settings?.CallWindowTimeZone ?? "Europe/Rome";
 
         TimeZoneInfo timeZone;

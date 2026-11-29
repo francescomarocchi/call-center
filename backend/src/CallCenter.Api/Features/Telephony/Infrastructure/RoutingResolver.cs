@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
@@ -62,12 +63,14 @@ public sealed class RoutingResolver(
         bool allowUnassignedCases = false)
     {
         var digits = Digits(phone);
-        if (digits.Length < 6)
+        if (digits.Length < AppLimits.PhoneMatchMinimumDigits)
         {
             return new RoutingResolution(null, null, "NO_CALLER_ID");
         }
 
-        var suffix = digits.Length > 10 ? digits[^10..] : digits;
+        var suffix = digits.Length > AppLimits.PhoneMatchSuffixDigits
+            ? digits[^AppLimits.PhoneMatchSuffixDigits..]
+            : digits;
 
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();

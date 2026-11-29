@@ -92,7 +92,7 @@ public static class CreateCase
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             Priority = priority,
             Status = CaseStatus.New,
-            MaxAttempts = settings?.DefaultMaxAttempts ?? 5,
+            MaxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };

@@ -20,6 +20,12 @@ export type Me = {
   insurance: Insurance;
   callWindow: CallWindow;
   callbackReminderMinutes: number;
+  callbackWarningMinutes: number;
+  callbackUrgentMinutes: number;
+  callbackBannerRefreshSeconds: number;
+  callbackReminderRefreshSeconds: number;
+  agendaRefreshSeconds: number;
+  caseSearchMinChars: number;
   isActive: boolean;
 };
 
@@ -43,8 +49,10 @@ export type CaseItem = {
   plate: string | null;
   attemptCount: number;
   maxAttempts: number;
+  callbackId: number | null;
   callbackAtUtc: string | null;
   callbackKind: string | null;
+  callbackNote: string | null;
   dueAtUtc: string | null;
   workshopName: string | null;
   workshopDistanceKm: number | null;

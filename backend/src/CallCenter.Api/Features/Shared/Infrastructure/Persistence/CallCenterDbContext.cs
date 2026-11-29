@@ -3,6 +3,7 @@ using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence;
@@ -14,6 +15,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<OperatorExtension> OperatorExtensions => Set<OperatorExtension>();
     public DbSet<CaseFile> Cases => Set<CaseFile>();
     public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
+    public DbSet<CaseCallback> CaseCallbacks => Set<CaseCallback>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
     public DbSet<CallSegment> CallSegments => Set<CallSegment>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
@@ -35,8 +37,20 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.ToTable("app_settings");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.CallWindowTimeZone).HasMaxLength(64).IsRequired();
-            entity.Property(x => x.DefaultMaxAttempts).HasDefaultValue(5);
-            entity.Property(x => x.CallbackReminderMinutes).HasDefaultValue(5);
+            entity.Property(x => x.DefaultMaxAttempts).HasDefaultValue(AppDefaults.MaxAttempts);
+            entity.Property(x => x.CallbackReminderMinutes).HasDefaultValue(AppDefaults.CallbackReminderMinutes);
+            entity.Property(x => x.CallbackWarningMinutes).HasDefaultValue(AppDefaults.CallbackWarningMinutes);
+            entity.Property(x => x.CallbackUrgentMinutes).HasDefaultValue(AppDefaults.CallbackUrgentMinutes);
+            entity.Property(x => x.CallbackBannerRefreshSeconds).HasDefaultValue(AppDefaults.CallbackBannerRefreshSeconds);
+            entity.Property(x => x.CallbackReminderRefreshSeconds).HasDefaultValue(AppDefaults.CallbackReminderRefreshSeconds);
+            entity.Property(x => x.AgendaRefreshSeconds).HasDefaultValue(AppDefaults.AgendaRefreshSeconds);
+            entity.Property(x => x.CallbackListHorizonHours).HasDefaultValue(AppDefaults.CallbackListHorizonHours);
+            entity.Property(x => x.CallbackListLimit).HasDefaultValue(AppDefaults.CallbackListLimit);
+            entity.Property(x => x.ListPageSize).HasDefaultValue(AppDefaults.ListPageSize);
+            entity.Property(x => x.ListMaxPageSize).HasDefaultValue(AppDefaults.ListMaxPageSize);
+            entity.Property(x => x.CaseSearchMinChars).HasDefaultValue(AppDefaults.CaseSearchMinChars);
+            entity.Property(x => x.CaseSearchLimit).HasDefaultValue(AppDefaults.CaseSearchLimit);
+            entity.Property(x => x.CaseNotesLimit).HasDefaultValue(AppDefaults.CaseNotesLimit);
         });
 
         modelBuilder.Entity<Operator>(entity =>
@@ -84,18 +98,16 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .HasDefaultValue(ClaimStatus.NotOpen);
             entity.Property(x => x.ClaimLevel).HasDefaultValue(1);
             entity.Property(x => x.MaxAttempts).HasDefaultValue(5);
-            entity.Property(x => x.CallbackKind).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(24);
-            entity.Property(x => x.ClaimNumber).HasMaxLength(64);
-            entity.Property(x => x.ClaimType).HasMaxLength(64);
+            entity.Property(x => x.ClaimNumber).HasMaxLength(AppLimits.MaxClaimNumberLength);
+            entity.Property(x => x.ClaimType).HasMaxLength(AppLimits.MaxClaimNumberLength);
             entity.Property(x => x.Plate).HasMaxLength(16);
             entity.Property(x => x.WorkshopName).HasMaxLength(128);
-            entity.Property(x => x.OutcomeSubstate).HasMaxLength(64);
+            entity.Property(x => x.OutcomeSubstate).HasMaxLength(AppLimits.MaxSubstateLength);
             entity.HasIndex(x => x.ExternalRef).IsUnique();
             entity.HasIndex(x => new { x.InsuranceId, x.Status });
             entity.HasIndex(x => new { x.InsuranceId, x.State });
             entity.HasIndex(x => new { x.InsuranceId, x.ClaimStatus });
-            entity.HasIndex(x => x.CallbackAtUtc);
             entity.HasIndex(x => x.DueAtUtc);
             entity.HasIndex(x => x.LockedByOperatorId);
             entity.HasOne(x => x.Insurance)
@@ -130,6 +142,32 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<CaseCallback>(entity =>
+        {
+            entity.ToTable("case_callbacks");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+            entity.Property(x => x.Note).HasMaxLength(AppLimits.MaxNoteLength);
+            entity.HasIndex(x => new { x.CaseId, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.CaseId, x.SupersededAtUtc, x.DeletedAtUtc });
+            entity.HasOne(x => x.Case)
+                .WithMany(x => x.Callbacks)
+                .HasForeignKey(x => x.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Call)
+                .WithMany()
+                .HasForeignKey(x => x.CallId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.CreatedByOperator)
+                .WithMany()
+                .HasForeignKey(x => x.CreatedByOperatorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(x => x.DeletedByOperator)
+                .WithMany()
+                .HasForeignKey(x => x.DeletedByOperatorId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<CallRecord>(entity =>
         {
             entity.ToTable("call_records");
@@ -139,8 +177,8 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Disposition).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Summary).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.SummaryReason).HasConversion<string>().HasMaxLength(24);
-            entity.Property(x => x.SummaryNote).HasMaxLength(2000);
-            entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.SummaryNote).HasMaxLength(AppLimits.MaxNoteLength);
+            entity.Property(x => x.Phone).HasMaxLength(AppLimits.MaxPhoneLength).IsRequired();
             entity.Property(x => x.Extension).HasMaxLength(16);
             entity.Property(x => x.QueueDn).HasMaxLength(32);
             entity.Property(x => x.TerminationReason).HasMaxLength(512);

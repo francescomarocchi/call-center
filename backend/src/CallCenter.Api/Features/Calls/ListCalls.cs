@@ -1,6 +1,7 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,7 +40,19 @@ public static class ListCalls
             query = query.Where(x => x.CaseId == caseId);
         }
 
-        var limit = Math.Clamp(take ?? 100, 1, 500);
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var defaultPageSize = Math.Clamp(
+            settings?.ListPageSize ?? AppDefaults.ListPageSize,
+            AppLimits.ListPageSizeMinimum,
+            AppLimits.ListPageSizeMaximum);
+        var maxPageSize = Math.Clamp(
+            settings?.ListMaxPageSize ?? AppDefaults.ListMaxPageSize,
+            AppLimits.ListPageSizeMinimum,
+            AppLimits.ListPageSizeMaximum);
+        var limit = Math.Clamp(
+            take ?? defaultPageSize,
+            AppLimits.ListPageSizeMinimum,
+            maxPageSize);
         var items = await query
             .OrderByDescending(x => x.StartedAtUtc)
             .Take(limit)

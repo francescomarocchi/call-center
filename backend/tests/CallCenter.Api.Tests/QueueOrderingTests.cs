@@ -58,8 +58,14 @@ public sealed class QueueOrderingTests
         Outcome = outcome,
         ClaimStatus = claimStatus,
         ClaimNumber = claimNumber,
-        CallbackAtUtc = callbackAtUtc,
-        CallbackKind = callbackAtUtc is null ? null : CallbackKind.Agreed,
+        Callbacks = callbackAtUtc is null
+            ? []
+            : [new CaseCallback
+            {
+                Kind = CallbackKind.Agreed,
+                CallbackAtUtc = callbackAtUtc.Value,
+                CreatedAtUtc = DateTime.UtcNow,
+            }],
         AttemptCount = 1,
         MaxAttempts = 5,
         CreatedAtUtc = DateTime.UtcNow,
@@ -125,6 +131,94 @@ public sealed class QueueOrderingTests
         var items = Cases(result);
         Assert.Single(items);
         Assert.Equal("AXA-WAITING", items[0].ExternalRef);
+    }
+
+    [Fact]
+    public async Task Callbacks_follow_the_case_and_only_the_active_entry_is_listed()
+    {
+        var (db, insurance, _) = await SeedBaseAsync();
+        var other = new Operator
+        {
+            CognitoSub = "seed-giulia-b",
+            DisplayName = "Giulia B.",
+            InsuranceId = insurance.Id,
+            IsActive = true,
+        };
+        db.Operators.Add(other);
+        await db.SaveChangesAsync();
+
+        var now = DateTime.UtcNow;
+        var inherited = Case("AXA-INHERITED", insurance, "Inherited", CasePriority.Normal);
+        inherited.AssignedOperatorId = other.Id;
+        inherited.Callbacks.Add(new CaseCallback
+        {
+            Kind = CallbackKind.Mine,
+            CallbackAtUtc = now.AddMinutes(10),
+            CreatedByOperatorId = other.Id,
+            CreatedAtUtc = now,
+        });
+
+        var superseded = Case("AXA-OLD", insurance, "Old", CasePriority.Normal);
+        superseded.Callbacks.Add(new CaseCallback
+        {
+            Kind = CallbackKind.Mine,
+            CallbackAtUtc = now.AddMinutes(20),
+            CreatedByOperatorId = other.Id,
+            CreatedAtUtc = now.AddMinutes(-10),
+            SupersededAtUtc = now,
+        });
+
+        db.Cases.AddRange(inherited, superseded);
+        await db.SaveChangesAsync();
+
+        var result = await ListCallbacks.Handle(
+            db, new TestUser("dev-operator"), CancellationToken.None);
+
+        var items = Cases(result);
+        Assert.Single(items);
+        Assert.Equal("AXA-INHERITED", items[0].ExternalRef);
+        Assert.Equal("Mine", items[0].CallbackKind);
+    }
+
+    [Fact]
+    public async Task Agenda_lists_all_active_callbacks_in_due_order()
+    {
+        var (db, insurance, _) = await SeedBaseAsync();
+        var now = DateTime.UtcNow;
+
+        var later = Case("AXA-LATER", insurance, "Later", CasePriority.Normal);
+        later.Callbacks.Add(new CaseCallback
+        {
+            Kind = CallbackKind.Agreed,
+            CallbackAtUtc = now.AddHours(2),
+            CreatedAtUtc = now,
+        });
+
+        var sooner = Case("AXA-SOON", insurance, "Soon", CasePriority.Normal);
+        sooner.Callbacks.Add(new CaseCallback
+        {
+            Kind = CallbackKind.Mine,
+            CallbackAtUtc = now.AddMinutes(10),
+            CreatedAtUtc = now,
+        });
+
+        var decided = Case(
+            "AXA-DECIDED", insurance, "Decided", CasePriority.Normal, outcome: CaseOutcome.NotChanneled);
+        decided.Callbacks.Add(new CaseCallback
+        {
+            Kind = CallbackKind.Agreed,
+            CallbackAtUtc = now.AddMinutes(30),
+            CreatedAtUtc = now,
+        });
+
+        db.Cases.AddRange(later, sooner, decided);
+        await db.SaveChangesAsync();
+
+        var result = await ListAgenda.Handle(
+            db, new TestUser("dev-operator"), CancellationToken.None);
+
+        var items = Cases(result);
+        Assert.Equal(new[] { "AXA-SOON", "AXA-LATER" }, items.Select(x => x.ExternalRef));
     }
 
     [Fact]

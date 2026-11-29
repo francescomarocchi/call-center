@@ -62,8 +62,9 @@ public sealed class WrapUpCaseTests
         string? substate = null,
         DateTime? callbackAtUtc = null,
         string? claimNumber = null,
-        string? reason = null) =>
-        new(summary, null, reason, outcome, substate, callbackAtUtc, null, claimNumber, null);
+        string? reason = null,
+        string? callbackNote = null) =>
+        new(summary, null, reason, outcome, substate, callbackAtUtc, null, claimNumber, null, callbackNote);
 
     private static CaseDto Result(IResult result)
     {
@@ -92,6 +93,45 @@ public sealed class WrapUpCaseTests
         Assert.Null(dto.Outcome);
         Assert.Equal(1, dto.AttemptCount);
         Assert.Null(dto.LockedByOperatorId);
+    }
+
+    [Fact]
+    public async Task New_callback_supersedes_the_previous_one_but_keeps_history()
+    {
+        var (db, op, caseFile) = await SeedAsync();
+        caseFile.LockedByOperatorId = op.Id;
+        await db.SaveChangesAsync();
+        var first = DateTime.UtcNow.AddHours(2);
+        var second = DateTime.UtcNow.AddHours(4);
+
+        await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("NotReached", reason: "NoAnswer", callbackAtUtc: first, callbackNote: "Try after lunch"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+        var result = await WrapUpCase.Handle(
+            caseFile.Id,
+            Request("CallbackAgreed", callbackAtUtc: second, callbackNote: "Customer asked for 16:00"),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal("Agreed", dto.CallbackKind);
+        Assert.Equal(second, dto.CallbackAtUtc);
+        Assert.Equal("Customer asked for 16:00", dto.CallbackNote);
+
+        var history = await db.CaseCallbacks
+            .Where(x => x.CaseId == caseFile.Id)
+            .OrderBy(x => x.Id)
+            .ToListAsync();
+        Assert.Equal(2, history.Count);
+        Assert.Equal("Mine", history[0].Kind.ToString());
+        Assert.Equal("Try after lunch", history[0].Note);
+        Assert.NotNull(history[0].SupersededAtUtc);
+        Assert.Equal("Agreed", history[1].Kind.ToString());
+        Assert.Null(history[1].SupersededAtUtc);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,8 @@ public sealed record WrapUpRequest(
     DateTime? CallbackAtUtc,
     DateTime? AppointmentAtUtc,
     string? ClaimNumber,
-    long? CallId);
+    long? CallId,
+    string? CallbackNote = null);
 
 /// <summary>
 /// A6 / 2 / 3 "Chiudi chiamata": one per-call summary plus an optional, definitive
@@ -91,21 +93,31 @@ public static class WrapUpCase
         }
 
         var note = request.SummaryNote?.Trim();
-        if (note is { Length: > 2000 })
+        if (note is { Length: > AppLimits.MaxNoteLength })
         {
-            errors["summaryNote"] = ["Note cannot exceed 2000 characters."];
+            errors["summaryNote"] =
+                [$"Note cannot exceed {AppLimits.MaxNoteLength} characters."];
         }
 
         var callbackAt = Normalize(request.CallbackAtUtc);
         var appointmentAt = Normalize(request.AppointmentAtUtc);
         var claimNumber = request.ClaimNumber?.Trim();
+        var callbackNote = request.CallbackNote?.Trim();
 
-        if (claimNumber is { Length: > 64 })
+        if (claimNumber is { Length: > AppLimits.MaxClaimNumberLength })
         {
-            errors["claimNumber"] = ["Claim number cannot exceed 64 characters."];
+            errors["claimNumber"] =
+                [$"Claim number cannot exceed {AppLimits.MaxClaimNumberLength} characters."];
         }
 
-        if (callbackAt is not null && callbackAt <= now.AddMinutes(-1))
+        if (callbackNote is { Length: > AppLimits.MaxNoteLength })
+        {
+            errors["callbackNote"] =
+                [$"Callback note cannot exceed {AppLimits.MaxNoteLength} characters."];
+        }
+
+        if (callbackAt is not null &&
+            callbackAt <= now.AddMinutes(-AppLimits.CallbackFutureGraceMinutes))
         {
             errors["callbackAtUtc"] = ["The callback must be in the future."];
         }
@@ -114,9 +126,10 @@ public static class WrapUpCase
         CaseOutcome? outcome = null;
         var substate = request.OutcomeSubstate?.Trim();
 
-        if (substate is { Length: > 64 })
+        if (substate is { Length: > AppLimits.MaxSubstateLength })
         {
-            errors["outcomeSubstate"] = ["Substate cannot exceed 64 characters."];
+            errors["outcomeSubstate"] =
+                [$"Substate cannot exceed {AppLimits.MaxSubstateLength} characters."];
         }
 
         switch (summary)
@@ -217,19 +230,20 @@ public static class WrapUpCase
         entity.AttemptCount = Math.Min(entity.AttemptCount + 1, entity.MaxAttempts);
         entity.UpdatedAtUtc = now;
 
+        // Every wrap-up replaces whatever callback was previously active. The
+        // old row is kept as history instead of being overwritten.
+        await SupersedeActiveCallbacksAsync(db, id, now, ct);
+
         switch (summary)
         {
             case CallSummary.CallbackAgreed:
                 entity.State = CaseState.ToCallBack;
-                entity.CallbackAtUtc = callbackAt;
-                entity.CallbackKind = CallbackKind.Agreed;
+                AddCallback(db, id, call, op.Id, CallbackKind.Agreed, callbackAt!.Value, callbackNote, now);
                 entity.Outcome = null;
                 break;
 
             case CallSummary.NotReached:
                 entity.State = CaseState.ToCallBack;
-                entity.CallbackAtUtc = callbackAt;
-                entity.CallbackKind = callbackAt is null ? null : CallbackKind.Mine;
 
                 // "Dopo l'ultimo tentativo il sistema imposta l'esito a Non canalizzato".
                 if (entity.AttemptCount >= entity.MaxAttempts)
@@ -238,8 +252,10 @@ public static class WrapUpCase
                     entity.Outcome = CaseOutcome.NotChanneled;
                     entity.OutcomeSubstate = "Tentativi esauriti";
                     entity.Status = CaseStatus.Closed;
-                    entity.CallbackAtUtc = null;
-                    entity.CallbackKind = null;
+                }
+                else if (callbackAt is not null)
+                {
+                    AddCallback(db, id, call, op.Id, CallbackKind.Mine, callbackAt.Value, callbackNote, now);
                 }
                 break;
 
@@ -248,8 +264,6 @@ public static class WrapUpCase
                 entity.OutcomeSubstate = outcome == CaseOutcome.Channeled
                     ? (entity.ClaimStatus == ClaimStatus.Open ? "Sinistro aperto" : "In attesa sinistro")
                     : substate;
-                entity.CallbackAtUtc = null;
-                entity.CallbackKind = null;
 
                 if (outcome == CaseOutcome.Channeled)
                 {
@@ -287,6 +301,47 @@ public static class WrapUpCase
             .SingleAsync(ct);
 
         return Results.Ok(dto);
+    }
+
+    private static async Task SupersedeActiveCallbacksAsync(
+        CallCenterDbContext db,
+        int caseId,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var active = await db.CaseCallbacks
+            .Where(x =>
+                x.CaseId == caseId &&
+                x.SupersededAtUtc == null &&
+                x.DeletedAtUtc == null)
+            .ToListAsync(ct);
+
+        foreach (var callback in active)
+        {
+            callback.SupersededAtUtc = now;
+        }
+    }
+
+    private static void AddCallback(
+        CallCenterDbContext db,
+        int caseId,
+        CallRecord? call,
+        int operatorId,
+        CallbackKind kind,
+        DateTime callbackAtUtc,
+        string? note,
+        DateTime now)
+    {
+        db.CaseCallbacks.Add(new CaseCallback
+        {
+            CaseId = caseId,
+            CallId = call?.Id,
+            CreatedByOperatorId = operatorId,
+            Kind = kind,
+            CallbackAtUtc = callbackAtUtc,
+            Note = note,
+            CreatedAtUtc = now,
+        });
     }
 
     private static DateTime? Normalize(DateTime? value)

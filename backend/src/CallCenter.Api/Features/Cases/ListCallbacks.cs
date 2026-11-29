@@ -1,13 +1,14 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Cases;
 
 /// <summary>
-/// Callbacks shown above the work queue (A1 banners). An agreed callback is
-/// visible to everyone; a personal "mio ricontatto" only to its operator.
+/// Callbacks shown above the work queue (A1 banners). Callbacks belong to the
+/// case, so every operator who can handle it inherits the active entry.
 /// </summary>
 public static class ListCallbacks
 {
@@ -25,19 +26,34 @@ public static class ListCallbacks
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var horizon = DateTime.UtcNow.AddHours(24);
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var horizonHours = Math.Clamp(
+            settings?.CallbackListHorizonHours ?? AppDefaults.CallbackListHorizonHours,
+            AppLimits.CallbackHorizonHoursMinimum,
+            AppLimits.CallbackHorizonHoursMaximum);
+        var limit = Math.Clamp(
+            settings?.CallbackListLimit ?? AppDefaults.CallbackListLimit,
+            AppLimits.CallbackListLimitMinimum,
+            AppLimits.CallbackListLimitMaximum);
+
+        var horizon = DateTime.UtcNow.AddHours(horizonHours);
         var items = await db.Cases
             .AsNoTracking()
             .Where(x =>
                 x.InsuranceId == op.InsuranceId &&
                 x.Status != CaseStatus.Closed &&
                 x.Outcome == null &&
-                x.CallbackAtUtc != null &&
-                x.CallbackAtUtc <= horizon &&
-                (x.CallbackKind == CallbackKind.Agreed ||
-                 (x.CallbackKind == CallbackKind.Mine && x.AssignedOperatorId == op.Id)))
-            .OrderBy(x => x.CallbackAtUtc)
-            .Take(5)
+                x.Callbacks.Any(cb =>
+                    cb.SupersededAtUtc == null &&
+                    cb.DeletedAtUtc == null &&
+                    cb.CallbackAtUtc <= horizon))
+            .OrderBy(x => x.Callbacks
+                .Where(cb =>
+                    cb.SupersededAtUtc == null &&
+                    cb.DeletedAtUtc == null &&
+                    cb.CallbackAtUtc <= horizon)
+                .Min(cb => cb.CallbackAtUtc))
+            .Take(limit)
             .Select(CaseProjection.Value)
             .ToListAsync(ct);
 

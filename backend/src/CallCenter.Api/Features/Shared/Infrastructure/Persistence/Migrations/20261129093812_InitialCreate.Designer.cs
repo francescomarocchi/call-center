@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(CallCenterDbContext))]
-    [Migration("20261125124358_AddCaseAddressAndNoteVisibility")]
-    partial class AddCaseAddressAndNoteVisibility
+    [Migration("20261129093812_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -218,6 +218,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(2000)")
                         .HasColumnName("summary_note");
 
+                    b.Property<string>("SummaryReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("summary_reason");
+
                     b.Property<int?>("TalkSeconds")
                         .HasColumnType("int")
                         .HasColumnName("talk_seconds");
@@ -377,6 +382,79 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.ToTable("call_segments", (string)null);
                 });
 
+            modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseCallback", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("CallId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("call_id");
+
+                    b.Property<DateTime>("CallbackAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("callback_at_utc");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("int")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<int?>("CreatedByOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("created_by_operator_id");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<int?>("DeletedByOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("deleted_by_operator_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTime?>("SupersededAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("superseded_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_case_callbacks");
+
+                    b.HasIndex("CallId")
+                        .HasDatabaseName("ix_case_callbacks_call_id");
+
+                    b.HasIndex("CreatedByOperatorId")
+                        .HasDatabaseName("ix_case_callbacks_created_by_operator_id");
+
+                    b.HasIndex("DeletedByOperatorId")
+                        .HasDatabaseName("ix_case_callbacks_deleted_by_operator_id");
+
+                    b.HasIndex("CaseId", "CreatedAtUtc")
+                        .HasDatabaseName("ix_case_callbacks_case_id_created_at_utc");
+
+                    b.HasIndex("CaseId", "SupersededAtUtc", "DeletedAtUtc")
+                        .HasDatabaseName("ix_case_callbacks_case_id_superseded_at_utc_deleted_at_utc");
+
+                    b.ToTable("case_callbacks", (string)null);
+                });
+
             modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseFile", b =>
                 {
                     b.Property<int>("Id")
@@ -406,15 +484,6 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date")
                         .HasColumnName("birth_date");
-
-                    b.Property<DateTime?>("CallbackAtUtc")
-                        .HasColumnType("datetime(6)")
-                        .HasColumnName("callback_at_utc");
-
-                    b.Property<string>("CallbackKind")
-                        .HasMaxLength(16)
-                        .HasColumnType("varchar(16)")
-                        .HasColumnName("callback_kind");
 
                     b.Property<int>("ClaimLevel")
                         .ValueGeneratedOnAdd()
@@ -553,9 +622,6 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.HasIndex("AssignedOperatorId")
                         .HasDatabaseName("ix_cases_assigned_operator_id");
 
-                    b.HasIndex("CallbackAtUtc")
-                        .HasDatabaseName("ix_cases_callback_at_utc");
-
                     b.HasIndex("DueAtUtc")
                         .HasDatabaseName("ix_cases_due_at_utc");
 
@@ -640,6 +706,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(32)")
                         .HasColumnName("code");
 
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("contact_phone");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("is_active");
@@ -658,6 +729,131 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_insurances_code");
 
                     b.ToTable("insurances", (string)null);
+                });
+
+            modelBuilder.Entity("CallCenter.Api.Features.Settings.Domain.AppSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AgendaRefreshSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30)
+                        .HasColumnName("agenda_refresh_seconds");
+
+                    b.Property<bool>("CallWindowEnabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("call_window_enabled");
+
+                    b.Property<int>("CallWindowEndHour")
+                        .HasColumnType("int")
+                        .HasColumnName("call_window_end_hour");
+
+                    b.Property<int>("CallWindowStartHour")
+                        .HasColumnType("int")
+                        .HasColumnName("call_window_start_hour");
+
+                    b.Property<string>("CallWindowTimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("call_window_time_zone");
+
+                    b.Property<int>("CallbackBannerRefreshSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60)
+                        .HasColumnName("callback_banner_refresh_seconds");
+
+                    b.Property<int>("CallbackListHorizonHours")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(24)
+                        .HasColumnName("callback_list_horizon_hours");
+
+                    b.Property<int>("CallbackListLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("callback_list_limit");
+
+                    b.Property<int>("CallbackReminderMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("callback_reminder_minutes");
+
+                    b.Property<int>("CallbackReminderRefreshSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60)
+                        .HasColumnName("callback_reminder_refresh_seconds");
+
+                    b.Property<int>("CallbackUrgentMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(10)
+                        .HasColumnName("callback_urgent_minutes");
+
+                    b.Property<int>("CallbackWarningMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60)
+                        .HasColumnName("callback_warning_minutes");
+
+                    b.Property<int>("CaseNotesLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(500)
+                        .HasColumnName("case_notes_limit");
+
+                    b.Property<int>("CaseSearchLimit")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(20)
+                        .HasColumnName("case_search_limit");
+
+                    b.Property<int>("CaseSearchMinChars")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2)
+                        .HasColumnName("case_search_min_chars");
+
+                    b.Property<int>("DefaultMaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5)
+                        .HasColumnName("default_max_attempts");
+
+                    b.Property<int>("ListMaxPageSize")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(500)
+                        .HasColumnName("list_max_page_size");
+
+                    b.Property<int>("ListPageSize")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(100)
+                        .HasColumnName("list_page_size");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<int?>("UpdatedByOperatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("updated_by_operator_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_settings");
+
+                    b.ToTable("app_settings", (string)null);
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Auth.Domain.Operator", b =>
@@ -722,6 +918,42 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Navigation("CallRecord");
                 });
 
+            modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseCallback", b =>
+                {
+                    b.HasOne("CallCenter.Api.Features.Calls.Domain.CallRecord", "Call")
+                        .WithMany()
+                        .HasForeignKey("CallId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_case_callbacks_call_records_call_id");
+
+                    b.HasOne("CallCenter.Api.Features.Cases.Domain.CaseFile", "Case")
+                        .WithMany("Callbacks")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_callbacks_cases_case_id");
+
+                    b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "CreatedByOperator")
+                        .WithMany()
+                        .HasForeignKey("CreatedByOperatorId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_case_callbacks_operators_created_by_operator_id");
+
+                    b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "DeletedByOperator")
+                        .WithMany()
+                        .HasForeignKey("DeletedByOperatorId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_case_callbacks_operators_deleted_by_operator_id");
+
+                    b.Navigation("Call");
+
+                    b.Navigation("Case");
+
+                    b.Navigation("CreatedByOperator");
+
+                    b.Navigation("DeletedByOperator");
+                });
+
             modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseFile", b =>
                 {
                     b.HasOne("CallCenter.Api.Features.Auth.Domain.Operator", "AssignedOperator")
@@ -779,6 +1011,11 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CallCenter.Api.Features.Calls.Domain.CallRecord", b =>
                 {
                     b.Navigation("Segments");
+                });
+
+            modelBuilder.Entity("CallCenter.Api.Features.Cases.Domain.CaseFile", b =>
+                {
+                    b.Navigation("Callbacks");
                 });
 
             modelBuilder.Entity("CallCenter.Api.Features.Insurances.Domain.Insurance", b =>

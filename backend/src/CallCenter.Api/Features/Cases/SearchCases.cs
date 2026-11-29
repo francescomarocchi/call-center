@@ -1,4 +1,5 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,12 +27,25 @@ public static class SearchCases
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var minChars = Math.Clamp(
+            settings?.CaseSearchMinChars ?? AppDefaults.CaseSearchMinChars,
+            AppLimits.SearchMinCharsMinimum,
+            AppLimits.SearchMinCharsMaximum);
+        var limit = Math.Clamp(
+            settings?.CaseSearchLimit ?? AppDefaults.CaseSearchLimit,
+            AppLimits.SearchLimitMinimum,
+            AppLimits.SearchLimitMaximum);
+
         var term = q?.Trim();
-        if (string.IsNullOrWhiteSpace(term) || term.Length < 2)
+        if (string.IsNullOrWhiteSpace(term) || term.Length < minChars)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
-                ["q"] = ["Type at least two characters (plate, surname, phone or claim number)."]
+                ["q"] =
+                [
+                    $"Type at least {minChars} characters (plate, surname, phone or claim number)."
+                ]
             });
         }
 
@@ -46,7 +60,7 @@ public static class SearchCases
                  (x.ClaimNumber != null && x.ClaimNumber.Contains(term)) ||
                  (x.ExternalRef != null && x.ExternalRef.Contains(term))))
             .OrderByDescending(x => x.UpdatedAtUtc)
-            .Take(20)
+            .Take(limit)
             .Select(CaseProjection.Value)
             .ToListAsync(ct);
 

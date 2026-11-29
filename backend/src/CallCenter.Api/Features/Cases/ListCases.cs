@@ -1,6 +1,7 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -116,7 +117,19 @@ public static class ListCases
                 x.Insurance.Code.Contains(term));
         }
 
-        var limit = Math.Clamp(take ?? 100, 1, 500);
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var defaultPageSize = Math.Clamp(
+            settings?.ListPageSize ?? AppDefaults.ListPageSize,
+            AppLimits.ListPageSizeMinimum,
+            AppLimits.ListPageSizeMaximum);
+        var maxPageSize = Math.Clamp(
+            settings?.ListMaxPageSize ?? AppDefaults.ListMaxPageSize,
+            AppLimits.ListPageSizeMinimum,
+            AppLimits.ListPageSizeMaximum);
+        var limit = Math.Clamp(
+            take ?? defaultPageSize,
+            AppLimits.ListPageSizeMinimum,
+            maxPageSize);
 
         // "A callback at the agreed time jumps to the top of the queue",
         // then priority, then due date, then oldest first.
@@ -124,18 +137,28 @@ public static class ListCases
             ? query.OrderByDescending(x => x.UpdatedAtUtc)
             : orderedByPriority
                 ? query
-                    .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+                    .OrderByDescending(x =>
+                        x.Callbacks.Any(cb =>
+                            cb.SupersededAtUtc == null &&
+                            cb.DeletedAtUtc == null &&
+                            cb.CallbackAtUtc <= now))
                     .ThenByDescending(x =>
-                        x.Priority == CasePriority.High ? 3 :
-                        x.Priority == CasePriority.Normal ? 2 : 1)
+                        x.Priority == CasePriority.High ? AppLimits.CasePriorityHighRank :
+                        x.Priority == CasePriority.Normal ? AppLimits.CasePriorityNormalRank :
+                        AppLimits.CasePriorityLowRank)
                     .ThenBy(x => x.DueAtUtc == null)
                     .ThenBy(x => x.DueAtUtc)
                     .ThenBy(x => x.CreatedAtUtc)
                 : query
-                    .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+                    .OrderByDescending(x =>
+                        x.Callbacks.Any(cb =>
+                            cb.SupersededAtUtc == null &&
+                            cb.DeletedAtUtc == null &&
+                            cb.CallbackAtUtc <= now))
                     .ThenByDescending(x =>
-                        x.Priority == CasePriority.High ? 3 :
-                        x.Priority == CasePriority.Normal ? 2 : 1)
+                        x.Priority == CasePriority.High ? AppLimits.CasePriorityHighRank :
+                        x.Priority == CasePriority.Normal ? AppLimits.CasePriorityNormalRank :
+                        AppLimits.CasePriorityLowRank)
                     .ThenBy(x => x.CreatedAtUtc);
 
         var items = await ordered

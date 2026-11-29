@@ -12,6 +12,7 @@ import type {
   SocketStatus,
   TelephonyStatus,
 } from './types';
+import { ENDED_CALL_KEYS_LIMIT } from './constants';
 import { sendRealtime } from './realtime';
 import { isDevAuth } from './config';
 import { applyTheme, getTheme, type Theme } from './theme';
@@ -465,7 +466,9 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         }
 
         if (eventKeys.length > 0) {
-          next.endedCallKeys = [...get().endedCallKeys, ...eventKeys].slice(-50);
+          next.endedCallKeys = [...get().endedCallKeys, ...eventKeys].slice(
+            -ENDED_CALL_KEYS_LIMIT,
+          );
         }
         if (pending) {
           next.pendingWrapUp = pending;

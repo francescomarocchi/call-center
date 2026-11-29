@@ -24,8 +24,10 @@ public sealed record CaseDto(
     string? Plate,
     int AttemptCount,
     int MaxAttempts,
+    long? CallbackId,
     DateTime? CallbackAtUtc,
     string? CallbackKind,
+    string? CallbackNote,
     DateTime? DueAtUtc,
     string? WorkshopName,
     int? WorkshopDistanceKm,
@@ -63,8 +65,30 @@ public static class CaseProjection
             c.Plate,
             c.AttemptCount,
             c.MaxAttempts,
-            c.CallbackAtUtc,
-            c.CallbackKind != null ? c.CallbackKind.ToString() : null,
+            c.Callbacks
+                .Where(x => x.SupersededAtUtc == null && x.DeletedAtUtc == null)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ThenByDescending(x => x.Id)
+                .Select(x => (long?)x.Id)
+                .FirstOrDefault(),
+            c.Callbacks
+                .Where(x => x.SupersededAtUtc == null && x.DeletedAtUtc == null)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ThenByDescending(x => x.Id)
+                .Select(x => (DateTime?)x.CallbackAtUtc)
+                .FirstOrDefault(),
+            c.Callbacks
+                .Where(x => x.SupersededAtUtc == null && x.DeletedAtUtc == null)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ThenByDescending(x => x.Id)
+                .Select(x => x.Kind.ToString())
+                .FirstOrDefault(),
+            c.Callbacks
+                .Where(x => x.SupersededAtUtc == null && x.DeletedAtUtc == null)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ThenByDescending(x => x.Id)
+                .Select(x => x.Note)
+                .FirstOrDefault(),
             c.DueAtUtc,
             c.WorkshopName,
             c.WorkshopDistanceKm,

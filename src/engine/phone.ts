@@ -1,3 +1,5 @@
+import { PHONE_MATCH_MIN_DIGITS, PHONE_MATCH_SUFFIX_DIGITS } from './constants';
+
 function digits(value: string | null | undefined): string {
   return (value ?? '').replace(/\D/g, '');
 }
@@ -13,10 +15,15 @@ export function samePhoneNumber(
   const callerDigits = digits(caller);
   const caseDigits = digits(casePhone);
 
-  if (callerDigits.length < 6 || caseDigits.length < 6) {
+  if (
+    callerDigits.length < PHONE_MATCH_MIN_DIGITS ||
+    caseDigits.length < PHONE_MATCH_MIN_DIGITS
+  ) {
     return false;
   }
 
-  const suffix = callerDigits.length > 10 ? callerDigits.slice(-10) : callerDigits;
+  const suffix = callerDigits.length > PHONE_MATCH_SUFFIX_DIGITS
+    ? callerDigits.slice(-PHONE_MATCH_SUFFIX_DIGITS)
+    : callerDigits;
   return caseDigits.endsWith(suffix);
 }

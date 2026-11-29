@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, lookupCases } from './api';
+import { DEFAULT_SEARCH_MIN_CHARS, MAX_SEARCH_INPUT_LENGTH } from './constants';
 import { caseStateLabel } from './labels';
 import { navigate } from './routing';
 import { useEngineStore } from './store';
@@ -20,6 +21,7 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
   const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
+  const minSearchChars = me?.caseSearchMinChars ?? DEFAULT_SEARCH_MIN_CHARS;
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CaseItem[]>([]);
@@ -45,7 +47,7 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
   async function handleSearch(event: FormEvent) {
     event.preventDefault();
     const term = query.trim();
-    if (term.length < 2 || loading) {
+    if (term.length < minSearchChars || loading) {
       return;
     }
 
@@ -114,13 +116,13 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
                 setSearched(false);
               }}
               placeholder={t('lookup.placeholder')}
-              maxLength={40}
+              maxLength={MAX_SEARCH_INPUT_LENGTH}
               autoFocus
             />
             <button
               type="submit"
               className="cc-primary cc-small"
-              disabled={loading || query.trim().length < 2}
+              disabled={loading || query.trim().length < minSearchChars}
             >
               {loading ? t('common.searching') : t('common.search')}
             </button>

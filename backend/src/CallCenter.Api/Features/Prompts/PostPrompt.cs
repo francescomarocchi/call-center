@@ -5,6 +5,7 @@ using CallCenter.Api.Features.Calls.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Prompts.Domain;
 using CallCenter.Api.Features.Prompts.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Shared.Infrastructure.Serialization;
@@ -526,7 +527,9 @@ public sealed class PostPrompt
             Extension = extension ?? string.Empty,
             StartedAtUtc = now,
             ThreeCxHistoryId = historyId,
-            Error = reason.Length > 500 ? reason[..500] : reason,
+            Error = reason.Length > AppLimits.MaxErrorLength
+                ? reason[..AppLimits.MaxErrorLength]
+                : reason,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -548,12 +551,14 @@ public sealed class PostPrompt
         CancellationToken ct)
     {
         var digits = RoutingResolver.Digits(caller);
-        if (digits.Length < 6)
+        if (digits.Length < AppLimits.PhoneMatchMinimumDigits)
         {
             return (null, null);
         }
 
-        var suffix = digits.Length > 10 ? digits[^10..] : digits;
+        var suffix = digits.Length > AppLimits.PhoneMatchSuffixDigits
+            ? digits[^AppLimits.PhoneMatchSuffixDigits..]
+            : digits;
         var candidates = await db.Cases
             .AsNoTracking()
             .Where(c => c.Status != CaseStatus.Closed
@@ -636,7 +641,9 @@ public sealed class PostPrompt
         CancellationToken ct)
     {
         var digits = RoutingResolver.Digits(caller);
-        var suffix = digits.Length > 10 ? digits[^10..] : digits;
+        var suffix = digits.Length > AppLimits.PhoneMatchSuffixDigits
+            ? digits[^AppLimits.PhoneMatchSuffixDigits..]
+            : digits;
 
         var rows = await db.Cases
             .AsNoTracking()
@@ -724,7 +731,11 @@ public sealed class PostPrompt
         }
 
         var authorization = context.Request.Headers.Authorization.FirstOrDefault()?.Trim() ?? string.Empty;
-        return authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(authorization[7..].Trim(), expected, StringComparison.Ordinal);
+        const string bearerPrefix = "Bearer ";
+        return authorization.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                authorization[bearerPrefix.Length..].Trim(),
+                expected,
+                StringComparison.Ordinal);
     }
 }

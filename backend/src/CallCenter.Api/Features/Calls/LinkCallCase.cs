@@ -2,6 +2,7 @@ using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Calls.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Telephony.Infrastructure;
@@ -148,12 +149,15 @@ public static class LinkCallCase
         var callerDigits = RoutingResolver.Digits(caller ?? string.Empty);
         var caseDigits = RoutingResolver.Digits(casePhone ?? string.Empty);
 
-        if (callerDigits.Length < 6 || caseDigits.Length < 6)
+        if (callerDigits.Length < AppLimits.PhoneMatchMinimumDigits ||
+            caseDigits.Length < AppLimits.PhoneMatchMinimumDigits)
         {
             return false;
         }
 
-        var suffix = callerDigits.Length > 10 ? callerDigits[^10..] : callerDigits;
+        var suffix = callerDigits.Length > AppLimits.PhoneMatchSuffixDigits
+            ? callerDigits[^AppLimits.PhoneMatchSuffixDigits..]
+            : callerDigits;
         return caseDigits.EndsWith(suffix, StringComparison.Ordinal);
     }
 

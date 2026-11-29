@@ -1,5 +1,7 @@
 using CallCenter.Api.Features.Auth.Domain;
 
+using CallCenter.Api.Features.Shared.Domain;
+
 namespace CallCenter.Api.Features.Cases.Domain;
 
 /// <summary>
@@ -19,7 +21,7 @@ public enum CaseNoteVisibility
 /// </summary>
 public sealed class CaseNote
 {
-    public const int MaxBodyLength = 2000;
+    public const int MaxBodyLength = AppLimits.MaxNoteLength;
 
     public long Id { get; set; }
 

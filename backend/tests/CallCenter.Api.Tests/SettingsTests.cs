@@ -45,6 +45,11 @@ public sealed class SettingsTests
             CallWindowTimeZone = "Europe/Rome",
             DefaultMaxAttempts = 5,
             CallbackReminderMinutes = 5,
+            CallbackWarningMinutes = 60,
+            CallbackUrgentMinutes = 10,
+            CallbackBannerRefreshSeconds = 60,
+            CallbackReminderRefreshSeconds = 60,
+            AgendaRefreshSeconds = 30,
             UpdatedAtUtc = DateTime.UtcNow,
         };
         db.AddRange(insurance, op, settings);
@@ -82,7 +87,8 @@ public sealed class SettingsTests
         var result = await SettingsEndpoints.Update(
             new UpdateSettingsRequest(
                 true, 8, 19, "Europe/Rome", 7, 15,
-                [new InsuranceContactUpdate(insuranceId, " 800 123 456 ")]),
+                [new InsuranceContactUpdate(insuranceId, " 800 123 456 ")],
+                90, 5, 45, 50, 20, 48, 8, 50, 400, 3, 25, 300),
             db,
             new TestUser("dev-operator"),
             CancellationToken.None);
@@ -92,6 +98,18 @@ public sealed class SettingsTests
         Assert.Equal(19, dto.CallWindowEndHour);
         Assert.Equal(7, dto.DefaultMaxAttempts);
         Assert.Equal(15, dto.CallbackReminderMinutes);
+        Assert.Equal(90, dto.CallbackWarningMinutes);
+        Assert.Equal(5, dto.CallbackUrgentMinutes);
+        Assert.Equal(45, dto.CallbackBannerRefreshSeconds);
+        Assert.Equal(50, dto.CallbackReminderRefreshSeconds);
+        Assert.Equal(20, dto.AgendaRefreshSeconds);
+        Assert.Equal(48, dto.CallbackListHorizonHours);
+        Assert.Equal(8, dto.CallbackListLimit);
+        Assert.Equal(50, dto.ListPageSize);
+        Assert.Equal(400, dto.ListMaxPageSize);
+        Assert.Equal(3, dto.CaseSearchMinChars);
+        Assert.Equal(25, dto.CaseSearchLimit);
+        Assert.Equal(300, dto.CaseNotesLimit);
         Assert.Equal("800 123 456", dto.Insurances[0].ContactPhone);
         Assert.Equal("Giulia Ferri", dto.UpdatedByName);
     }
@@ -103,6 +121,21 @@ public sealed class SettingsTests
 
         var result = await SettingsEndpoints.Update(
             new UpdateSettingsRequest(true, 20, 9, "Europe/Rome", null, null, null),
+            db,
+            new TestUser("dev-operator"),
+            CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_rejects_urgent_threshold_above_warning_threshold()
+    {
+        var db = await SeedAsync();
+
+        var result = await SettingsEndpoints.Update(
+            new UpdateSettingsRequest(
+                true, 9, 20, "Europe/Rome", null, null, null, 30, 45),
             db,
             new TestUser("dev-operator"),
             CancellationToken.None);

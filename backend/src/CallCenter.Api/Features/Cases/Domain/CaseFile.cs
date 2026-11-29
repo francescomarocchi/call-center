@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 
 namespace CallCenter.Api.Features.Cases.Domain;
 
@@ -39,8 +40,9 @@ public enum ClaimStatus
 }
 
 /// <summary>
-/// Agreed = promised to the customer and shown to everyone.
-/// Mine = a personal reminder set by the operator after a missed contact.
+/// Agreed = promised to the customer.
+/// Mine = operator decision/reminder set after a missed contact.
+/// Both belong to the case and are inherited by whoever handles it.
 /// </summary>
 public enum CallbackKind
 {
@@ -79,15 +81,15 @@ public sealed class CaseFile
 
     public ClaimStatus ClaimStatus { get; set; } = ClaimStatus.NotOpen;
     public string? ClaimNumber { get; set; }
-    public int ClaimLevel { get; set; } = 1;
+    public int ClaimLevel { get; set; } = AppDefaults.ClaimLevel;
     public string? ClaimType { get; set; }
     public string? Plate { get; set; }
 
     public int AttemptCount { get; set; }
-    public int MaxAttempts { get; set; } = 5;
+    public int MaxAttempts { get; set; } = AppDefaults.MaxAttempts;
 
-    public DateTime? CallbackAtUtc { get; set; }
-    public CallbackKind? CallbackKind { get; set; }
+    public List<CaseCallback> Callbacks { get; set; } = [];
+
     public DateTime? DueAtUtc { get; set; }
 
     public string? WorkshopName { get; set; }

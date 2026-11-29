@@ -15,6 +15,14 @@ import {
 } from './api';
 import { callWindowLabel, isCallWindowOpen } from './callWindow';
 import {
+  DEFAULT_PAGE_SIZE,
+  JOB_NUMBER_PAD,
+  MAX_CLAIM_NUMBER_LENGTH,
+  MAX_FETCH_LIMIT,
+  MAX_NOTE_LENGTH,
+  RECENT_CALLS_LIMIT,
+} from './constants';
+import {
   callDispositionLabel,
   callStatusLabel,
   caseStateLabel,
@@ -31,8 +39,8 @@ import { navigate } from './routing';
 import { useEngineStore } from './store';
 import type { CallRecord, CaseItem, CaseNote } from './types';
 
-const CALLS_PAGE_SIZE = 10;
-const CALLS_FETCH_LIMIT = 500;
+const CALLS_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const CALLS_FETCH_LIMIT = MAX_FETCH_LIMIT;
 
 type NoteVisibility = 'Internal' | 'External';
 
@@ -313,6 +321,7 @@ export function CaseDetail({ id }: Props) {
     setItem(updated);
     setWrapUpOpen(false);
     setWrapUpCallId(null);
+    window.dispatchEvent(new Event('cc:agenda-changed'));
     try {
       const [freshNotes, freshCalls] = await Promise.all([
         listCaseNotes(id),
@@ -531,7 +540,7 @@ export function CaseDetail({ id }: Props) {
             {allCalls.length === 0 ? (
               <p className="cc-muted cc-small-text">{t('caseDetail.context.noCalls')}</p>
             ) : (
-              allCalls.slice(0, 3).map((call) => (
+              allCalls.slice(0, RECENT_CALLS_LIMIT).map((call) => (
                 <p key={call.id} className="cc-history-line">
                   <span aria-hidden="true">{call.direction === 'Outbound' ? '↗' : '↙'}</span>{' '}
                   {directionLabel(call.direction)} · {formatDateTime(call.startedAtUtc)} ·{' '}
@@ -617,7 +626,7 @@ export function CaseDetail({ id }: Props) {
                   </p>
                   <p className="cc-muted cc-small-text">
                     {t('caseDetail.claim.job', {
-                      job: String(item.id).padStart(6, '0'),
+                      job: String(item.id).padStart(JOB_NUMBER_PAD, '0'),
                     })}
                   </p>
                 </>
@@ -630,7 +639,7 @@ export function CaseDetail({ id }: Props) {
                       value={claimDraft}
                       onChange={(event) => setClaimDraft(event.target.value)}
                       placeholder={t('caseDetail.claim.claimNumberPlaceholder')}
-                      maxLength={64}
+                      maxLength={MAX_CLAIM_NUMBER_LENGTH}
                       disabled={claimSaving || lockedByOther}
                     />
                     <button
@@ -726,11 +735,13 @@ export function CaseDetail({ id }: Props) {
                 onChange={(event) => setNoteDraft(event.target.value)}
                 placeholder={t('caseDetail.diary.placeholder')}
                 rows={3}
-                maxLength={2000}
+                maxLength={MAX_NOTE_LENGTH}
                 disabled={savingNote || readOnly}
               />
               <div className="cc-note-form-actions">
-                <span className="cc-muted">{noteDraft.length}/2000</span>
+                <span className="cc-muted">
+                  {noteDraft.length}/{MAX_NOTE_LENGTH}
+                </span>
                 <button
                   type="submit"
                   className="cc-primary cc-small"

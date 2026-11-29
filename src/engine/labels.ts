@@ -1,4 +1,10 @@
 import i18n, { getLocale } from '../i18n';
+import {
+  DAYS_IN_WEEK,
+  MINUTES_PER_HOUR,
+  MS_PER_DAY,
+  MS_PER_MINUTE,
+} from './constants';
 
 const STATUS_KEYS: Record<string, string> = {
   New: 'labels.status.new',
@@ -158,8 +164,8 @@ export function formatDuration(seconds: number | null | undefined): string {
     return i18n.t('common.dash');
   }
   const total = Math.max(0, seconds);
-  const minutes = Math.floor(total / 60);
-  const rest = total % 60;
+  const minutes = Math.floor(total / MINUTES_PER_HOUR);
+  const rest = total % MINUTES_PER_HOUR;
   return `${minutes}:${String(rest).padStart(2, '0')}`;
 }
 
@@ -189,7 +195,7 @@ export function formatDue(value: string | null | undefined): string {
 
   const startOfDay = (input: Date) =>
     new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime();
-  const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+  const days = Math.round((startOfDay(date) - startOfDay(new Date())) / MS_PER_DAY);
   const time = formatTime(value);
 
   if (days === 0) {
@@ -201,7 +207,7 @@ export function formatDue(value: string | null | undefined): string {
   if (days === -1) {
     return i18n.t('time.yesterday');
   }
-  if (days > 1 && days <= 7) {
+  if (days > 1 && days <= DAYS_IN_WEEK) {
     return i18n.t('time.inDays', { count: days });
   }
   if (days < -1) {
@@ -219,9 +225,9 @@ export function callbackHint(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) {
     return '';
   }
-  const minutes = Math.round((date.getTime() - Date.now()) / 60_000);
-  if (minutes <= -60) {
-    const hours = Math.round(Math.abs(minutes) / 60);
+  const minutes = Math.round((date.getTime() - Date.now()) / MS_PER_MINUTE);
+  if (minutes <= -MINUTES_PER_HOUR) {
+    const hours = Math.round(Math.abs(minutes) / MINUTES_PER_HOUR);
     return i18n.t('time.lateHours', { count: hours });
   }
   if (minutes < 0) {
@@ -230,9 +236,9 @@ export function callbackHint(value: string | null | undefined): string {
   if (minutes <= 1) {
     return i18n.t('time.now');
   }
-  if (minutes < 60) {
+  if (minutes < MINUTES_PER_HOUR) {
     return i18n.t('time.inMinutes', { count: minutes });
   }
-  const hours = Math.round(minutes / 60);
+  const hours = Math.round(minutes / MINUTES_PER_HOUR);
   return i18n.t('time.inHours', { count: hours });
 }

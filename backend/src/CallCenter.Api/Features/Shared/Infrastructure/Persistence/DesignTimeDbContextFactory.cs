@@ -1,3 +1,4 @@
+using CallCenter.Api.Features.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -12,7 +13,9 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<Cal
             ?? "server=localhost;port=3307;database=callcenter;user=callcenter;password=callcenter";
 
         var options = new DbContextOptionsBuilder<CallCenterDbContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 4, 0)))
+            .UseMySql(
+                connectionString,
+                new MySqlServerVersion(new Version(AppDefaults.MySqlServerVersion)))
             .UseSnakeCaseNamingConvention()
             .Options;
 

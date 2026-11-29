@@ -4,6 +4,7 @@ using System.Text.Json;
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -75,7 +76,7 @@ public sealed class CdrIngestionService(
     {
         var settings = options.Value;
         var to = DateTime.UtcNow;
-        var from = to.AddMinutes(-Math.Max(1, lookbackMinutes));
+        var from = to.AddMinutes(-Math.Max(AppLimits.MinimumLookbackMinutes, lookbackMinutes));
 
         var rows = await FetchAsync(from, to, settings, ct);
         if (rows.Count == 0)
@@ -156,7 +157,10 @@ public sealed class CdrIngestionService(
     {
         var token = await tokens.GetAsync(forceRefresh: false, ct);
         var all = new List<CdrRow>();
-        var pageSize = Math.Clamp(settings.PageSize, 1, 2_000);
+        var pageSize = Math.Clamp(
+            settings.PageSize,
+            AppLimits.ListPageSizeMinimum,
+            AppLimits.CdrPageSizeMaximum);
 
         for (var page = 0; page < settings.MaxPages; page++)
         {
@@ -181,7 +185,9 @@ public sealed class CdrIngestionService(
                 logger.LogWarning(
                     "CDR report returned {Status}: {Body}",
                     (int)response.StatusCode,
-                    body.Length > 500 ? body[..500] : body);
+                    body.Length > AppLimits.MaxErrorPreviewLength
+                        ? body[..AppLimits.MaxErrorPreviewLength]
+                        : body);
                 return all;
             }
 

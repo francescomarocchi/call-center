@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,10 +34,15 @@ public static class NextCase
                 x.Outcome == null &&
                 (x.State == CaseState.NewContact || x.State == CaseState.ToCallBack) &&
                 (x.LockedByOperatorId == null || x.LockedByOperatorId == op.Id))
-            .OrderByDescending(x => x.CallbackAtUtc != null && x.CallbackAtUtc <= now)
+            .OrderByDescending(x =>
+                x.Callbacks.Any(cb =>
+                    cb.SupersededAtUtc == null &&
+                    cb.DeletedAtUtc == null &&
+                    cb.CallbackAtUtc <= now))
             .ThenByDescending(x =>
-                x.Priority == CasePriority.High ? 3 :
-                x.Priority == CasePriority.Normal ? 2 : 1)
+                x.Priority == CasePriority.High ? AppLimits.CasePriorityHighRank :
+                x.Priority == CasePriority.Normal ? AppLimits.CasePriorityNormalRank :
+                AppLimits.CasePriorityLowRank)
             .ThenBy(x => x.DueAtUtc == null)
             .ThenBy(x => x.DueAtUtc)
             .ThenBy(x => x.CreatedAtUtc)

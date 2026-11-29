@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { CallTable } from './CallTable';
 import { Pagination } from './Pagination';
 import { errorMessage, listCalls } from './api';
+import { DEFAULT_PAGE_SIZE, MAX_FETCH_LIMIT } from './constants';
 import { useEngineStore } from './store';
 import type { CallRecord } from './types';
 
-const PAGE_SIZE = 10;
-const FETCH_LIMIT = 500;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const FETCH_LIMIT = MAX_FETCH_LIMIT;
 
 export function CallsScreen() {
   const { t } = useTranslation();

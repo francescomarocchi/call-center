@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, wrapUpCase } from './api';
 import type { WrapUpOutcome, WrapUpPayload, WrapUpReason, WrapUpSummary } from './api';
+import { MAX_NOTE_LENGTH } from './constants';
 import type { CaseItem } from './types';
 
 const SUMMARIES: Array<{ id: WrapUpSummary; titleKey: string; hintKey: string }> = [
@@ -110,6 +111,7 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
   const [reason, setReason] = useState<WrapUpReason>('NoAnswer');
   const [note, setNote] = useState('');
   const [callbackLocal, setCallbackLocal] = useState('');
+  const [callbackNote, setCallbackNote] = useState('');
   const [appointmentLocal, setAppointmentLocal] = useState('');
   const [claimNumber, setClaimNumber] = useState(caseItem.claimNumber ?? '');
   const [saving, setSaving] = useState(false);
@@ -140,6 +142,12 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
       setSubstate('');
     }
   }, [summary, outcome]);
+
+  useEffect(() => {
+    if (summary === 'DecisionTaken') {
+      setCallbackNote('');
+    }
+  }, [summary]);
 
   const substateRequired =
     summary === 'DecisionTaken' && outcome !== 'Channeled' && !substate.trim();
@@ -187,6 +195,10 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
       callbackAtUtc:
         (summary === 'CallbackAgreed' || summary === 'NotReached') && callbackLocal
           ? new Date(callbackLocal).toISOString()
+          : null,
+      callbackNote:
+        summary === 'CallbackAgreed' || summary === 'NotReached'
+          ? callbackNote.trim() || null
           : null,
       appointmentAtUtc:
         summary === 'DecisionTaken' && outcome === 'Channeled' && appointmentLocal
@@ -351,6 +363,16 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
                 />
               </label>
               <p className="cc-muted cc-small-text">{t('wrapUp.callback.hint')}</p>
+              <label className="cc-field">
+                <span>{t('wrapUp.callbackNote.label')}</span>
+                <textarea
+                  value={callbackNote}
+                  onChange={(event) => setCallbackNote(event.target.value)}
+                  placeholder={t('wrapUp.callbackNote.placeholder')}
+                  rows={2}
+                  maxLength={MAX_NOTE_LENGTH}
+                />
+              </label>
             </section>
           ) : null}
 
@@ -379,6 +401,16 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
                 />
               </label>
               <p className="cc-muted cc-small-text">{t('wrapUp.notReached.hint')}</p>
+              <label className="cc-field">
+                <span>{t('wrapUp.callbackNote.label')}</span>
+                <textarea
+                  value={callbackNote}
+                  onChange={(event) => setCallbackNote(event.target.value)}
+                  placeholder={t('wrapUp.callbackNote.placeholder')}
+                  rows={2}
+                  maxLength={MAX_NOTE_LENGTH}
+                />
+              </label>
             </section>
           ) : null}
 
@@ -389,7 +421,7 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
               onChange={(event) => setNote(event.target.value)}
               placeholder={t('wrapUp.notes.placeholder')}
               rows={3}
-              maxLength={2000}
+              maxLength={MAX_NOTE_LENGTH}
             />
           </label>
 

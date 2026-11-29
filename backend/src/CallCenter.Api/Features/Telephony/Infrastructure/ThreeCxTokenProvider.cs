@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using CallCenter.Api.Features.Shared.Domain;
 using Microsoft.Extensions.Options;
 
 namespace CallCenter.Api.Features.Telephony.Infrastructure;
@@ -27,7 +28,10 @@ public sealed class ThreeCxTokenProvider(
 
     public async Task<string> GetAsync(bool forceRefresh, CancellationToken ct)
     {
-        if (!forceRefresh && _token is not null && DateTimeOffset.UtcNow < _expiresAt - TimeSpan.FromMinutes(1))
+        if (!forceRefresh &&
+            _token is not null &&
+            DateTimeOffset.UtcNow <
+            _expiresAt - TimeSpan.FromMinutes(AppLimits.TokenExpiryMarginMinutes))
         {
             return _token;
         }
@@ -35,7 +39,10 @@ public sealed class ThreeCxTokenProvider(
         await _lock.WaitAsync(ct);
         try
         {
-            if (!forceRefresh && _token is not null && DateTimeOffset.UtcNow < _expiresAt - TimeSpan.FromMinutes(1))
+            if (!forceRefresh &&
+            _token is not null &&
+            DateTimeOffset.UtcNow <
+            _expiresAt - TimeSpan.FromMinutes(AppLimits.TokenExpiryMarginMinutes))
             {
                 return _token!;
             }
@@ -70,7 +77,7 @@ public sealed class ThreeCxTokenProvider(
             if (!response.IsSuccessStatusCode)
             {
                 var detail = body.Length > 0 && !body.TrimStart().StartsWith('<')
-                    ? $": {body[..Math.Min(body.Length, 300)]}"
+                    ? $": {body[..Math.Min(body.Length, AppLimits.TokenErrorPreviewLength)]}"
                     : string.Empty;
                 throw new ThreeCxException(
                     $"3CX rejected the credentials or scope ({(int)response.StatusCode}){detail}",
@@ -86,7 +93,7 @@ public sealed class ThreeCxTokenProvider(
             var expiresIn = document.RootElement.TryGetProperty("expires_in", out var expiresElement)
                 && expiresElement.TryGetInt32(out var seconds)
                     ? seconds
-                    : 3600;
+                    : AppLimits.DefaultTokenLifetimeSeconds;
 
             _token = tokenElement.GetString();
             _expiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresIn);

@@ -4,6 +4,7 @@ using System.Text.Json;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Auth;
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Prompts.Infrastructure;
 using CallCenter.Api.Features.Telephony.Infrastructure;
@@ -168,7 +169,7 @@ public sealed class RealtimeHub(
         Guid connectionId,
         CancellationToken ct)
     {
-        var buffer = new byte[16 * 1024];
+        var buffer = new byte[AppLimits.RealtimeBufferBytes];
 
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
