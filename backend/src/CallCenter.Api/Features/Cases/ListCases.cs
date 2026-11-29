@@ -80,7 +80,11 @@ public static class ListCases
                     x.AssignedOperatorId == op.Id && x.Status != CaseStatus.Closed);
                 break;
             case "closed":
-                query = query.Where(x => x.Status == CaseStatus.Closed);
+                // Channeled cases keep Status=InProgress while waiting for the
+                // claim, but they already have a definitive outcome and belong
+                // in the completed-cases archive.
+                query = query.Where(x =>
+                    x.Status == CaseStatus.Closed || x.Outcome != null);
                 break;
             default:
                 return Results.BadRequest(new

@@ -134,6 +134,32 @@ public sealed class QueueOrderingTests
     }
 
     [Fact]
+    public async Task Closed_filter_includes_channeled_cases_waiting_for_claim()
+    {
+        var (db, insurance, _) = await SeedBaseAsync();
+
+        var channeled = Case(
+            "AXA-CHANNELED", insurance, "Channeled", CasePriority.Normal,
+            outcome: CaseOutcome.Channeled);
+        var closed = Case(
+            "AXA-CLOSED", insurance, "Closed", CasePriority.Normal,
+            outcome: CaseOutcome.NotChanneled);
+        closed.Status = CaseStatus.Closed;
+        var open = Case("AXA-OPEN", insurance, "Open", CasePriority.Normal);
+
+        db.Cases.AddRange(channeled, closed, open);
+        await db.SaveChangesAsync();
+
+        var result = await ListCases.Handle(
+            db, new TestUser("dev-operator"), null, null, null, "closed", 100, CancellationToken.None);
+
+        var items = Cases(result);
+        Assert.Equal(
+            new[] { "AXA-CHANNELED", "AXA-CLOSED" },
+            items.Select(x => x.ExternalRef).OrderBy(x => x));
+    }
+
+    [Fact]
     public async Task Callbacks_follow_the_case_and_only_the_active_entry_is_listed()
     {
         var (db, insurance, _) = await SeedBaseAsync();
