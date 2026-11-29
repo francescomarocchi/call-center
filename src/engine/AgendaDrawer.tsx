@@ -28,6 +28,9 @@ export function AgendaDrawer() {
       me?.agendaRefreshSeconds ?? DEFAULT_AGENDA_REFRESH_SECONDS,
     ) * 1000;
   const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState<{ caseId: number; callbackId: number | null } | null>(
+    null,
+  );
   const [items, setItems] = useState<CaseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -90,6 +93,21 @@ export function AgendaDrawer() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, load]);
 
+  useEffect(() => {
+    const openForCase = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ caseId?: number; callbackId?: number | null }>
+      ).detail;
+      setFocus({
+        caseId: detail?.caseId ?? 0,
+        callbackId: detail?.callbackId ?? null,
+      });
+      setOpen(true);
+    };
+    window.addEventListener('cc:open-agenda', openForCase);
+    return () => window.removeEventListener('cc:open-agenda', openForCase);
+  }, []);
+
   const urgency = useMemo(
     () => agendaUrgency(items, now, thresholds),
     [items, now, thresholds],
@@ -127,7 +145,10 @@ export function AgendaDrawer() {
         aria-label={`${t('shell.agenda.open')} · ${t('shell.agenda.count', { count })}`}
         title={status || t('shell.agenda.title')}
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          setFocus(null);
+          setOpen((current) => !current);
+        }}
       >
         <AgendaIcon />
         {urgency === 'overdue' ? (
@@ -195,6 +216,11 @@ export function AgendaDrawer() {
                     item={item}
                     now={now}
                     thresholds={thresholds}
+                    autoEdit={
+                      focus?.caseId === item.id &&
+                      focus.callbackId !== null &&
+                      focus.callbackId === item.callbackId
+                    }
                     onChanged={load}
                     onOpen={() => setOpen(false)}
                   />
@@ -212,6 +238,7 @@ type AgendaItemRowProps = {
   item: CaseItem;
   now: number;
   thresholds: CallbackThresholds;
+  autoEdit?: boolean;
   onChanged: () => Promise<void>;
   onOpen: () => void;
 };
@@ -220,6 +247,7 @@ function AgendaItemRow({
   item,
   now,
   thresholds,
+  autoEdit = false,
   onChanged,
   onOpen,
 }: AgendaItemRowProps) {
@@ -247,6 +275,15 @@ function AgendaItemRow({
     setEditing(true);
   }
 
+  useEffect(() => {
+    if (autoEdit) {
+      startEdit();
+    }
+    // The row is opened directly from a case recall card; only react to the
+    // first transition into auto-edit mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoEdit]);
+
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (!callbackId || !when || saving) {
@@ -263,6 +300,7 @@ function AgendaItemRow({
       });
       setEditing(false);
       await onChanged();
+      window.dispatchEvent(new Event('cc:agenda-changed'));
     } catch (saveError) {
       setError(errorMessage(saveError));
     } finally {
@@ -281,6 +319,7 @@ function AgendaItemRow({
       await deleteCallback(item.id, callbackId);
       setConfirmingDelete(false);
       await onChanged();
+      window.dispatchEvent(new Event('cc:agenda-changed'));
     } catch (deleteError) {
       setError(errorMessage(deleteError));
     } finally {

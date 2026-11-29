@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   callDispositionLabel,
   callStatusLabel,
+  callSummaryLabel,
   directionLabel,
   formatDateTime,
   formatDuration,
@@ -62,19 +63,20 @@ export function CallTable({ records, loading = false, showCase = false }: Props)
             <th>{t('callTable.phone')}</th>
             <th>{t('callTable.operator')}</th>
             <th>{t('callTable.status')}</th>
+            <th>{t('callTable.summary')}</th>
             <th>{t('callTable.duration')}</th>
           </tr>
         </thead>
         <tbody>
           {loading ? (
             <tr>
-              <td colSpan={showCase ? 7 : 6} className="cc-empty">
+              <td colSpan={showCase ? 8 : 7} className="cc-empty">
                 {t('common.loading')}
               </td>
             </tr>
           ) : records.length === 0 ? (
             <tr>
-              <td colSpan={showCase ? 7 : 6} className="cc-empty">
+              <td colSpan={showCase ? 8 : 7} className="cc-empty">
                 {t('callTable.empty')}
               </td>
             </tr>
@@ -131,6 +133,22 @@ export function CallTable({ records, loading = false, showCase = false }: Props)
                     ) : record.error ? (
                       <small className="cc-muted">{record.error}</small>
                     ) : null}
+                  </td>
+                  <td className="cc-call-summary">
+                    {record.summary ? (
+                      <>
+                        <span className="cc-badge cc-badge-muted">
+                          {callSummaryLabel(record.summary)}
+                        </span>
+                        {record.summaryNote ? (
+                          <small className="cc-muted cc-call-summary-note" title={record.summaryNote}>
+                            {record.summaryNote}
+                          </small>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="cc-muted">{t('common.dash')}</span>
+                    )}
                   </td>
                   <td className="cc-num">
                     {formatDuration(record.durationSeconds)}

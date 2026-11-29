@@ -1,4 +1,5 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
+using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,23 @@ public static class ReleaseCase
 
         if (entity.LockedByOperatorId == op.Id)
         {
+            var hasLiveCall = await db.CallRecords.AnyAsync(
+                x =>
+                    x.CaseId == id &&
+                    (x.Status == CallLifecycle.Dialing ||
+                     x.Status == CallLifecycle.Ringing ||
+                     x.Status == CallLifecycle.Active ||
+                     x.Status == CallLifecycle.Held),
+                ct);
+
+            if (hasLiveCall)
+            {
+                return Results.Problem(
+                    title: "Call in progress",
+                    detail: "A case cannot be released while a call is in progress.",
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
             entity.LockedByOperatorId = null;
             entity.LockedAtUtc = null;
             entity.UpdatedAtUtc = DateTime.UtcNow;

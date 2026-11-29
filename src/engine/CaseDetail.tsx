@@ -1,10 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CallTable } from './CallTable';
+import { CallHistoryDialog } from './CallHistoryDialog';
+import { CaseDiaryDialog } from './CaseDiaryDialog';
+import { CaseNoteList } from './CaseNoteList';
+import { LicensePlate } from './LicensePlate';
 import { WrapUpDialog } from './WrapUpDialog';
-import { Pagination } from './Pagination';
 import {
-  createCaseNote,
   errorMessage,
   getCase,
   listCaseNotes,
@@ -12,19 +13,20 @@ import {
   openCase,
   releaseCase,
   setClaimNumber,
-} from './api';
-import { callWindowLabel, isCallWindowOpen } from './callWindow';
+} from './api';import { callWindowLabel, isCallWindowOpen } from './callWindow';
+import { callbackUrgency, thresholdsFromMe } from './callbackUrgency';
 import {
   DEFAULT_PAGE_SIZE,
   JOB_NUMBER_PAD,
   MAX_CLAIM_NUMBER_LENGTH,
   MAX_FETCH_LIMIT,
-  MAX_NOTE_LENGTH,
   RECENT_CALLS_LIMIT,
 } from './constants';
 import {
   callDispositionLabel,
   callStatusLabel,
+  callbackHint,
+  callbackKindLabel,
   caseStateLabel,
   directionLabel,
   formatDateTime,
@@ -42,8 +44,6 @@ import type { CallRecord, CaseItem, CaseNote } from './types';
 const CALLS_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const CALLS_FETCH_LIMIT = MAX_FETCH_LIMIT;
 
-type NoteVisibility = 'Internal' | 'External';
-
 type Props = {
   id: number;
 };
@@ -55,6 +55,7 @@ export function CaseDetail({ id }: Props) {
   const startOutbound = useEngineStore((s) => s.startOutbound);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
   const incomingCall = useEngineStore((s) => s.incomingCall);
+  const outboundCall = useEngineStore((s) => s.outboundCall);
   const callsRevision = useEngineStore((s) => s.callsRevision);
   const pendingWrapUp = useEngineStore((s) => s.pendingWrapUp);
   const clearPendingWrapUp = useEngineStore((s) => s.clearPendingWrapUp);
@@ -71,15 +72,13 @@ export function CaseDetail({ id }: Props) {
   const [releasing, setReleasing] = useState(false);
   const [wrapUpOpen, setWrapUpOpen] = useState(false);
   const [wrapUpCallId, setWrapUpCallId] = useState<number | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [diaryOpen, setDiaryOpen] = useState(false);
   const [claimDraft, setClaimDraft] = useState('');
   const [claimSaving, setClaimSaving] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [notes, setNotes] = useState<CaseNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
-  const [noteDraft, setNoteDraft] = useState('');
-  const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>('Internal');
-  const [savingNote, setSavingNote] = useState(false);
-  const [noteError, setNoteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -116,6 +115,12 @@ export function CaseDetail({ id }: Props) {
   }, [load]);
 
   useEffect(() => {
+    const refresh = () => void load();
+    window.addEventListener('cc:agenda-changed', refresh);
+    return () => window.removeEventListener('cc:agenda-changed', refresh);
+  }, [load]);
+
+  useEffect(() => {
     let active = true;
     setLoadingCalls(true);
     listCalls({ caseId: id, take: CALLS_FETCH_LIMIT })
@@ -149,8 +154,6 @@ export function CaseDetail({ id }: Props) {
   useEffect(() => {
     let active = true;
     setNotesLoading(true);
-    setNoteError(null);
-    setNoteDraft('');
 
     listCaseNotes(id)
       .then((items) => {
@@ -160,7 +163,7 @@ export function CaseDetail({ id }: Props) {
       })
       .catch((loadError) => {
         if (active) {
-          setNoteError(errorMessage(loadError));
+          setError(errorMessage(loadError));
         }
       })
       .finally(() => {
@@ -229,6 +232,16 @@ export function CaseDetail({ id }: Props) {
   const lockedByOther =
     item.lockedByOperatorId !== null && item.lockedByOperatorId !== me?.id;
   const lockedByMe = item.lockedByOperatorId === me?.id;
+  const activeCallOnCase =
+    incomingCall?.caseId === item.id ||
+    outboundCall?.caseId === item.id ||
+    allCalls.some(
+      (call) =>
+        call.status === 'Dialing' ||
+        call.status === 'Ringing' ||
+        call.status === 'Active' ||
+        call.status === 'Held',
+    );
   const closed = item.status === 'Closed';
   const readOnly = lockedByOther || closed;
   const hasOutcome = item.outcome !== null;
@@ -267,6 +280,19 @@ export function CaseDetail({ id }: Props) {
   const lastCall = allCalls[0] ?? null;
   const lastNote = notes[0] ?? null;
 
+  const callbackThresholds = thresholdsFromMe(me);
+  const recallUrgency = item.callbackAtUtc
+    ? callbackUrgency(item.callbackAtUtc, Date.now(), callbackThresholds)
+    : null;
+
+  function openRecallAgenda() {
+    window.dispatchEvent(
+      new CustomEvent('cc:open-agenda', {
+        detail: { caseId: item!.id, callbackId: item!.callbackId },
+      }),
+    );
+  }
+
   async function handleLink() {
     setLinking(true);
     await linkCallCase(item!.id);
@@ -278,7 +304,9 @@ export function CaseDetail({ id }: Props) {
     setReleasing(true);
     setError(null);
     try {
-      if (item!.lockedByOperatorId === me?.id) {
+      // Keep the case locked while its call is still live. The operator can
+      // leave the screen, but another operator must not take the case over.
+      if (item!.lockedByOperatorId === me?.id && !activeCallOnCase) {
         const updated = await releaseCase(item!.id);
         setItem(updated);
       }
@@ -334,28 +362,12 @@ export function CaseDetail({ id }: Props) {
     }
   }
 
-  async function handleAddNote(event: FormEvent) {
-    event.preventDefault();
-    const body = noteDraft.trim();
-    if (!body || savingNote) {
-      return;
-    }
-
-    setSavingNote(true);
-    setNoteError(null);
-    try {
-      const created = await createCaseNote(item!.id, body, noteVisibility);
-      setNotes((current) => [created, ...current]);
-      setNoteDraft('');
-    } catch (saveError) {
-      setNoteError(errorMessage(saveError));
-    } finally {
-      setSavingNote(false);
-    }
+  function handleAddNote(note: CaseNote) {
+    setNotes((current) => [note, ...current]);
   }
 
   return (
-    <>
+    <div className="cc-case-page">
       <div className="cc-detail-head">
         <div>
           <button
@@ -364,7 +376,11 @@ export function CaseDetail({ id }: Props) {
             onClick={() => void handleRelease(true)}
             disabled={releasing}
           >
-            {t('caseDetail.back')}
+            {t(
+              lockedByMe && !activeCallOnCase
+                ? 'caseDetail.releaseAndBack'
+                : 'caseDetail.back',
+            )}
           </button>
           <h1>
             {item.externalRef ?? `#${item.id}`}{' '}
@@ -385,36 +401,6 @@ export function CaseDetail({ id }: Props) {
           </p>
         </div>
         <div className="cc-detail-actions">
-          <button
-            type="button"
-            className="cc-primary"
-            onClick={() => void startOutbound(item)}
-            disabled={!canCall}
-            title={callBlockedReason ?? undefined}
-          >
-            {busy ? t('caseDetail.actions.inCall') : t('caseDetail.actions.call')}
-          </button>
-          <button
-            type="button"
-            className="cc-secondary"
-            onClick={() => openWrapUp()}
-            disabled={readOnly || hasOutcome}
-            title={hasOutcome ? t('caseDetail.actions.outcomeRecorded') : undefined}
-          >
-            {t('caseDetail.actions.wrapUp')}
-          </button>
-          {lockedByMe ? (
-            <button
-              type="button"
-              className="cc-secondary"
-              disabled={releasing}
-              onClick={() => void handleRelease(false)}
-            >
-              {releasing
-                ? t('caseDetail.actions.releasing')
-                : t('caseDetail.actions.release')}
-            </button>
-          ) : null}
           {liveLink && !readOnly ? (
             liveLink.caseId === item.id ? (
               <span
@@ -522,79 +508,79 @@ export function CaseDetail({ id }: Props) {
               <dt>{t('caseDetail.context.claimType')}</dt>
               <dd>{item.claimType ?? t('common.dash')}</dd>
               <dt>{t('caseDetail.context.plate')}</dt>
-              <dd>{item.plate ?? t('common.dash')}</dd>
+              <dd>
+                {item.plate ? (
+                  <LicensePlate value={item.plate} />
+                ) : (
+                  t('common.dash')
+                )}
+              </dd>
               <dt>{t('caseDetail.context.state')}</dt>
               <dd>{caseStateLabel(item.state)}</dd>
               <dt>{t('caseDetail.context.outcome')}</dt>
               <dd>
                 {item.outcome ? outcomeLabel(item.outcome) : t('caseDetail.context.noneYet')}
               </dd>
+              <dt>{t('caseDetail.context.attempts')}</dt>
+              <dd>
+                {t('caseDetail.context.attemptsValue', {
+                  current: item.attemptCount,
+                  max: item.maxAttempts,
+                })}
+              </dd>
             </dl>
 
-            <p className="cc-rail-label">
-              {t('caseDetail.context.callHistory', {
-                current: item.attemptCount,
-                max: item.maxAttempts,
-              })}
-            </p>
+            <p className="cc-rail-label">{t('caseDetail.context.recentCalls')}</p>
             {allCalls.length === 0 ? (
               <p className="cc-muted cc-small-text">{t('caseDetail.context.noCalls')}</p>
             ) : (
               allCalls.slice(0, RECENT_CALLS_LIMIT).map((call) => (
                 <p key={call.id} className="cc-history-line">
                   <span aria-hidden="true">{call.direction === 'Outbound' ? '↗' : '↙'}</span>{' '}
-                  {directionLabel(call.direction)} · {formatDateTime(call.startedAtUtc)} ·{' '}
-                  {call.disposition
-                    ? callDispositionLabel(call.disposition)
-                    : callStatusLabel(call.status)}
+                  {directionLabel(call.direction)} · {formatDateTime(call.startedAtUtc)}
+                  <small>
+                    {call.disposition
+                      ? callDispositionLabel(call.disposition)
+                      : callStatusLabel(call.status)}
+                  </small>
                 </p>
               ))
             )}
 
-            <p className="cc-rail-label">{t('caseDetail.context.documents')}</p>
-            <p className="cc-muted cc-small-text">{t('caseDetail.context.noAttachments')}</p>
+            <div className="cc-context-documents">
+              <p className="cc-rail-label">{t('caseDetail.context.documents')}</p>
+              <p className="cc-muted cc-small-text">{t('caseDetail.context.noAttachments')}</p>
+            </div>
           </section>
         </aside>
 
         <div className="cc-case-center">
           <section className="cc-card cc-action-card">
-            <div className="cc-action-head">
-              <div>
-                <h2>
-                  {t('caseDetail.actionCard.title', {
-                    name: `${item.firstName} ${item.lastName}`,
-                  })}
-                </h2>
-                <p className="cc-muted">
-                  {t('caseDetail.actionCard.fromExtension', {
-                    extension: me?.extension ?? t('common.dash'),
-                    insurance: item.insuranceCode,
-                  })}
-                </p>
-              </div>
-              <div className="cc-action-buttons">
-                <button
-                  type="button"
-                  className="cc-primary"
-                  onClick={() => void startOutbound(item)}
-                  disabled={!canCall}
-                  title={callBlockedReason ?? undefined}
-                >
-                  {busy ? t('caseDetail.actions.inCall') : t('caseDetail.actions.call')}
-                </button>
-                <button
-                  type="button"
-                  className="cc-secondary"
-                  onClick={() => openWrapUp()}
-                  disabled={readOnly || hasOutcome}
-                >
-                  {t('caseDetail.actions.wrapUp')}
-                </button>
-              </div>
+            <div className="cc-action-stack">
+              <button
+                type="button"
+                className="cc-primary cc-call-button"
+                onClick={() => void startOutbound(item)}
+                disabled={!canCall}
+                title={callBlockedReason ?? undefined}
+              >
+                {busy
+                  ? t('caseDetail.actions.inCall')
+                  : t('caseDetail.actions.callCustomer', {
+                      name: `${item.firstName} ${item.lastName}`,
+                      phone: item.phone,
+                    })}
+              </button>
+
+              <button
+                type="button"
+                className="cc-secondary cc-wrapup-button"
+                onClick={() => openWrapUp()}
+                disabled={readOnly || hasOutcome}
+              >
+                {t('caseDetail.actions.wrapUp')}
+              </button>
             </div>
-            <p className="cc-muted cc-action-hint">
-              {callBlockedReason ?? t('caseDetail.actionCard.hint')}
-            </p>
           </section>
 
           <section className="cc-card cc-summary-card">
@@ -614,6 +600,43 @@ export function CaseDetail({ id }: Props) {
               })}
             </p>
           </section>
+
+          {item.callbackAtUtc ? (
+            <section className={`cc-card cc-recall-card is-${recallUrgency ?? 'calm'}`}>
+              <div className="cc-recall-head">
+                <p className="cc-rail-label">{t('caseDetail.recall.label')}</p>
+                <div className="cc-recall-head-actions">
+                  <span
+                    className={`cc-badge ${
+                      item.callbackKind === 'Agreed' ? 'cc-badge-warn' : 'cc-badge-info'
+                    }`}
+                  >
+                    {callbackKindLabel(item.callbackKind)}
+                  </span>
+                  <button
+                    type="button"
+                    className="cc-link"
+                    onClick={openRecallAgenda}
+                    disabled={!item.callbackId}
+                  >
+                    {t('caseDetail.recall.edit')}
+                  </button>
+                </div>
+              </div>
+              <p className="cc-recall-when">
+                <strong>{formatDue(item.callbackAtUtc)}</strong>
+                <span className="cc-muted">{callbackHint(item.callbackAtUtc)}</span>
+              </p>
+              <div className="cc-recall-note">
+                <span className="cc-muted">{t('caseDetail.recall.note')}</span>
+                {item.callbackNote ? (
+                  <p>{item.callbackNote}</p>
+                ) : (
+                  <p className="cc-muted cc-small-text">{t('caseDetail.recall.noNote')}</p>
+                )}
+              </div>
+            </section>
+          ) : null}
 
           {item.outcome === 'Channeled' ? (
             <section className="cc-card cc-claim-card">
@@ -664,11 +687,50 @@ export function CaseDetail({ id }: Props) {
               <p className="cc-muted cc-small-text">{t('caseDetail.claim.closed')}</p>
             </section>
           ) : null}
+        </div>
 
-          <section className="cc-card cc-recent-card">
-            <p className="cc-rail-label">{t('caseDetail.recent.title')}</p>
+        <aside className="cc-rail cc-rail-right">
+          <section className="cc-card cc-rail-card cc-diary">
+            <div className="cc-diary-head">
+              <h2>{t('caseDetail.diary.title')}</h2>
+              {notes.length > 0 ? (
+                <span className="cc-badge">{notes.length}</span>
+              ) : null}
+            </div>
+
+            {notesLoading ? (
+              <p className="cc-muted">{t('caseDetail.diary.loading')}</p>
+            ) : (
+              <CaseNoteList
+                notes={notes.slice(0, RECENT_CALLS_LIMIT)}
+                meId={me?.id ?? null}
+                compact
+              />
+            )}
+
+            <div className="cc-diary-actions">
+              <button
+                type="button"
+                className="cc-primary cc-small"
+                onClick={() => setDiaryOpen(true)}
+                disabled={readOnly}
+              >
+                {t('caseDetail.diary.add')}
+              </button>
+              <button
+                type="button"
+                className="cc-link"
+                onClick={() => setDiaryOpen(true)}
+              >
+                {t('caseDetail.diary.open')}
+              </button>
+            </div>
+          </section>
+
+          <section className="cc-card cc-rail-card cc-activity-card">
+            <h2>{t('caseDetail.recent.title')}</h2>
             {lastCall === null && lastNote === null ? (
-              <p className="cc-muted">{t('caseDetail.recent.empty')}</p>
+              <p className="cc-muted cc-small-text">{t('caseDetail.recent.empty')}</p>
             ) : (
               <ul className="cc-recent-list">
                 {lastCall ? (
@@ -692,117 +754,43 @@ export function CaseDetail({ id }: Props) {
               </ul>
             )}
           </section>
-        </div>
-
-        <aside className="cc-rail cc-rail-right">
-          <section className="cc-card cc-rail-card">
-            <h2>{t('caseDetail.levers.title')}</h2>
-            <p className="cc-muted cc-small-text">{t('caseDetail.levers.empty')}</p>
-          </section>
-
-          <section className="cc-card cc-rail-card cc-diary">
-            <h2>{t('caseDetail.diary.title')}</h2>
-
-            <div className="cc-note-toggle" role="group" aria-label={t('caseDetail.diary.typeAria')}>
-              <button
-                type="button"
-                className={noteVisibility === 'Internal' ? 'is-active' : ''}
-                aria-pressed={noteVisibility === 'Internal'}
-                onClick={() => setNoteVisibility('Internal')}
-              >
-                {t('caseDetail.diary.internal')}
-              </button>
-              <button
-                type="button"
-                className={noteVisibility === 'External' ? 'is-active' : ''}
-                aria-pressed={noteVisibility === 'External'}
-                onClick={() => setNoteVisibility('External')}
-              >
-                {t('caseDetail.diary.external')}
-              </button>
-            </div>
-            <p className="cc-muted cc-note-hint">
-              {readOnly
-                ? t('caseDetail.diary.readOnly')
-                : noteVisibility === 'Internal'
-                  ? t('caseDetail.diary.internalHint')
-                  : t('caseDetail.diary.externalHint')}
-            </p>
-
-            <form className="cc-note-form" onSubmit={handleAddNote}>
-              <textarea
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-                placeholder={t('caseDetail.diary.placeholder')}
-                rows={3}
-                maxLength={MAX_NOTE_LENGTH}
-                disabled={savingNote || readOnly}
-              />
-              <div className="cc-note-form-actions">
-                <span className="cc-muted">
-                  {noteDraft.length}/{MAX_NOTE_LENGTH}
-                </span>
-                <button
-                  type="submit"
-                  className="cc-primary cc-small"
-                  disabled={savingNote || readOnly || !noteDraft.trim()}
-                >
-                  {savingNote ? t('common.saving') : t('caseDetail.diary.add')}
-                </button>
-              </div>
-            </form>
-
-            {noteError ? <div className="cc-alert">{noteError}</div> : null}
-
-            {notesLoading ? (
-              <p className="cc-muted">{t('caseDetail.diary.loading')}</p>
-            ) : notes.length === 0 ? (
-              <p className="cc-muted cc-small-text">{t('caseDetail.diary.empty')}</p>
-            ) : (
-              <ul className="cc-notes">
-                {notes.map((note) => {
-                  const visibility = note.visibility as NoteVisibility;
-                  return (
-                    <li key={note.id} className="cc-note">
-                      <div className="cc-note-meta">
-                        <strong>
-                          {note.authorOperatorId === me?.id
-                            ? t('caseDetail.diary.authorYou', {
-                                name: note.authorName ?? t('common.you'),
-                              })
-                            : (note.authorName ?? t('caseDetail.diary.operatorFallback'))}
-                        </strong>
-                        <time dateTime={note.createdAtUtc}>
-                          {formatDateTime(note.createdAtUtc)}
-                        </time>
-                      </div>
-                      <span
-                        className={
-                          visibility === 'External'
-                            ? 'cc-badge cc-badge-info cc-note-visibility'
-                            : 'cc-badge cc-badge-warn cc-note-visibility'
-                        }
-                      >
-                        {noteVisibilityLabel(visibility)}
-                      </span>
-                      <p className="cc-note-body">{note.body}</p>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
         </aside>
       </div>
 
-      <h2 className="cc-section-title">{t('caseDetail.callsTitle')}</h2>
-      <CallTable records={calls} loading={loadingCalls} />
-      <Pagination
+      <button
+        type="button"
+        className="cc-history-fab"
+        aria-label={t('caseDetail.history.open')}
+        title={t('caseDetail.history.open')}
+        onClick={() => setHistoryOpen(true)}
+      >
+        <CallHistoryIcon />
+        <span className="cc-history-label">{t('caseDetail.history.open')}</span>
+        {allCalls.length > 0 ? (
+          <span className="cc-history-count">{allCalls.length}</span>
+        ) : null}
+      </button>
+
+      <CallHistoryDialog
+        open={historyOpen}
+        records={calls}
+        loading={loadingCalls}
         page={callsPage}
         total={allCalls.length}
         pageSize={CALLS_PAGE_SIZE}
-        disabled={loadingCalls}
-        onChange={setCallsPage}
+        onPageChange={setCallsPage}
+        onClose={() => setHistoryOpen(false)}
+      />
+
+      <CaseDiaryDialog
+        open={diaryOpen}
+        caseId={item.id}
+        notes={notes}
+        loading={notesLoading}
+        readOnly={readOnly}
+        meId={me?.id ?? null}
+        onCreated={handleAddNote}
+        onClose={() => setDiaryOpen(false)}
       />
 
       {wrapUpOpen ? (
@@ -816,7 +804,7 @@ export function CaseDetail({ id }: Props) {
           onSaved={(updated) => void handleWrapUpSaved(updated)}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -833,4 +821,24 @@ function stateTone(state: string): string {
     default:
       return 'cc-badge-info';
   }
+}
+
+function CallHistoryIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
 }

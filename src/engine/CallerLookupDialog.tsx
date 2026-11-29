@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LicensePlate } from './LicensePlate';
 import { errorMessage, lookupCases } from './api';
 import { DEFAULT_SEARCH_MIN_CHARS, MAX_SEARCH_INPUT_LENGTH } from './constants';
 import { caseStateLabel } from './labels';
@@ -150,10 +151,16 @@ export function CallerLookupDialog({ incomingCall, onClose }: Props) {
                     <strong>
                       {item.lastName} {item.firstName}
                     </strong>
-                    <span className="cc-muted">
-                      {item.plate ?? t('lookup.plateMissing')} ·{' '}
-                      {item.claimNumber ?? t('lookup.claimMissing')} ·{' '}
-                      {caseStateLabel(item.state)}
+                    <span className="cc-lookup-meta">
+                      {item.plate ? (
+                        <LicensePlate value={item.plate} size="sm" />
+                      ) : (
+                        <span>{t('lookup.plateMissing')}</span>
+                      )}
+                      <span>
+                        · {item.claimNumber ?? t('lookup.claimMissing')} ·{' '}
+                        {caseStateLabel(item.state)}
+                      </span>
                     </span>
                   </span>
                   <span className="cc-lookup-result-action">

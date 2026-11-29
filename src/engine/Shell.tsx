@@ -336,7 +336,7 @@ export function Shell({ children }: Props) {
         </div>
       </header>
 
-      <main className="cc-main">
+      <main className={`cc-main${route.name === 'case' ? ' cc-main-case' : ''}`}>
         {error ? (
           <div className="cc-alert" role="alert">
             <span>{error}</span>

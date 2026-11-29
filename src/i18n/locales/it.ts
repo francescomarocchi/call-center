@@ -18,6 +18,9 @@ const it = {
     you: 'Tu',
     dash: '—',
   },
+  licensePlate: {
+    aria: 'Targa italiana {{number}}',
+  },
   language: {
     label: 'Lingua',
     it: 'Italiano',
@@ -206,17 +209,17 @@ const it = {
     loading: 'Caricamento pratica…',
     notFound: 'Pratica non trovata.',
     wrapUpUnavailable:
-      'Impossibile aprire “Chiudi chiamata”: la pratica è chiusa o in lavorazione da un altro operatore.',
-    wrapUpCaseMissing: 'Impossibile aprire “Chiudi chiamata”: pratica non trovata.',
+      'Impossibile aprire “Imposta stato”: la pratica è chiusa o in lavorazione da un altro operatore.',
+    wrapUpCaseMissing: 'Impossibile aprire “Imposta stato”: pratica non trovata.',
     backToQueue: 'Torna alla coda di lavoro',
     back: '← Coda di lavoro',
+    releaseAndBack: '← Rilascia e torna alla coda',
     readOnly: 'Sola lettura',
     actions: {
       call: 'Chiama cliente',
+      callCustomer: 'Chiama {{name}} al {{phone}}',
       inCall: 'In chiamata',
-      wrapUp: 'Chiudi chiamata',
-      release: 'Rilascia pratica',
-      releasing: 'Rilascio…',
+      wrapUp: 'Imposta stato',
       outcomeRecorded: 'Esito già registrato',
       linked: 'Chiamata collegata',
       linkedTitle: 'La chiamata in corso è collegata a questa pratica',
@@ -254,7 +257,9 @@ const it = {
       state: 'Stato',
       outcome: 'Esito pratica',
       noneYet: 'Ancora nessuno',
-      callHistory: 'Storico chiamate · {{current}} di {{max}} tentativi',
+      attempts: 'Tentativi',
+      attemptsValue: '{{current}} di {{max}}',
+      recentCalls: 'Ultime 3 chiamate',
       noCalls: 'Nessuna chiamata.',
       documents: 'Documenti',
       noAttachments: 'Nessun allegato.',
@@ -269,6 +274,12 @@ const it = {
       text: 'Priorità {{priority}} · Scade {{due}}{{workshop}}',
       workshop: ' · {{name}} a {{distance}} km',
       workshopNoDistance: ' · {{name}}',
+    },
+    recall: {
+      label: 'Ricontatto',
+      note: 'Nota sul ricontatto',
+      noNote: 'Nessuna nota per questo ricontatto.',
+      edit: 'Modifica ricontatto',
     },
     claim: {
       channeledOpen: 'Canalizzato · Sinistro aperto',
@@ -294,6 +305,9 @@ const it = {
     },
     diary: {
       title: 'Diario pratica',
+      subtitle: 'Note relative a questa pratica',
+      close: 'Chiudi diario',
+      open: 'Apri diario',
       typeAria: 'Tipo di nota',
       internal: 'Nota interna',
       external: 'Nota esterna',
@@ -308,6 +322,11 @@ const it = {
       operatorFallback: 'Operatore',
     },
     callsTitle: 'Storico chiamate',
+    history: {
+      subtitle: 'Tutte le chiamate collegate a questa pratica',
+      open: 'Storico chiamate',
+      close: 'Chiudi storico chiamate',
+    },
   },
   settings: {
     loading: 'Caricamento configurazione…',
@@ -397,7 +416,7 @@ const it = {
     },
   },
   wrapUp: {
-    title: 'Chiudi chiamata',
+    title: 'Imposta stato chiamata',
     summaryLabel: 'Riepilogo chiamata · uno per ogni chiamata',
     summaries: {
       decisionTaken: 'Decisione presa',
@@ -517,6 +536,7 @@ const it = {
     phone: 'Telefono',
     operator: 'Operatore',
     status: 'Stato',
+    summary: 'Riepilogo chiamata',
     duration: 'Durata',
     empty: 'Nessuna chiamata.',
     extension: 'int. {{extension}}',

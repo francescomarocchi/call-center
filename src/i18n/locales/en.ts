@@ -20,6 +20,9 @@ const en: Translation = {
     you: 'You',
     dash: '—',
   },
+  licensePlate: {
+    aria: 'Italian license plate {{number}}',
+  },
   language: {
     label: 'Language',
     it: 'Italiano',
@@ -208,17 +211,17 @@ const en: Translation = {
     loading: 'Loading case…',
     notFound: 'Case not found.',
     wrapUpUnavailable:
-      'Cannot open “Close call”: the case is closed or in progress by another operator.',
-    wrapUpCaseMissing: 'Cannot open “Close call”: case not found.',
+      'Cannot open “Set status”: the case is closed or in progress by another operator.',
+    wrapUpCaseMissing: 'Cannot open “Set status”: case not found.',
     backToQueue: 'Back to work queue',
     back: '← Work queue',
+    releaseAndBack: '← Release and return to queue',
     readOnly: 'Read-only',
     actions: {
       call: 'Call customer',
+      callCustomer: 'Call {{name}} at {{phone}}',
       inCall: 'On a call',
-      wrapUp: 'Close call',
-      release: 'Release case',
-      releasing: 'Releasing…',
+      wrapUp: 'Set status',
       outcomeRecorded: 'Outcome already recorded',
       linked: 'Call linked',
       linkedTitle: 'The current call is linked to this case',
@@ -256,7 +259,9 @@ const en: Translation = {
       state: 'Status',
       outcome: 'Case outcome',
       noneYet: 'None yet',
-      callHistory: 'Call history · {{current}} of {{max}} attempts',
+      attempts: 'Attempts',
+      attemptsValue: '{{current}} of {{max}}',
+      recentCalls: 'Last 3 calls',
       noCalls: 'No calls.',
       documents: 'Documents',
       noAttachments: 'No attachments.',
@@ -271,6 +276,12 @@ const en: Translation = {
       text: 'Priority {{priority}} · Due {{due}}{{workshop}}',
       workshop: ' · {{name}} at {{distance}} km',
       workshopNoDistance: ' · {{name}}',
+    },
+    recall: {
+      label: 'Recall',
+      note: 'Note about recall',
+      noNote: 'No note for this recall.',
+      edit: 'Edit recall',
     },
     claim: {
       channeledOpen: 'Channeled · Claim open',
@@ -296,6 +307,9 @@ const en: Translation = {
     },
     diary: {
       title: 'Case diary',
+      subtitle: 'Notes about this case',
+      close: 'Close diary',
+      open: 'Open diary',
       typeAria: 'Note type',
       internal: 'Internal note',
       external: 'External note',
@@ -310,6 +324,11 @@ const en: Translation = {
       operatorFallback: 'Operator',
     },
     callsTitle: 'Call history',
+    history: {
+      subtitle: 'All calls linked to this case',
+      open: 'Call history',
+      close: 'Close call history',
+    },
   },
   settings: {
     loading: 'Loading settings…',
@@ -399,7 +418,7 @@ const en: Translation = {
     },
   },
   wrapUp: {
-    title: 'Close call',
+    title: 'Set call status',
     summaryLabel: 'Call summary · one per call',
     summaries: {
       decisionTaken: 'Decision taken',
@@ -520,6 +539,7 @@ const en: Translation = {
     phone: 'Phone',
     operator: 'Operator',
     status: 'Status',
+    summary: 'Call summary',
     duration: 'Duration',
     empty: 'No calls.',
     extension: 'ext. {{extension}}',
