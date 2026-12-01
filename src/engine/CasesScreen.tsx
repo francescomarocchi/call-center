@@ -145,8 +145,6 @@ export function CasesScreen() {
     [cases, me?.id],
   );
 
-  const activeFilter = FILTERS.find((item) => item.id === queue) ?? FILTERS[0];
-
   if (!me) {
     return null;
   }
@@ -255,37 +253,43 @@ export function CasesScreen() {
         </div>
       ) : null}
 
-      <div className="cc-filters" role="group" aria-label={t('queue.filters.aria')}>
-        {FILTERS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={queue === item.id}
-            className={[
-              'cc-filter',
-              queue === item.id ? 'is-active' : '',
-              item.archive ? 'is-archive' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            title={t(item.hintKey)}
-            onClick={() => setQueue(item.id)}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </div>
+      <div className="cc-queue-tools">
+        <div
+          className="cc-queue-filters"
+          role="group"
+          aria-label={t('queue.filters.aria')}
+        >
+          {FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={queue === item.id}
+              className={[
+                'cc-filter',
+                queue === item.id ? 'is-active' : '',
+                item.archive ? 'is-archive' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              title={t(item.hintKey)}
+              onClick={() => setQueue(item.id)}
+            >
+              {t(item.labelKey)}
+            </button>
+          ))}
+        </div>
 
-      <div className="cc-toolbar cc-queue-toolbar">
-        <label className="cc-field cc-field-inline">
-          <span>{t('queue.searchLabel')}</span>
+        <label className="cc-queue-search">
+          <span className="cc-queue-search-icon" aria-hidden="true">
+            ⌕
+          </span>
           <input
+            aria-label={t('queue.searchLabel')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('queue.searchPlaceholder')}
           />
         </label>
-        <p className="cc-muted cc-queue-hint">{t(activeFilter.hintKey)}</p>
       </div>
 
       <div className="cc-table-wrap">
