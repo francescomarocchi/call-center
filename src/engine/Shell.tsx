@@ -6,6 +6,7 @@ import { CallWaitingBanner } from './CallWaitingBanner';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
 import { LanguageToggle } from './LanguageToggle';
+import { NoticeLayer } from './NoticeLayer';
 import { PromptCard } from './PromptCard';
 import { callbackUrgency, thresholdsFromMe } from './callbackUrgency';
 import {
@@ -355,38 +356,44 @@ export function Shell({ children }: Props) {
       </header>
 
       <main className={`cc-main${route.name === 'case' ? ' cc-main-case' : ''}`}>
-        {error ? (
-          <div className="cc-alert" role="alert">
-            <span>{error}</span>
-            <button type="button" className="cc-link" onClick={clearError}>
-              {t('common.close')}
-            </button>
-          </div>
-        ) : null}
+        <NoticeLayer
+          notices={
+            <>
+              {error ? (
+                <div className="cc-alert" role="alert">
+                  <span>{error}</span>
+                  <button type="button" className="cc-link" onClick={clearError}>
+                    {t('common.close')}
+                  </button>
+                </div>
+              ) : null}
 
-        {routingAlert ? (
-          <div className="cc-alert cc-alert-warn" role="alert">
-            <span>
-              <strong>{routingAlert.reason}</strong> —{' '}
-              {routingAlert.detail || t('shell.routing.unrouted')}
-              {routingAlert.phone ? ` (${routingAlert.phone})` : ''}
-            </span>
-            <button type="button" className="cc-link" onClick={dismissAlert}>
-              {t('common.close')}
-            </button>
-          </div>
-        ) : null}
+              {routingAlert ? (
+                <div className="cc-alert cc-alert-warn" role="alert">
+                  <span>
+                    <strong>{routingAlert.reason}</strong> —{' '}
+                    {routingAlert.detail || t('shell.routing.unrouted')}
+                    {routingAlert.phone ? ` (${routingAlert.phone})` : ''}
+                  </span>
+                  <button type="button" className="cc-link" onClick={dismissAlert}>
+                    {t('common.close')}
+                  </button>
+                </div>
+              ) : null}
 
-        <ActiveCallBanner
-          incomingCall={incomingCall}
-          outboundCall={outboundCall}
-          currentCaseId={currentCaseId}
-          onLookup={() => setLookupOpen(true)}
-        />
+              <ActiveCallBanner
+                incomingCall={incomingCall}
+                outboundCall={outboundCall}
+                currentCaseId={currentCaseId}
+                onLookup={() => setLookupOpen(true)}
+              />
 
-        <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
-
-        {children}
+              <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
+            </>
+          }
+        >
+          {children}
+        </NoticeLayer>
       </main>
 
       {lookupOpen && incomingCall ? (

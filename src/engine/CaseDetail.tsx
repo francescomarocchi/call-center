@@ -4,6 +4,7 @@ import { CallHistoryDialog } from './CallHistoryDialog';
 import { CaseDiaryDialog } from './CaseDiaryDialog';
 import { CaseNoteList } from './CaseNoteList';
 import { LicensePlate } from './LicensePlate';
+import { NoticePortal } from './NoticeLayer';
 import { WrapUpDialog } from './WrapUpDialog';
 import {
   errorMessage,
@@ -452,22 +453,24 @@ export function CaseDetail({ id }: Props) {
         </div>
       </div>
 
-      {error ? <div className="cc-alert">{error}</div> : null}
+      <NoticePortal>
+        {error ? <div className="cc-alert">{error}</div> : null}
 
-      {lockedByOther ? (
-        <div className="cc-alert cc-alert-warn" role="status">
-          <span>
-            <strong>
-              {item.lockedByOperatorName ?? t('caseDetail.lockBanner.nameFallback')}
-            </strong>{' '}
-            {t('caseDetail.lockBanner.body', {
-              since: item.lockedAtUtc
-                ? t('caseDetail.lockBanner.since', { time: formatTime(item.lockedAtUtc) })
-                : '',
-            })}
-          </span>
-        </div>
-      ) : null}
+        {lockedByOther ? (
+          <div className="cc-alert cc-alert-warn" role="status">
+            <span>
+              <strong>
+                {item.lockedByOperatorName ?? t('caseDetail.lockBanner.nameFallback')}
+              </strong>{' '}
+              {t('caseDetail.lockBanner.body', {
+                since: item.lockedAtUtc
+                  ? t('caseDetail.lockBanner.since', { time: formatTime(item.lockedAtUtc) })
+                  : '',
+              })}
+            </span>
+          </div>
+        ) : null}
+      </NoticePortal>
 
       <div className="cc-case-layout">
         <aside className="cc-rail cc-rail-left">

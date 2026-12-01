@@ -386,10 +386,71 @@ select {
 }
 
 .cc-main-case {
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 12px 24px 0;
+}
+
+/* Transient alerts and call banners live in a separate layer so they never
+   steal height from the case cockpit. */
+.cc-notice-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-notice-layer:not(:empty) {
+  margin-bottom: 8px;
+}
+
+.cc-notice-layer > * {
+  margin: 0;
+}
+
+.cc-main-case .cc-notice-layer {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: min(680px, calc(100% - 48px));
+  margin-bottom: 0;
+  transform: translateX(-50%);
+  z-index: 50;
+  pointer-events: none;
+}
+
+.cc-main-case .cc-notice-layer > * {
+  pointer-events: auto;
+}
+
+/* The full incoming-call hero is meant for the queue, not for the case
+   cockpit: overlaid there it would hide the case the operator is working. */
+.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming {
+  min-height: 0;
+  padding: 12px 16px;
+  gap: 14px;
+  border-width: 1px;
+  border-radius: var(--cc-radius);
+  box-shadow: none;
+  animation: none;
+}
+
+.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-kicker {
+  font-size: 10px;
+}
+
+.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-headline {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-subtitle {
+  font-size: 13px;
+}
+
+.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-details {
+  font-size: 12px;
 }
 
 .cc-title-row {
@@ -1876,6 +1937,16 @@ select {
     overflow-y: auto;
   }
 
+  /* The single-column case page is allowed to scroll, so keep the notices in
+     flow there instead of covering the content. */
+  .cc-main-case .cc-notice-layer {
+    position: static;
+    width: auto;
+    margin-bottom: 8px;
+    transform: none;
+    pointer-events: auto;
+  }
+
   .cc-case-page .cc-case-layout {
     flex: none;
   }
@@ -1884,6 +1955,14 @@ select {
   .cc-case-page .cc-rail-left .cc-context-card,
   .cc-case-page .cc-diary .cc-notes {
     overflow: visible;
+  }
+}
+
+/* Safety net for short desktop viewports: if the cockpit cannot fit, let the
+   layout scroll inside the case page instead of clipping the bottom. */
+@media (max-height: 700px) {
+  .cc-case-page .cc-case-layout {
+    overflow-y: auto;
   }
 }
 

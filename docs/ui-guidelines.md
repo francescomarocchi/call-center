@@ -13,6 +13,9 @@ screen as a defect, not as a fallback.
   fixed action button.
 - Use internal scrolling only as a last resort, inside a bounded card or dialog.
   Never let the whole page grow because of a history/list.
+- Transient alerts and call banners on the case detail are rendered in the
+  `cc-notice-layer` overlay. They must never take height from the cockpit; the
+  incoming-call banner is compact while the case page is open.
 
 ## Case detail layout
 
