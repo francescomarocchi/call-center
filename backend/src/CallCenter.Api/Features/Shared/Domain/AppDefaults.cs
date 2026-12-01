@@ -19,6 +19,9 @@ public static class AppDefaults
     public const int CallbackReminderRefreshSeconds = 60;
     public const int AgendaRefreshSeconds = 30;
 
+    /// <summary>Default after-call work window, in seconds.</summary>
+    public const int WrapUpSeconds = 120;
+
     public const int CallbackListHorizonHours = 24;
     public const int CallbackListLimit = 5;
 
@@ -46,6 +49,9 @@ public static class AppLimits
 
     public const int RefreshSecondsMinimum = 5;
     public const int RefreshSecondsMaximum = 3_600;
+
+    public const int WrapUpSecondsMinimum = 0;
+    public const int WrapUpSecondsMaximum = 3_600;
 
     public const int CallbackHorizonHoursMinimum = 1;
     public const int CallbackHorizonHoursMaximum = 168;

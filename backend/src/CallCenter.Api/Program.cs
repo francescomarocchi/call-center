@@ -4,6 +4,8 @@ using CallCenter.Api.Features.Calls;
 using CallCenter.Api.Features.Insurances;
 using CallCenter.Api.Features.Prompts;
 using CallCenter.Api.Features.Settings;
+using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Settings.Infrastructure;
 using CallCenter.Api.Features.Telephony;
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Shared.Domain;
@@ -50,11 +52,15 @@ builder.Services.Configure<CdrIngestionOptions>(
     builder.Configuration.GetSection(CdrIngestionOptions.SectionName));
 builder.Services.AddHttpClient("threecx");
 builder.Services.AddSingleton<ThreeCxTokenProvider>();
+builder.Services.AddSingleton<IQueueStatusService, QueueStatusService>();
 builder.Services.AddSingleton<TelephonyGateway>();
 builder.Services.AddSingleton<ITelephonyGateway>(sp => sp.GetRequiredService<TelephonyGateway>());
 builder.Services.AddSingleton<RoutingResolver>();
+builder.Services.AddSingleton<OperatorWorkState>();
+builder.Services.AddSingleton<RuntimeSettings>();
 builder.Services.AddSingleton<RealtimeConnections>();
 builder.Services.AddSingleton<IncomingCallRegistry>();
+builder.Services.AddSingleton<CallWaitingRegistry>();
 builder.Services.AddSingleton<IncomingCallRouter>();
 builder.Services.AddSingleton<OutboundCallService>();
 builder.Services.AddSingleton<ActiveCallHangupService>();
@@ -163,6 +169,7 @@ api.MapGet("/me", GetMe.Handle);
 api.MapPost("/me/activate", ActivateMe.Handle);
 api.MapPut("/me/company", SetMyCompany.Handle);
 api.MapPut("/me/extension", SetMyExtension.Handle);
+api.MapPut("/me/pause", PauseMe.Handle);
 
 api.MapGet("/insurances", ListInsurances.Handle);
 
@@ -239,4 +246,11 @@ static async Task InitializeDatabaseAsync(WebApplication app)
         await DbSeeder.SeedAsync(db, app.Configuration);
         logger.LogInformation("Seed completed.");
     }
+
+    var runtime = scope.ServiceProvider.GetRequiredService<RuntimeSettings>();
+    var saved = await db.AppSettings
+        .AsNoTracking()
+        .FirstOrDefaultAsync(x => x.Id == AppSettings.SingletonId);
+    runtime.WrapUpSeconds = saved?.WrapUpSeconds
+        ?? app.Configuration.GetValue("WrapUp:Seconds", AppDefaults.WrapUpSeconds);
 }

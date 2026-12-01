@@ -4,6 +4,7 @@ using CallCenter.Api.Features.Cases;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Insurances.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -85,6 +86,7 @@ public sealed class WrapUpCaseTests
             Request("CallbackAgreed", callbackAtUtc: when),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -109,12 +111,14 @@ public sealed class WrapUpCaseTests
             Request("NotReached", reason: "NoAnswer", callbackAtUtc: first, callbackNote: "Try after lunch"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
         var result = await WrapUpCase.Handle(
             caseFile.Id,
             Request("CallbackAgreed", callbackAtUtc: second, callbackNote: "Customer asked for 16:00"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -144,6 +148,7 @@ public sealed class WrapUpCaseTests
             Request("CallbackAgreed"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
@@ -159,6 +164,7 @@ public sealed class WrapUpCaseTests
             Request("NotReached", reason: "Busy"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -178,6 +184,7 @@ public sealed class WrapUpCaseTests
             Request("NotReached", reason: "NoAnswer"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -198,6 +205,7 @@ public sealed class WrapUpCaseTests
             Request("DecisionTaken", outcome: "Channeled"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -218,6 +226,7 @@ public sealed class WrapUpCaseTests
             Request("DecisionTaken", outcome: "Channeled", claimNumber: "SN-000123"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -237,6 +246,7 @@ public sealed class WrapUpCaseTests
             Request("DecisionTaken", outcome: "NotChanneled"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(missing).StatusCode);
 
@@ -245,6 +255,7 @@ public sealed class WrapUpCaseTests
             Request("DecisionTaken", outcome: "NotChanneled", substate: "Cliente ha rifiutato"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         var dto = Result(result);
@@ -300,6 +311,7 @@ public sealed class WrapUpCaseTests
             Request("DecisionTaken", outcome: "Channeled"),
             db,
             new TestUser("dev-operator"),
+            new OperatorWorkState(),
             CancellationToken.None);
 
         Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);

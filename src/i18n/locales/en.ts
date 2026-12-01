@@ -73,6 +73,12 @@ const en: Translation = {
       inCall: 'On a call',
       actionsDisabled: 'Actions disabled until the call ends',
     },
+    pause: {
+      pause: 'Pause',
+      resume: 'Resume',
+      pauseHint: 'Pause: new calls go to the queue',
+      resumeHint: 'Become available for calls again',
+    },
     extension: {
       label: 'Extension',
       change: 'Change extension',
@@ -87,6 +93,8 @@ const en: Translation = {
     },
     incoming: {
       title: 'Incoming call',
+      heroTitle: 'Incoming call from {{phone}}',
+      heroSubtitle: 'Answer the phone',
       caseRef: 'Case {{ref}}',
       unknownNumber: 'Unrecognised number',
       openCase: 'Open case',
@@ -96,6 +104,11 @@ const en: Translation = {
     callBanner: {
       outgoing: 'Outgoing call',
       status: 'Status',
+    },
+    callWaiting: {
+      headlineQueued: 'Incoming call from {{phone}}, moved to queue {{code}}',
+      headlineHandled: 'Incoming call from {{phone}}, forwarded to {{name}} ({{extension}})',
+      headlineUnknown: 'Incoming call from {{phone}}',
     },
     reminder: {
       agreed: '◆ Agreed callback',
@@ -341,6 +354,7 @@ const en: Translation = {
     validation: {
       endHour: 'The end time must be later than the start time.',
       attempts: 'Attempts must be between 1 and 20.',
+      wrapUpSeconds: 'Wrap-up time must be between 0 and 3600 seconds.',
       reminder: 'The reminder must be between 0 and 120 minutes.',
       warningMinutes: 'The orange threshold must be between 0 and 1440 minutes.',
       urgentMinutes: 'The red threshold must be between 0 and 1440 minutes.',
@@ -367,6 +381,11 @@ const en: Translation = {
       maxAttempts: 'Maximum attempts (new cases)',
       reminderMinutes: 'Callback reminder (minutes before)',
       hint: 'Maximum attempts apply to cases created after saving. The callback toast appears from this lead time but never earlier than the orange warning threshold.',
+    },
+    wrapUp: {
+      title: 'After the call',
+      seconds: 'Wrap-up time (seconds)',
+      hint: 'Time during which the operator receives no new calls after hanging up. Set the 3CX queue Wrap-Up Time to the same value.',
     },
     callbackColors: {
       title: 'Callback color thresholds',
@@ -658,6 +677,8 @@ const en: Translation = {
     noCallToLink: 'No active call to link.',
     invalidPromptResponse: 'Invalid response.',
     socketClosed: 'WebSocket not connected.',
+    pauseQueueStatus:
+      'Pause is active, but 3CX did not confirm the queue logout: queue calls may still arrive.',
     notAuthenticated: 'Not authenticated. Sign in again.',
     unexpected: 'Unexpected error.',
     loginIncomplete: 'Incomplete login ({{responseType}}). Complete the required step in the CRM.',

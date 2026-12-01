@@ -25,6 +25,8 @@ public sealed record MeResponse(
     int CallbackReminderRefreshSeconds,
     int AgendaRefreshSeconds,
     int CaseSearchMinChars,
+    bool IsPaused,
+    DateTime? PausedAtUtc,
     bool IsActive)
 {
     public static async Task<MeResponse> CreateAsync(
@@ -60,6 +62,8 @@ public sealed record MeResponse(
             settings?.CallbackReminderRefreshSeconds ?? AppDefaults.CallbackReminderRefreshSeconds,
             settings?.AgendaRefreshSeconds ?? AppDefaults.AgendaRefreshSeconds,
             settings?.CaseSearchMinChars ?? AppDefaults.CaseSearchMinChars,
+            op.IsPaused,
+            op.PausedAtUtc,
             op.IsActive);
     }
 }

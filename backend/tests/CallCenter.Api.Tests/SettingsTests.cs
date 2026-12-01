@@ -3,6 +3,7 @@ using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Insurances.Domain;
 using CallCenter.Api.Features.Settings;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Settings.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -69,7 +70,10 @@ public sealed class SettingsTests
         var db = await SeedAsync();
 
         var result = await SettingsEndpoints.Get(
-            db, new TestUser("dev-operator"), CancellationToken.None);
+            db,
+            new TestUser("dev-operator"),
+            new RuntimeSettings(),
+            CancellationToken.None);
 
         var dto = Result(result);
         Assert.Equal(9, dto.CallWindowStartHour);
@@ -83,14 +87,16 @@ public sealed class SettingsTests
     {
         var db = await SeedAsync();
         var insuranceId = await db.Insurances.Select(x => x.Id).SingleAsync();
+        var runtime = new RuntimeSettings();
 
         var result = await SettingsEndpoints.Update(
             new UpdateSettingsRequest(
                 true, 8, 19, "Europe/Rome", 7, 15,
                 [new InsuranceContactUpdate(insuranceId, " 800 123 456 ")],
-                90, 5, 45, 50, 20, 48, 8, 50, 400, 3, 25, 300),
+                90, 5, 45, 50, 20, 48, 8, 50, 400, 3, 25, 300, 180),
             db,
             new TestUser("dev-operator"),
+            runtime,
             CancellationToken.None);
 
         var dto = Result(result);
@@ -110,6 +116,8 @@ public sealed class SettingsTests
         Assert.Equal(3, dto.CaseSearchMinChars);
         Assert.Equal(25, dto.CaseSearchLimit);
         Assert.Equal(300, dto.CaseNotesLimit);
+        Assert.Equal(180, dto.WrapUpSeconds);
+        Assert.Equal(180, runtime.WrapUpSeconds);
         Assert.Equal("800 123 456", dto.Insurances[0].ContactPhone);
         Assert.Equal("Giulia Ferri", dto.UpdatedByName);
     }
@@ -123,6 +131,7 @@ public sealed class SettingsTests
             new UpdateSettingsRequest(true, 20, 9, "Europe/Rome", null, null, null),
             db,
             new TestUser("dev-operator"),
+            new RuntimeSettings(),
             CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
@@ -138,6 +147,23 @@ public sealed class SettingsTests
                 true, 9, 20, "Europe/Rome", null, null, null, 30, 45),
             db,
             new TestUser("dev-operator"),
+            new RuntimeSettings(),
+            CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_rejects_a_negative_wrap_up_time()
+    {
+        var db = await SeedAsync();
+
+        var result = await SettingsEndpoints.Update(
+            new UpdateSettingsRequest(
+                true, 9, 20, "Europe/Rome", null, null, null, WrapUpSeconds: -1),
+            db,
+            new TestUser("dev-operator"),
+            new RuntimeSettings(),
             CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
@@ -152,6 +178,7 @@ public sealed class SettingsTests
             new UpdateSettingsRequest(true, 9, 20, "Mars/Olympus", null, null, null),
             db,
             new TestUser("dev-operator"),
+            new RuntimeSettings(),
             CancellationToken.None);
 
         Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);

@@ -63,6 +63,16 @@ export async function setExtension(extension: string): Promise<Me> {
   return data;
 }
 
+export type PauseResponse = {
+  me: Me;
+  queueStatusUpdated: boolean;
+};
+
+export async function setPause(paused: boolean): Promise<PauseResponse> {
+  const { data } = await http.put<PauseResponse>('/me/pause', { paused });
+  return data;
+}
+
 export async function setCompany(insuranceCode: string): Promise<Me> {
   const { data } = await http.put<Me>('/me/company', { insuranceCode });
   return data;
@@ -108,6 +118,7 @@ export type AppSettings = {
   callWindowEndHour: number;
   callWindowTimeZone: string;
   defaultMaxAttempts: number;
+  wrapUpSeconds: number;
   callbackReminderMinutes: number;
   callbackWarningMinutes: number;
   callbackUrgentMinutes: number;
@@ -132,6 +143,7 @@ export type UpdateSettingsPayload = {
   callWindowEndHour: number;
   callWindowTimeZone: string;
   defaultMaxAttempts: number;
+  wrapUpSeconds: number;
   callbackReminderMinutes: number;
   callbackWarningMinutes: number;
   callbackUrgentMinutes: number;

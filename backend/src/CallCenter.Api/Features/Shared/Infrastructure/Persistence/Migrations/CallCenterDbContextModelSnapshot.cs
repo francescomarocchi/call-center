@@ -60,6 +60,16 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("is_active");
 
+                    b.Property<bool>("IsPaused")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_paused");
+
+                    b.Property<DateTime?>("PausedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("paused_at_utc");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("updated_at_utc");
@@ -846,6 +856,12 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Property<int?>("UpdatedByOperatorId")
                         .HasColumnType("int")
                         .HasColumnName("updated_by_operator_id");
+
+                    b.Property<int>("WrapUpSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120)
+                        .HasColumnName("wrap_up_seconds");
 
                     b.HasKey("Id")
                         .HasName("pk_app_settings");

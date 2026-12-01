@@ -1,7 +1,10 @@
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Settings.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Telephony.Infrastructure;
@@ -18,8 +21,11 @@ namespace CallCenter.Api.Features.Calls.Infrastructure;
 public sealed class OutboundCallService(
     IServiceScopeFactory scopes,
     ThreeCxTokenProvider tokens,
+    IHttpClientFactory httpClientFactory,
     ActiveCallsService activeCalls,
     RealtimeConnections realtime,
+    OperatorWorkState workState,
+    RuntimeSettings runtime,
     IOptions<TelephonyOptions> options,
     ILogger<OutboundCallService> logger)
 {
@@ -76,9 +82,18 @@ public sealed class OutboundCallService(
 
         try
         {
-            await connection.SendAsync(
-                $"/callcontrol/{extension}/makecall",
-                new { destination = caseFile.Phone },
+            // 3CX's legacy "/callcontrol/{dn}/makecall" can return
+            // "call transfer failed" after ringing the operator. The
+            // device-specific endpoint is the reliable form, and doing it
+            // over HTTP lets us inspect 3CX's actual response.
+            const int makeCallTimeoutSeconds = 60;
+            var device = await ResolveOutboundDeviceAsync(extension, record.Id, ct);
+            await SendMakeCallAsync(
+                extension,
+                device?.Id,
+                caseFile.Phone,
+                record.Id,
+                makeCallTimeoutSeconds,
                 ct);
         }
         catch (Exception ex)
@@ -310,6 +325,13 @@ public sealed class OutboundCallService(
                 },
                 CancellationToken.None);
 
+            if (!failed && !appStopping.IsCancellationRequested)
+            {
+                workState.BeginWrapUp(
+                    operatorId,
+                    TimeSpan.FromSeconds(runtime.WrapUpSeconds));
+            }
+
             try
             {
                 timeout.Cancel();
@@ -322,6 +344,170 @@ public sealed class OutboundCallService(
 
             await connection.DisposeAsync();
         }
+    }
+
+    private async Task<OutboundDevice?> ResolveOutboundDeviceAsync(
+        string extension,
+        long recordId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var token = await tokens.GetAsync(forceRefresh: false, ct);
+            using var client = httpClientFactory.CreateClient("threecx");
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://{options.Value.NormalizedHost}/callcontrol/{Uri.EscapeDataString(extension)}/devices");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var response = await client.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning(
+                    "Outbound {RecordId}: device list for {Extension} returned {Status}: {Body}",
+                    recordId,
+                    extension,
+                    (int)response.StatusCode,
+                    body.Length > 300 ? body[..300] : body);
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("value", out var value))
+            {
+                root = value;
+            }
+
+            if (root.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var devices = new List<OutboundDevice>();
+            foreach (var device in root.EnumerateArray())
+            {
+                if (device.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                if (device.TryGetProperty("device_id", out var idElement)
+                    && idElement.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(idElement.GetString()))
+                {
+                    devices.Add(new OutboundDevice(
+                        idElement.GetString()!,
+                        ReadString(device, "user_agent")));
+                }
+            }
+
+            logger.LogInformation(
+                "Outbound {RecordId}: {Count} device(s) on {Extension}: {Devices}",
+                recordId,
+                devices.Count,
+                extension,
+                string.Join("; ", devices.Select(x => $"{x.Id} ({x.UserAgent ?? "?"})")));
+
+            var selected = devices.FirstOrDefault(IsDesktopDevice)
+                ?? devices.FirstOrDefault();
+            if (selected is not null)
+            {
+                logger.LogInformation(
+                    "Outbound {RecordId}: selected device {DeviceId} ({UserAgent}).",
+                    recordId,
+                    selected.Id,
+                    selected.UserAgent ?? "?");
+            }
+
+            return selected;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                ex,
+                "Outbound {RecordId}: could not read devices for {Extension}.",
+                recordId,
+                extension);
+            return null;
+        }
+    }
+
+    private static bool IsDesktopDevice(OutboundDevice device)
+    {
+        var userAgent = device.UserAgent;
+        if (string.IsNullOrWhiteSpace(userAgent))
+        {
+            return false;
+        }
+
+        if (userAgent.Contains("Mobile", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("iPhone", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Android", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("iOS", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return userAgent.Contains("Windows", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Desktop", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Web", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Chrome", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Firefox", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("Edge", StringComparison.OrdinalIgnoreCase)
+            || userAgent.Contains("3CXPhone", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task SendMakeCallAsync(
+        string extension,
+        string? deviceId,
+        string destination,
+        long recordId,
+        int timeoutSeconds,
+        CancellationToken ct)
+    {
+        var token = await tokens.GetAsync(forceRefresh: false, ct);
+        using var client = httpClientFactory.CreateClient("threecx");
+
+        var path = deviceId is null
+            ? $"https://{options.Value.NormalizedHost}/callcontrol/{Uri.EscapeDataString(extension)}/makecall"
+            : $"https://{options.Value.NormalizedHost}/callcontrol/{Uri.EscapeDataString(extension)}/devices/{Uri.EscapeDataString(deviceId)}/makecall";
+
+        object payload = deviceId is null
+            ? new { destination, timeout = timeoutSeconds }
+            : new { destination, timeoutSec = timeoutSeconds };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(payload),
+                Encoding.UTF8,
+                "application/json")
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await client.SendAsync(request, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ThreeCxException(
+                $"3CX makecall returned HTTP {(int)response.StatusCode}: {body}",
+                (int)response.StatusCode,
+                body);
+        }
+
+        logger.LogInformation(
+            "Outbound {RecordId}: makecall accepted from {Extension} via {Target} to {Phone} ({Status}): {Body}",
+            recordId,
+            extension,
+            deviceId ?? "legacy DN",
+            destination,
+            (int)response.StatusCode,
+            body.Length > 300 ? body[..300] : body);
     }
 
     private async Task UpdateAsync(
@@ -479,4 +665,6 @@ public sealed class OutboundCallService(
             : null;
 
     internal sealed record OutboundParticipant(int? Id, long? CallId, string? Status);
+
+    private sealed record OutboundDevice(string Id, string? UserAgent);
 }

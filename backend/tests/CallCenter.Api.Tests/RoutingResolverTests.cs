@@ -80,6 +80,24 @@ public sealed class RoutingResolverTests
     }
 
     [Fact]
+    public void Exposes_the_busy_owner_even_when_the_pool_takes_the_call()
+    {
+        var caseRow = Case(id: 1, insuranceId: 1, ownerId: 10);
+
+        var resolution = RoutingResolver.SelectBest(
+            [caseRow],
+            [
+                Operator(id: 10, insuranceId: 1, isBusy: true),
+                Operator(id: 20, insuranceId: 1)
+            ]);
+
+        Assert.NotNull(resolution);
+        Assert.Equal(20, resolution!.Operator!.Id);
+        Assert.Equal(10, resolution.PreferredOwner!.Id);
+        Assert.True(resolution.PreferredOwner.IsBusy);
+    }
+
+    [Fact]
     public void Chooses_the_least_recently_called_available_operator()
     {
         var caseRow = Case(id: 1, insuranceId: 1, ownerId: 999);

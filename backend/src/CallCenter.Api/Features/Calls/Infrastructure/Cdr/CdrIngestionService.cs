@@ -298,15 +298,24 @@ public sealed class CdrIngestionService(
 
     private static void ApplySummary(CallRecord record, CdrCallSummary summary, DateTime now)
     {
-        record.Direction = summary.Direction;
+        // A failed makecall can leave only the internal "MakeCall -> agent"
+        // leg. That leg must not turn the outbound ledger row into an inbound
+        // call with phone "MakeCall".
+        var keepOutboundIdentity = record.Direction == CallDirection.Outbound
+            && summary.Direction == CallDirection.Inbound;
+
+        if (!keepOutboundIdentity)
+        {
+            record.Direction = summary.Direction;
+            if (!string.IsNullOrWhiteSpace(summary.Phone))
+            {
+                record.Phone = summary.Phone;
+            }
+        }
+
         record.Status = summary.Disposition == CallDisposition.Failed
             ? CallLifecycle.Failed
             : CallLifecycle.Ended;
-
-        if (!string.IsNullOrWhiteSpace(summary.Phone))
-        {
-            record.Phone = summary.Phone;
-        }
 
         if (!string.IsNullOrWhiteSpace(summary.Extension))
         {

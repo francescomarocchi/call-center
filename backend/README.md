@@ -196,6 +196,14 @@ Flow:
 6. The `options` sent by the script are only a guard: the target extension must
    be among them, because the script validates the answer locally. They are no
    longer shown to the operator.
+7. If the case owner is busy and the call is handled by another operator or by
+   the fallback queue, the owner receives a `call-waiting` WebSocket notice with
+   the caller, case, time and destination. The call is not held and its routing
+   is unchanged: if another operator is available it goes there, otherwise the
+   script falls back to `805`. The PBX script needs no change. The notice is
+   kept in memory until the operator dismisses it (or for four hours) and is
+   replayed on reconnect. `PROMPT_FALLBACK_QUEUE_DN` must match
+   `FallbackQueueDN` in the script (`805`).
 
 ```bash
 curl -X POST http://localhost:8080/api/prompts \
@@ -221,10 +229,13 @@ WebSocket protocol:
 
 - server → target browser: `operator-prompt` (only when several cases match),
   then `operator-prompt-closed`
+- server → busy owner: `call-waiting` with `call` details; `call-waiting-closed`
+  after the operator dismisses it
 - browser → server:
   `{ "type": "operator-prompt-answer", "requestId": "...", "value": "201", "caseId": 42 }`
   (`caseId` is optional; omit it for “Nessuna pratica”, or use
   `"value": "__decline__"` for “Chiudi”)
+- browser → server: `{ "type": "dismiss-call-waiting", "id": "..." }`
 - server → answering browser: `operator-prompt-result`, then
   `call-case-linked` when a case was attached
 
@@ -299,6 +310,56 @@ route in parallel.
 
 The queue configuration, prompts and fallback remain in 3CX.
 
+### Queue-delivered calls (live blue banner)
+
+When a call is in queue `805`, 3CX delivers it directly to the agent; it does
+not call `POST /api/prompts` again. To show the live blue banner for that call:
+
+1. In 3CX Admin → Integrations → API, edit the API client and add the operator
+   extensions (`201`, `202`, …) to **Additional extensions to monitor**.
+2. The Call Control WebSocket then emits participant events for those DNs.
+   `IncomingCallRouter` resolves the extension to the current operator, ignores
+   outbound calls and internal calls without a DID/waiting notice, creates or
+   reuses the live `call_records` row, and sends `incoming-call` with
+   `reason: "QUEUE_CALL"`.
+3. If the same operator had the orange `call-waiting` notice, it is closed and
+   replaced by the blue banner. If another agent answers the queue call, the
+   busy owner keeps the informational orange notice.
+4. `InboundCallTracker` then follows the call through XAPI `ActiveCalls`, so the
+   normal `call-state`, `call-ended` and wrap-up flow applies.
+
+The operator extensions must be listed in the 3CX API integration; without that
+the PBX sends no participant events for them and only the orange notice exists.
+
+### Operator pause
+
+`PUT /api/me/pause { "paused": true }` sets `operators.is_paused`. The routing
+resolver excludes paused operators, so `/api/prompts` and `PBX_AUTOROUTE` skip
+them and the call goes to another operator or queue `805`.
+
+For queue-delivered calls, `QueueStatusService` also calls 3CX XAPI:
+
+```text
+PATCH /xapi/v1/Users({id})  { "QueueStatus": "LoggedOut" }
+```
+
+and `LoggedIn` on resume. This is a best-effort operation: if the API client
+lacks permission or the PBX rejects the patch, the app pause still protects
+backend-routed calls but 3CX queue calls may keep arriving. The UI shows a
+warning in that case. Pause is allowed during an active call; the call in
+progress is not touched.
+
+### After-call work (wrap-up)
+
+The **Tempo per il riepilogo** setting in `#/settings` (API field
+`wrapUpSeconds`, seeded from `WRAP_UP_SECONDS`, default `120`) keeps the operator
+out of backend routing after a call ends, so a new `/api/prompts` call is not
+assigned while the wrap-up dialog is open. Submitting the wrap-up releases the
+lock immediately; changing the setting applies to the next call without a
+restart. The 3CX queue has its own fixed **Wrap-Up Time**; configure it to the
+same value for queue-delivered calls. 3CX does not support a variable wrap-up
+time — to take longer, the agent must log out of the queue or change status.
+
 ## Post-call CDR history
 
 `CdrIngestionService` runs after the call, never for live display. It backs up
@@ -330,6 +391,7 @@ All endpoints require an authenticated principal.
 | POST | `/api/me/activate` | First login: link subject to insurance + set extension |
 | PUT | `/api/me/company` | Switch the active insurance company |
 | PUT | `/api/me/extension` | Change today's extension (history is kept) |
+| PUT | `/api/me/pause` | Pause/resume the operator and 3CX queue availability |
 | GET | `/api/insurances` | Active insurances for the activation form |
 | GET | `/api/cases` | Cases of the operator's insurance. Filters: `assignedToMe`, `status`, `search`, `take` |
 | GET | `/api/cases/{id}` | Case detail (same insurance only) |

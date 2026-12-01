@@ -71,6 +71,12 @@ const it = {
       inCall: 'In chiamata',
       actionsDisabled: 'Azioni disabilitate fino a fine chiamata',
     },
+    pause: {
+      pause: 'Pausa',
+      resume: 'Riprendi',
+      pauseHint: 'Metti in pausa: le nuove chiamate vanno in coda',
+      resumeHint: 'Torna disponibile per le chiamate',
+    },
     extension: {
       label: 'Interno',
       change: 'Cambia interno',
@@ -85,6 +91,8 @@ const it = {
     },
     incoming: {
       title: 'Chiamata in ingresso',
+      heroTitle: 'Chiamata in arrivo da {{phone}}',
+      heroSubtitle: 'Rispondi al telefono',
       caseRef: 'Pratica {{ref}}',
       unknownNumber: 'Numero non riconosciuto',
       openCase: 'Apri pratica',
@@ -94,6 +102,11 @@ const it = {
     callBanner: {
       outgoing: 'Chiamata in uscita',
       status: 'Stato',
+    },
+    callWaiting: {
+      headlineQueued: 'Chiamata in arrivo da {{phone}}, spostata nella coda {{code}}',
+      headlineHandled: 'Chiamata in arrivo da {{phone}}, inoltrata a {{name}} ({{extension}})',
+      headlineUnknown: 'Chiamata in arrivo da {{phone}}',
     },
     reminder: {
       agreed: '◆ Ricontatto concordato',
@@ -339,6 +352,7 @@ const it = {
     validation: {
       endHour: 'L’ora di fine deve essere successiva all’ora di inizio.',
       attempts: 'I tentativi devono essere tra 1 e 20.',
+      wrapUpSeconds: 'Il tempo per il riepilogo deve essere tra 0 e 3600 secondi.',
       reminder: 'Il promemoria deve essere tra 0 e 120 minuti.',
       warningMinutes: 'La soglia arancione deve essere tra 0 e 1440 minuti.',
       urgentMinutes: 'La soglia rossa deve essere tra 0 e 1440 minuti.',
@@ -365,6 +379,11 @@ const it = {
       maxAttempts: 'Tentativi massimi (nuove pratiche)',
       reminderMinutes: 'Promemoria ricontatto (minuti prima)',
       hint: 'I tentativi massimi valgono per le pratiche create dopo il salvataggio. Il toast dei ricontatti appare da questo anticipo, ma mai prima della soglia arancione.',
+    },
+    wrapUp: {
+      title: 'Dopo la chiamata',
+      seconds: 'Tempo per il riepilogo (secondi)',
+      hint: 'Tempo in cui l’operatore non riceve nuove chiamate dopo la chiusura. Allinea il Wrap-Up Time della coda 3CX allo stesso valore.',
     },
     callbackColors: {
       title: 'Soglie colori ricontatti',
@@ -655,6 +674,8 @@ const it = {
     noCallToLink: 'Nessuna chiamata in corso da collegare.',
     invalidPromptResponse: 'Risposta non valida.',
     socketClosed: 'WebSocket non connesso.',
+    pauseQueueStatus:
+      'Pausa attiva, ma 3CX non ha confermato l’uscita dalla coda: potresti ricevere ancora chiamate dalla coda.',
     notAuthenticated: 'Non autenticato. Accedi di nuovo.',
     unexpected: 'Errore imprevisto.',
     loginIncomplete:

@@ -90,6 +90,13 @@ export function SettingsScreen() {
       return;
     }
     if (
+      settings.wrapUpSeconds < SETTINGS_LIMITS.wrapUpSecondsMin ||
+      settings.wrapUpSeconds > SETTINGS_LIMITS.wrapUpSecondsMax
+    ) {
+      setError(t('settings.validation.wrapUpSeconds'));
+      return;
+    }
+    if (
       settings.callbackReminderMinutes < SETTINGS_LIMITS.reminderMinutesMin ||
       settings.callbackReminderMinutes > SETTINGS_LIMITS.reminderMinutesMax
     ) {
@@ -160,6 +167,7 @@ export function SettingsScreen() {
       callWindowEndHour: settings.callWindowEndHour,
       callWindowTimeZone: settings.callWindowTimeZone.trim(),
       defaultMaxAttempts: settings.defaultMaxAttempts,
+      wrapUpSeconds: settings.wrapUpSeconds,
       callbackReminderMinutes: settings.callbackReminderMinutes,
       callbackWarningMinutes: settings.callbackWarningMinutes,
       callbackUrgentMinutes: settings.callbackUrgentMinutes,
@@ -374,6 +382,25 @@ export function SettingsScreen() {
             </label>
           </div>
           <p className="cc-muted cc-small-text">{t('settings.retries.hint')}</p>
+        </section>
+
+        <section className="cc-card cc-settings-card">
+          <h2>{t('settings.wrapUp.title')}</h2>
+          <div className="cc-settings-grid">
+            <label className="cc-field">
+              <span>{t('settings.wrapUp.seconds')}</span>
+              <input
+                type="number"
+                min={SETTINGS_LIMITS.wrapUpSecondsMin}
+                max={SETTINGS_LIMITS.wrapUpSecondsMax}
+                value={settings.wrapUpSeconds}
+                onChange={(event) =>
+                  patch({ wrapUpSeconds: Number(event.target.value) })
+                }
+              />
+            </label>
+          </div>
+          <p className="cc-muted cc-small-text">{t('settings.wrapUp.hint')}</p>
         </section>
 
         <section className="cc-card cc-settings-card">

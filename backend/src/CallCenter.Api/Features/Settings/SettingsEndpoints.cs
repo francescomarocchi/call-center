@@ -1,5 +1,6 @@
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Settings.Domain;
+using CallCenter.Api.Features.Settings.Infrastructure;
 using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ public sealed record SettingsResponse(
     int CallWindowEndHour,
     string CallWindowTimeZone,
     int DefaultMaxAttempts,
+    int WrapUpSeconds,
     int CallbackReminderMinutes,
     int CallbackWarningMinutes,
     int CallbackUrgentMinutes,
@@ -52,7 +54,8 @@ public sealed record UpdateSettingsRequest(
     int? ListMaxPageSize = null,
     int? CaseSearchMinChars = null,
     int? CaseSearchLimit = null,
-    int? CaseNotesLimit = null);
+    int? CaseNotesLimit = null,
+    int? WrapUpSeconds = null);
 
 /// <summary>
 /// Runtime application settings. There is no role model yet, so any
@@ -64,6 +67,7 @@ public static class SettingsEndpoints
     public static async Task<IResult> Get(
         CallCenterDbContext db,
         ICurrentUser user,
+        RuntimeSettings runtime,
         CancellationToken ct)
     {
         var op = await OperatorContext.FindAsync(db, user.Sub, ct);
@@ -75,13 +79,14 @@ public static class SettingsEndpoints
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        return Results.Ok(await BuildResponseAsync(db, ct));
+        return Results.Ok(await BuildResponseAsync(db, runtime.WrapUpSeconds, ct));
     }
 
     public static async Task<IResult> Update(
         UpdateSettingsRequest request,
         CallCenterDbContext db,
         ICurrentUser user,
+        RuntimeSettings runtime,
         CancellationToken ct)
     {
         var op = await OperatorContext.FindAsync(db, user.Sub, ct);
@@ -147,6 +152,13 @@ public static class SettingsEndpoints
         {
             errors["defaultMaxAttempts"] =
                 [$"Max attempts must be between {AppLimits.MaxAttemptsMinimum} and {AppLimits.MaxAttemptsMaximum}."];
+        }
+
+        var wrapUpSeconds = request.WrapUpSeconds ?? settings.WrapUpSeconds;
+        if (wrapUpSeconds is < AppLimits.WrapUpSecondsMinimum or > AppLimits.WrapUpSecondsMaximum)
+        {
+            errors["wrapUpSeconds"] =
+                [$"Wrap-up time must be between {AppLimits.WrapUpSecondsMinimum} and {AppLimits.WrapUpSecondsMaximum} seconds."];
         }
 
         var reminderMinutes = request.CallbackReminderMinutes ?? settings.CallbackReminderMinutes;
@@ -286,6 +298,7 @@ public static class SettingsEndpoints
             settings.CallWindowTimeZone = timeZone;
         }
         settings.DefaultMaxAttempts = maxAttempts;
+        settings.WrapUpSeconds = wrapUpSeconds;
         settings.CallbackReminderMinutes = reminderMinutes;
         settings.CallbackWarningMinutes = warningMinutes;
         settings.CallbackUrgentMinutes = urgentMinutes;
@@ -310,12 +323,14 @@ public static class SettingsEndpoints
         }
 
         await db.SaveChangesAsync(ct);
+        runtime.WrapUpSeconds = wrapUpSeconds;
 
-        return Results.Ok(await BuildResponseAsync(db, ct));
+        return Results.Ok(await BuildResponseAsync(db, runtime.WrapUpSeconds, ct));
     }
 
     private static async Task<SettingsResponse> BuildResponseAsync(
         CallCenterDbContext db,
+        int defaultWrapUpSeconds,
         CancellationToken ct)
     {
         var settings = await db.AppSettings
@@ -344,6 +359,7 @@ public static class SettingsEndpoints
             settings?.CallWindowEndHour ?? AppDefaults.CallWindowEndHour,
             settings?.CallWindowTimeZone ?? AppDefaults.CallWindowTimeZone,
             settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts,
+            settings?.WrapUpSeconds ?? defaultWrapUpSeconds,
             settings?.CallbackReminderMinutes ?? AppDefaults.CallbackReminderMinutes,
             settings?.CallbackWarningMinutes ?? AppDefaults.CallbackWarningMinutes,
             settings?.CallbackUrgentMinutes ?? AppDefaults.CallbackUrgentMinutes,

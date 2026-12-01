@@ -21,6 +21,12 @@ public sealed class AppSettings
     /// <summary>Applied to cases created after the change.</summary>
     public int DefaultMaxAttempts { get; set; } = AppDefaults.MaxAttempts;
 
+    /// <summary>
+    /// Seconds the operator is kept out of backend routing after a call ends,
+    /// so the wrap-up can be completed. The 3CX queue has its own Wrap-Up Time.
+    /// </summary>
+    public int WrapUpSeconds { get; set; } = AppDefaults.WrapUpSeconds;
+
     /// <summary>How early the callback reminder appears.</summary>
     public int CallbackReminderMinutes { get; set; } = AppDefaults.CallbackReminderMinutes;
 

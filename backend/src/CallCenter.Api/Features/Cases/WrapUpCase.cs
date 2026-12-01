@@ -3,6 +3,7 @@ using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Cases.Domain;
 using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Cases;
@@ -48,6 +49,7 @@ public static class WrapUpCase
         WrapUpRequest request,
         CallCenterDbContext db,
         ICurrentUser user,
+        OperatorWorkState workState,
         CancellationToken ct)
     {
         var op = await OperatorContext.FindAsync(db, user.Sub, ct);
@@ -293,6 +295,7 @@ public static class WrapUpCase
         entity.LockedAtUtc = null;
 
         await db.SaveChangesAsync(ct);
+        workState.EndWrapUp(op.Id);
 
         var dto = await db.Cases
             .AsNoTracking()

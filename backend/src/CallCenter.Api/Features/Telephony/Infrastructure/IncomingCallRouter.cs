@@ -1,6 +1,10 @@
 using System.Text.Json;
 using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Calls.Domain;
+using CallCenter.Api.Features.Calls.Infrastructure;
+using CallCenter.Api.Features.Cases.Domain;
+using CallCenter.Api.Features.Settings.Infrastructure;
+using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 using CallCenter.Api.Features.Telephony.Infrastructure;
@@ -19,6 +23,10 @@ public sealed class IncomingCallRouter(
     ITelephonyGateway gateway,
     RealtimeConnections realtime,
     IncomingCallRegistry registry,
+    CallWaitingRegistry callWaiting,
+    InboundCallTracker inboundTracker,
+    OperatorWorkState workState,
+    RuntimeSettings runtime,
     RoutingResolver resolver,
     IOptions<TelephonyOptions> options,
     ILogger<IncomingCallRouter> logger)
@@ -27,6 +35,7 @@ public sealed class IncomingCallRouter(
 
     private readonly Dictionary<int, IncomingState> _incoming = new();
     private readonly Dictionary<int, RoutedState> _routed = new();
+    private readonly Dictionary<string, QueueCallState> _queueCalls = new();
     private readonly Dictionary<int, DateTime> _lastLookup = new();
 
     public async Task OnParticipantUpsertedAsync(string dn, int participantId, CancellationToken ct)
@@ -43,7 +52,10 @@ public sealed class IncomingCallRouter(
         if (routed is not null)
         {
             await RefreshRoutedAsync(routed, ct);
+            return;
         }
+
+        await HandleOperatorExtensionUpsertAsync(dn, participantId, ct);
     }
 
     public async Task OnParticipantRemovedAsync(string dn, int participantId, CancellationToken ct)
@@ -52,6 +64,8 @@ public sealed class IncomingCallRouter(
         {
             EndIncoming(participantId);
         }
+
+        _queueCalls.Remove(QueueKey(dn, participantId));
 
         var affected = _routed.Values
             .Where(x => x.Extension == dn || x.ParticipantIds.Contains(participantId))
@@ -233,6 +247,422 @@ public sealed class IncomingCallRouter(
         }
     }
 
+    /// <summary>
+    /// A call delivered by a 3CX queue does not pass through /api/prompts.
+    /// When the PBX API client is configured to monitor the operator
+    /// extensions, the participant event is our first live view of that call.
+    /// </summary>
+    private async Task HandleOperatorExtensionUpsertAsync(
+        string dn,
+        int participantId,
+        CancellationToken ct)
+    {
+        var key = QueueKey(dn, participantId);
+        if (_queueCalls.ContainsKey(key))
+        {
+            return;
+        }
+
+        var operatorTarget = await FindOperatorByExtensionAsync(dn, ct);
+        if (operatorTarget is null)
+        {
+            return;
+        }
+
+        var participant = await TryGetParticipantAsync(dn, participantId, ct);
+        if (participant is null || !LooksLikeQueueInbound(participant, dn))
+        {
+            return;
+        }
+
+        var caller = participant.CallerId!.Trim();
+        var notice = callWaiting.FindByPhone(caller);
+        if (notice is null && string.IsNullOrWhiteSpace(participant.Did))
+        {
+            return;
+        }
+
+        if (await HasTrackedCallAsync(operatorTarget.Id, caller, participant, notice, ct))
+        {
+            return;
+        }
+
+        var caseDetails = notice is null
+            ? await FindSingleCaseAsync(caller, operatorTarget.InsuranceId, ct)
+            : null;
+
+        var caseId = notice?.CaseId ?? caseDetails?.Id;
+        var firstName = notice?.FirstName ?? caseDetails?.FirstName;
+        var lastName = notice?.LastName ?? caseDetails?.LastName;
+        var externalRef = notice?.ExternalRef ?? caseDetails?.ExternalRef;
+        var taxCode = notice?.TaxCode ?? caseDetails?.TaxCode;
+        var callerName = notice?.CallerName ?? participant.CallerName;
+        if (string.IsNullOrWhiteSpace(callerName))
+        {
+            callerName = $"{firstName} {lastName}".Trim();
+        }
+        if (string.IsNullOrWhiteSpace(callerName))
+        {
+            callerName = caller;
+        }
+
+        var interactionId = Guid.NewGuid();
+        var record = await CreateOrReuseQueueRecordAsync(
+            operatorTarget,
+            dn,
+            caller,
+            participant,
+            caseId,
+            notice?.HistoryId,
+            ct);
+        if (record is null)
+        {
+            return;
+        }
+
+        var view = new IncomingCallView(
+            ParticipantId: participant.Id ?? participantId,
+            CallId: participant.CallId ?? 0,
+            Phone: caller,
+            CallerName: callerName!,
+            Did: participant.Did ?? string.Empty,
+            Status: MapLifecycle(participant.Status).ToString(),
+            AtUtc: DateTime.UtcNow,
+            CaseId: record.CaseId,
+            ExternalRef: externalRef,
+            FirstName: firstName,
+            LastName: lastName,
+            TaxCode: taxCode,
+            OperatorId: operatorTarget.Id,
+            OperatorName: operatorTarget.DisplayName,
+            Extension: dn,
+            Reason: "QUEUE_CALL",
+            InteractionId: interactionId,
+            RecordId: record.Id);
+
+        _queueCalls[key] = new QueueCallState(participant.Id ?? participantId, interactionId);
+
+        // The orange "while busy" notice becomes the blue live-call banner
+        // when the queue delivers the call to the same operator.
+        var removed = callWaiting.RemoveByPhone(operatorTarget.Id, caller);
+        if (removed is not null)
+        {
+            await realtime.SendToOperatorAsync(
+                operatorTarget.Id,
+                new { type = "call-waiting-closed", id = removed.Id },
+                ct);
+        }
+
+        registry.Set(view);
+        await realtime.SendToOperatorAsync(
+            operatorTarget.Id,
+            new { type = "incoming-call", call = view },
+            ct);
+
+        inboundTracker.Start(
+            interactionId,
+            record.Id,
+            operatorTarget.Id,
+            dn,
+            caller,
+            record.CaseId);
+
+        logger.LogInformation(
+            "Queue call from {Phone} delivered to operator {OperatorId} on {Extension} (record {RecordId}).",
+            caller,
+            operatorTarget.Id,
+            dn,
+            record.Id);
+    }
+
+    private async Task<QueueOperator?> FindOperatorByExtensionAsync(
+        string extension,
+        CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+        var row = await db.Operators
+            .AsNoTracking()
+            .Where(o => o.IsActive
+                && o.Extensions.Any(e => e.ValidToUtc == null && e.Extension == extension))
+            .Select(o => new { o.Id, o.DisplayName, o.InsuranceId })
+            .FirstOrDefaultAsync(ct);
+
+        return row is null
+            ? null
+            : new QueueOperator(row.Id, row.DisplayName, row.InsuranceId);
+    }
+
+    private async Task<QueueCaseDetails?> FindSingleCaseAsync(
+        string phone,
+        int insuranceId,
+        CancellationToken ct)
+    {
+        var digits = RoutingResolver.Digits(phone);
+        if (digits.Length < AppLimits.PhoneMatchMinimumDigits)
+        {
+            return null;
+        }
+
+        var suffix = digits.Length > AppLimits.PhoneMatchSuffixDigits
+            ? digits[^AppLimits.PhoneMatchSuffixDigits..]
+            : digits;
+
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+        var candidates = await db.Cases
+            .AsNoTracking()
+            .Where(c => c.InsuranceId == insuranceId
+                && c.Status != CaseStatus.Closed
+                && EF.Functions.Like(c.Phone, $"%{suffix}"))
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .Select(c => new
+            {
+                c.Id,
+                c.ExternalRef,
+                c.FirstName,
+                c.LastName,
+                c.TaxCode,
+                c.Phone
+            })
+            .ToListAsync(ct);
+
+        var matches = candidates
+            .Where(c => RoutingResolver.Digits(c.Phone)
+                .EndsWith(suffix, StringComparison.Ordinal))
+            .ToList();
+
+        if (matches.Count != 1)
+        {
+            return null;
+        }
+
+        var match = matches[0];
+        return new QueueCaseDetails(
+            match.Id,
+            match.ExternalRef,
+            match.FirstName,
+            match.LastName,
+            match.TaxCode);
+    }
+
+    private async Task<bool> HasTrackedCallAsync(
+        int operatorId,
+        string phone,
+        ParticipantSnapshot participant,
+        CallWaitingView? notice,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+            var activeOutbound = await db.CallRecords
+                .AsNoTracking()
+                .AnyAsync(x => x.OperatorId == operatorId
+                    && x.Direction == CallDirection.Outbound
+                    && x.EndedAtUtc == null, ct);
+            if (activeOutbound)
+            {
+                // The participant events belong to an outbound makecall, not
+                // to a queue-delivered inbound call.
+                return true;
+            }
+
+            var active = await db.CallRecords
+                .AsNoTracking()
+                .Where(x => x.OperatorId == operatorId
+                    && x.Direction == CallDirection.Inbound
+                    && x.EndedAtUtc == null)
+                .OrderByDescending(x => x.StartedAtUtc)
+                .ToListAsync(ct);
+
+            var match = active.FirstOrDefault(x => SamePhone(x.Phone, phone));
+            if (match is null)
+            {
+                return false;
+            }
+
+            if (participant.CallId is long callId && match.ThreeCxCallId == callId)
+            {
+                return true;
+            }
+
+            if (participant.Id is int participantId
+                && match.ThreeCxParticipantId == participantId)
+            {
+                return true;
+            }
+
+            // The /api/prompts row has no 3CX ids until its tracker observes
+            // the call. With no waiting notice, this participant is that call.
+            return match.ThreeCxCallId is null && notice is null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Prefer missing a live banner over creating a duplicate ledger row.
+            logger.LogDebug(ex, "Could not check the active call for {Phone}.", phone);
+            return true;
+        }
+    }
+
+    private async Task<CallRecord?> CreateOrReuseQueueRecordAsync(
+        QueueOperator operatorTarget,
+        string extension,
+        string phone,
+        ParticipantSnapshot participant,
+        int? caseId,
+        string? historyId,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CallCenterDbContext>();
+            CallRecord? record = null;
+
+            if (!string.IsNullOrWhiteSpace(historyId))
+            {
+                record = await db.CallRecords
+                    .FirstOrDefaultAsync(x => x.ThreeCxHistoryId == historyId, ct);
+
+                if (record is { EndedAtUtc: not null })
+                {
+                    return null;
+                }
+            }
+
+            if (record is null && participant.CallId is long callId)
+            {
+                record = await db.CallRecords
+                    .Where(x => x.OperatorId == operatorTarget.Id
+                        && x.Direction == CallDirection.Inbound
+                        && x.ThreeCxCallId == callId
+                        && x.EndedAtUtc == null)
+                    .FirstOrDefaultAsync(ct);
+            }
+
+            var now = DateTime.UtcNow;
+            if (record is null)
+            {
+                record = new CallRecord
+                {
+                    CaseId = caseId,
+                    InsuranceId = operatorTarget.InsuranceId,
+                    OperatorId = operatorTarget.Id,
+                    Direction = CallDirection.Inbound,
+                    Status = CallLifecycle.Ringing,
+                    Phone = phone,
+                    Extension = extension,
+                    ThreeCxHistoryId = historyId,
+                    ThreeCxCallId = participant.CallId,
+                    ThreeCxParticipantId = participant.Id,
+                    StartedAtUtc = now,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                };
+                db.CallRecords.Add(record);
+            }
+            else
+            {
+                record.CaseId = caseId ?? record.CaseId;
+                record.InsuranceId = operatorTarget.InsuranceId;
+                record.OperatorId = operatorTarget.Id;
+                record.Direction = CallDirection.Inbound;
+                record.Status = CallLifecycle.Ringing;
+                record.Phone = phone;
+                record.Extension = extension;
+                record.ThreeCxHistoryId ??= historyId;
+                record.ThreeCxCallId = participant.CallId;
+                record.ThreeCxParticipantId = participant.Id;
+                record.EndedAtUtc = null;
+                record.Error = null;
+                record.UpdatedAtUtc = now;
+                if (record.StartedAtUtc == default)
+                {
+                    record.StartedAtUtc = now;
+                }
+            }
+
+            await db.SaveChangesAsync(CancellationToken.None);
+            return record;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not create the queue call record for {Phone}.", phone);
+            return null;
+        }
+    }
+
+    private static bool LooksLikeQueueInbound(
+        ParticipantSnapshot participant,
+        string extension)
+    {
+        if (!IsRoutable(participant.Status))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(participant.CallerId))
+        {
+            return false;
+        }
+
+        // 3CX uses this sentinel as the caller id while setting up an outbound
+        // makecall; it is not an inbound caller.
+        if (string.Equals(
+            participant.CallerId.Trim(),
+            "MakeCall",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (SameDn(participant.CallerId, extension))
+        {
+            return false;
+        }
+
+        if (SameDn(participant.OriginatedByDn, extension))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool SameDn(string? value, string expected)
+    {
+        if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(expected))
+        {
+            return false;
+        }
+
+        if (string.Equals(value.Trim(), expected.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var valueDigits = RoutingResolver.Digits(value);
+        var expectedDigits = RoutingResolver.Digits(expected);
+        return valueDigits.Length > 0 && valueDigits == expectedDigits;
+    }
+
+    private static bool SamePhone(string? left, string? right)
+    {
+        var leftDigits = RoutingResolver.Digits(left ?? string.Empty);
+        var rightDigits = RoutingResolver.Digits(right ?? string.Empty);
+        if (leftDigits.Length == 0 || rightDigits.Length == 0)
+        {
+            return false;
+        }
+
+        var length = Math.Min(10, Math.Min(leftDigits.Length, rightDigits.Length));
+        return leftDigits.EndsWith(rightDigits[^length..], StringComparison.Ordinal);
+    }
+
+    private static string QueueKey(string dn, int participantId) => $"{dn}:{participantId}";
+
     private async Task<RoutedResult?> RouteAsync(
         IncomingState incoming,
         string destination,
@@ -285,7 +715,10 @@ public sealed class IncomingCallRouter(
                 ReadString(participant, "party_did"),
                 ReadString(participant, "party_caller_id"),
                 ReadString(participant, "party_caller_name"),
-                ReadString(participant, "dn"));
+                ReadString(participant, "dn"),
+                ReadString(participant, "originated_by_dn"),
+                ReadString(participant, "party_dn"),
+                ReadString(participant, "party_dn_type"));
         }
         catch (Exception ex)
         {
@@ -393,6 +826,10 @@ public sealed class IncomingCallRouter(
         var duration = routed.AnsweredAtUtc is null
             ? 0
             : (int)Math.Max(0, (endedAt - routed.AnsweredAtUtc.Value).TotalSeconds);
+
+        workState.BeginWrapUp(
+            routed.OperatorId,
+            TimeSpan.FromSeconds(runtime.WrapUpSeconds));
 
         _ = UpdateInboundRecordAsync(
             routed,
@@ -580,7 +1017,21 @@ public sealed class IncomingCallRouter(
         string? Did,
         string? CallerId,
         string? CallerName,
-        string? Dn);
+        string? Dn,
+        string? OriginatedByDn,
+        string? PartyDn,
+        string? PartyDnType);
 
     private sealed record RoutedResult(int? ParticipantId, long? CallId);
+
+    private sealed record QueueOperator(int Id, string DisplayName, int InsuranceId);
+
+    private sealed record QueueCaseDetails(
+        int Id,
+        string? ExternalRef,
+        string FirstName,
+        string LastName,
+        string? TaxCode);
+
+    private sealed record QueueCallState(int ParticipantId, Guid InteractionId);
 }

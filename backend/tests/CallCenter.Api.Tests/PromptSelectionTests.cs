@@ -1,4 +1,5 @@
 using CallCenter.Api.Features.Prompts;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 
 namespace CallCenter.Api.Tests;
 
@@ -30,6 +31,38 @@ public sealed class PromptSelectionTests
         Assert.Null(PostPrompt.AutoSelectedCase(cases));
         Assert.True(PostPrompt.NeedsCaseSelection(cases));
     }
+
+    [Fact]
+    public void A_busy_owner_is_notified_when_the_call_goes_to_the_pool()
+    {
+        var owner = Operator(id: 10, isBusy: true);
+        var pool = Operator(id: 20);
+
+        Assert.True(PostPrompt.ShouldNotifyBusyOwner(
+            new RoutingResolution(null, pool, "INSURANCE_POOL", owner)));
+    }
+
+    [Fact]
+    public void A_busy_owner_is_notified_when_the_call_goes_to_the_queue()
+    {
+        var owner = Operator(id: 10, isBusy: true);
+
+        Assert.True(PostPrompt.ShouldNotifyBusyOwner(
+            new RoutingResolution(null, null, "NO_OPERATOR", owner)));
+    }
+
+    [Fact]
+    public void An_owner_who_is_not_busy_is_not_notified()
+    {
+        var owner = Operator(id: 10);
+        var pool = Operator(id: 20);
+
+        Assert.False(PostPrompt.ShouldNotifyBusyOwner(
+            new RoutingResolution(null, pool, "INSURANCE_POOL", owner)));
+    }
+
+    private static RoutingOperator Operator(int id, bool isBusy = false) =>
+        new(id, $"Operator {id}", "201", 1, IsOnline: true, IsBusy: isBusy, LastCallAtUtc: null);
 
     private static PromptCaseInfo Case(int id) =>
         new(

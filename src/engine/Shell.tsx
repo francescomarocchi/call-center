@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 import { ActiveCallBanner } from './ActiveCallBanner';
 import { AgendaDrawer } from './AgendaDrawer';
+import { CallWaitingBanner } from './CallWaitingBanner';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
 import { LanguageToggle } from './LanguageToggle';
@@ -31,6 +32,7 @@ export function Shell({ children }: Props) {
   const error = useEngineStore((s) => s.error);
   const routingAlert = useEngineStore((s) => s.routingAlert);
   const incomingCall = useEngineStore((s) => s.incomingCall);
+  const callWaiting = useEngineStore((s) => s.callWaiting);
   const prompt = useEngineStore((s) => s.prompt);
   const outboundCall = useEngineStore((s) => s.outboundCall);
   const pendingWrapUp = useEngineStore((s) => s.pendingWrapUp);
@@ -38,8 +40,10 @@ export function Shell({ children }: Props) {
   const toggleTheme = useEngineStore((s) => s.toggleTheme);
   const clearError = useEngineStore((s) => s.clearError);
   const dismissAlert = useEngineStore((s) => s.dismissAlert);
+  const dismissCallWaiting = useEngineStore((s) => s.dismissCallWaiting);
   const changeCompany = useEngineStore((s) => s.changeCompany);
   const changeExtension = useEngineStore((s) => s.changeExtension);
+  const setPaused = useEngineStore((s) => s.setPaused);
   const signOut = useEngineStore((s) => s.signOut);
   const route = useRoute();
 
@@ -277,6 +281,20 @@ export function Shell({ children }: Props) {
             <span className="cc-dot" />
             {telephonyLabel}
           </span>
+          <button
+            type="button"
+            className={`cc-pause-button${me.isPaused ? ' is-paused' : ''}`}
+            aria-pressed={me.isPaused}
+            title={
+              me.isPaused
+                ? t('shell.pause.resumeHint')
+                : t('shell.pause.pauseHint')
+            }
+            onClick={() => void setPaused(!me.isPaused)}
+          >
+            <span className="cc-dot" aria-hidden="true" />
+            {me.isPaused ? t('shell.pause.resume') : t('shell.pause.pause')}
+          </button>
           {busy ? (
             <span className="cc-busy-pill" title={t('shell.busy.actionsDisabled')}>
               {t('shell.busy.inCall')}
@@ -365,6 +383,8 @@ export function Shell({ children }: Props) {
           currentCaseId={currentCaseId}
           onLookup={() => setLookupOpen(true)}
         />
+
+        <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
 
         {children}
       </main>

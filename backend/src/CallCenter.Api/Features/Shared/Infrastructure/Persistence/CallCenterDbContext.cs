@@ -38,6 +38,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.CallWindowTimeZone).HasMaxLength(64).IsRequired();
             entity.Property(x => x.DefaultMaxAttempts).HasDefaultValue(AppDefaults.MaxAttempts);
+            entity.Property(x => x.WrapUpSeconds).HasDefaultValue(AppDefaults.WrapUpSeconds);
             entity.Property(x => x.CallbackReminderMinutes).HasDefaultValue(AppDefaults.CallbackReminderMinutes);
             entity.Property(x => x.CallbackWarningMinutes).HasDefaultValue(AppDefaults.CallbackWarningMinutes);
             entity.Property(x => x.CallbackUrgentMinutes).HasDefaultValue(AppDefaults.CallbackUrgentMinutes);
@@ -60,6 +61,7 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.CognitoSub).HasMaxLength(128).IsRequired();
             entity.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(256);
+            entity.Property(x => x.IsPaused).HasDefaultValue(false);
             entity.HasIndex(x => x.CognitoSub).IsUnique();
             entity.HasOne(x => x.Insurance)
                 .WithMany(x => x.Operators)

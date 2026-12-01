@@ -21,6 +21,7 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Realtime;
 public sealed class RealtimeHub(
     RealtimeConnections connections,
     IncomingCallRegistry registry,
+    CallWaitingRegistry callWaiting,
     PromptManager prompts,
     TelephonyGateway gateway,
     IOptions<TelephonyOptions> telephony,
@@ -70,6 +71,16 @@ public sealed class RealtimeHub(
             var me = await MeResponse.CreateAsync(db, op, ct);
             await connections.SendToConnectionAsync(connectionId, new { type = "hello", me }, ct);
             await connections.SendToConnectionAsync(connectionId, StatusMessage(), ct);
+
+            // Calls that arrived while the operator was busy are informational
+            // and survive a page reload until dismissed.
+            foreach (var waiting in callWaiting.For(op.Id))
+            {
+                await connections.SendToConnectionAsync(
+                    connectionId,
+                    new { type = "call-waiting", call = waiting },
+                    ct);
+            }
 
             foreach (var call in registry.For(op.Id))
             {
@@ -234,6 +245,24 @@ public sealed class RealtimeHub(
                                 interactionId,
                                 participantId
                             },
+                            ct);
+                    }
+
+                    continue;
+                }
+
+                if (type == "dismiss-call-waiting")
+                {
+                    var id = root.TryGetProperty("id", out var idElement)
+                        && idElement.ValueKind == JsonValueKind.String
+                            ? idElement.GetString()
+                            : null;
+
+                    if (!string.IsNullOrWhiteSpace(id) && callWaiting.Remove(id, operatorId))
+                    {
+                        await connections.SendToOperatorAsync(
+                            operatorId,
+                            new { type = "call-waiting-closed", id },
                             ct);
                     }
 

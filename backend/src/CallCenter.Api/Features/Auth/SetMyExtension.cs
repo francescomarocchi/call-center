@@ -2,6 +2,7 @@ using CallCenter.Api.Features.Auth.Domain;
 using CallCenter.Api.Features.Shared.Domain;
 using CallCenter.Api.Features.Auth.Infrastructure;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Api.Features.Auth;
@@ -14,6 +15,7 @@ public static class SetMyExtension
         SetExtensionRequest request,
         CallCenterDbContext db,
         ICurrentUser user,
+        IQueueStatusService queueStatus,
         CancellationToken ct)
     {
         if (!ExtensionNumber.IsValid(request.Extension))
@@ -43,6 +45,14 @@ public static class SetMyExtension
         });
 
         await db.SaveChangesAsync(ct);
+
+        if (op.IsPaused)
+        {
+            await queueStatus.SetQueueStatusAsync(
+                request.Extension!.Trim(),
+                loggedIn: false,
+                CancellationToken.None);
+        }
 
         return Results.Ok(await MeResponse.CreateAsync(db, op, ct));
     }

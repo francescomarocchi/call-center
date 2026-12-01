@@ -3,6 +3,7 @@ import i18n from '../i18n';
 import * as api from './api';
 import { getToken, setToken } from './session';
 import type {
+  CallWaitingNotice,
   CaseItem,
   IncomingCall,
   Me,
@@ -27,6 +28,7 @@ type RealtimeMessage = {
   interactionId?: string;
   recordId?: number;
   requestId?: string;
+  id?: string;
   reason?: string;
   phone?: string;
   caseId?: number | null;
@@ -62,6 +64,7 @@ type EngineState = {
   telephony: TelephonyStatus | null;
   incomingCall: IncomingCall | null;
   outboundCall: OutboundCall | null;
+  callWaiting: CallWaitingNotice[];
   routingAlert: RoutingAlert | null;
   pendingWrapUp: PendingWrapUp | null;
   endedCallKeys: string[];
@@ -79,6 +82,7 @@ type EngineState = {
   activate: (insuranceCode: string, extension: string) => Promise<void>;
   changeCompany: (insuranceCode: string) => Promise<void>;
   changeExtension: (extension: string) => Promise<void>;
+  setPaused: (paused: boolean) => Promise<void>;
   loadCases: (filters: api.CaseFilters) => Promise<void>;
   assign: (caseId: number, operatorId: number | null) => Promise<void>;
   startOutbound: (caseItem: CaseItem) => Promise<void>;
@@ -88,6 +92,7 @@ type EngineState = {
   setSocketStatus: (status: SocketStatus) => void;
   handleRealtimeMessage: (message: unknown) => void;
   dismissAlert: () => void;
+  dismissCallWaiting: (id: string) => void;
   toggleTheme: () => void;
   answerPrompt: (value: string, caseId?: number | null) => boolean;
 };
@@ -104,6 +109,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
   telephony: null,
   incomingCall: null,
   outboundCall: null,
+  callWaiting: [],
   routingAlert: null,
   pendingWrapUp: null,
   endedCallKeys: [],
@@ -164,6 +170,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
       telephony: null,
       incomingCall: null,
       outboundCall: null,
+      callWaiting: [],
       routingAlert: null,
       pendingWrapUp: null,
       endedCallKeys: [],
@@ -203,6 +210,19 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     try {
       const me = await api.setExtension(extension);
       set({ me });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
+    }
+  },
+
+  setPaused: async (paused) => {
+    set({ error: null });
+    try {
+      const response = await api.setPause(paused);
+      set({
+        me: response.me,
+        error: response.queueStatusUpdated ? null : i18n.t('errors.pauseQueueStatus'),
+      });
     } catch (error) {
       set({ error: api.errorMessage(error) });
     }
@@ -306,6 +326,7 @@ export const useEngineStore = create<EngineState>((set, get) => ({
         set({
           incomingCall: null,
           outboundCall: null,
+          callWaiting: [],
           prompt: null,
           promptBusy: false,
           promptError: null,
@@ -313,6 +334,12 @@ export const useEngineStore = create<EngineState>((set, get) => ({
           callsRevision: get().callsRevision + 1,
           ...(message.me ? { me: message.me, meLoaded: true } : {})
         });
+        break;
+      }
+      case 'me': {
+        if (message.me) {
+          set({ me: message.me, meLoaded: true });
+        }
         break;
       }
       case 'telephony-status': {
@@ -382,6 +409,26 @@ export const useEngineStore = create<EngineState>((set, get) => ({
           set({
             outboundCall: message.call as OutboundCall,
             callsRevision: get().callsRevision + 1,
+          });
+        }
+        break;
+      }
+      case 'call-waiting': {
+        const notice = message.call as CallWaitingNotice | undefined;
+        if (notice && typeof notice.id === 'string' && notice.id) {
+          set({
+            callWaiting: [
+              ...get().callWaiting.filter((item) => item.id !== notice.id),
+              notice,
+            ].sort((a, b) => a.atUtc.localeCompare(b.atUtc)),
+          });
+        }
+        break;
+      }
+      case 'call-waiting-closed': {
+        if (typeof message.id === 'string' && message.id) {
+          set({
+            callWaiting: get().callWaiting.filter((item) => item.id !== message.id),
           });
         }
         break;
@@ -532,6 +579,16 @@ export const useEngineStore = create<EngineState>((set, get) => ({
   },
 
   dismissAlert: () => set({ routingAlert: null }),
+
+  dismissCallWaiting: (id) => {
+    const sent = sendRealtime({ type: 'dismiss-call-waiting', id });
+
+    if (sent) {
+      set({ callWaiting: get().callWaiting.filter((item) => item.id !== id) });
+    } else {
+      set({ error: i18n.t('errors.socketClosed') });
+    }
+  },
 
   toggleTheme: () => {
     const next: Theme = get().theme === 'darcula' ? 'light' : 'darcula';

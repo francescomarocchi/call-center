@@ -16,4 +16,11 @@ public sealed class PromptOptions
     /// caller. The call is already ringing; timeout only closes the selector.
     /// </summary>
     public int CaseSelectionTimeoutMs { get; set; } = 60_000;
+
+    /// <summary>
+    /// Queue DN the PBX script falls back to when the endpoint does not return
+    /// a routable extension. It is only used for the "call waiting" notice, so
+    /// it must match <c>FallbackQueueDN</c> in the PBX script.
+    /// </summary>
+    public string FallbackQueueDn { get; set; } = "805";
 }

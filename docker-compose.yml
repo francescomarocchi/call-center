@@ -54,6 +54,8 @@ services:
       Prompt__MaxTimeoutMs: ${PROMPT_MAX_TIMEOUT_MS:-120000}
       Prompt__MaxOptions: ${PROMPT_MAX_OPTIONS:-50}
       Prompt__CaseSelectionTimeoutMs: ${PROMPT_CASE_SELECTION_TIMEOUT_MS:-60000}
+      Prompt__FallbackQueueDn: ${PROMPT_FALLBACK_QUEUE_DN:-805}
+      WrapUp__Seconds: ${WRAP_UP_SECONDS:-120}
       CdrIngestion__Enabled: ${CDR_INGESTION_ENABLED:-true}
       CdrIngestion__IntervalSeconds: ${CDR_INGESTION_INTERVAL_SECONDS:-120}
       CdrIngestion__InitialLookbackMinutes: ${CDR_INGESTION_INITIAL_LOOKBACK_MINUTES:-1440}

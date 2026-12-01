@@ -11,6 +11,8 @@ public sealed class Operator
     public int InsuranceId { get; set; }
     public Insurance Insurance { get; set; } = null!;
     public bool IsActive { get; set; } = true;
+    public bool IsPaused { get; set; }
+    public DateTime? PausedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 

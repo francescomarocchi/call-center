@@ -41,6 +41,8 @@ export const SETTINGS_LIMITS = {
   thresholdMinutesMax: 1_440,
   refreshSecondsMin: 5,
   refreshSecondsMax: 3_600,
+  wrapUpSecondsMin: 0,
+  wrapUpSecondsMax: 3_600,
   horizonHoursMin: 1,
   horizonHoursMax: 168,
   callbackListLimitMin: 1,

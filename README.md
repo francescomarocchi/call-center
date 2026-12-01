@@ -95,6 +95,8 @@ The Docker Compose stack reads `.env`. The most important variables:
 | `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
 | `PROMPT_TIMEOUT_MS`, `PROMPT_MAX_TIMEOUT_MS`, `PROMPT_MAX_OPTIONS` | Prompt limits |
 | `PROMPT_CASE_SELECTION_TIMEOUT_MS` | Case picker timeout for ambiguous callers |
+| `PROMPT_FALLBACK_QUEUE_DN` | Queue shown in the “called while busy” notice; must match the PBX script (`805`) |
+| `WRAP_UP_SECONDS` | Default after-call work window when the settings row is created (default `120`); edit it at runtime in **Configurazione**; align 3CX queue Wrap-Up Time |
 | `CDR_INGESTION_*` | Post-call ingest interval, lookback, page size and page limit |
 | `AUTH_MODE` | `Dev` or `Cognito` |
 | `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Compose MySQL credentials |
@@ -118,6 +120,7 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | POST | `/api/me/activate` | First login: insurance + extension |
 | PUT | `/api/me/company` | Switch the operator's active company |
 | PUT | `/api/me/extension` | Change today's extension |
+| PUT | `/api/me/pause` | Pause/resume the operator (`{ "paused": true|false }`) |
 | GET | `/api/insurances` | Active insurances |
 | GET | `/api/cases` | Cases for the operator's insurance (`queue=all|claim-not-open|claim-open|callback|waiting-claim|closed`) |
 | GET | `/api/cases/callbacks` | Callback banners (agreed for everyone, personal only for its operator) |
@@ -129,7 +132,7 @@ All endpoints require an authenticated principal, except `/api/prompts` and
 | POST | `/api/cases/{id}/wrap-up` | Per-call summary + case outcome (`Channeled`/`NotChanneled`/`NotChannelable`), callback, appointment, claim number |
 | POST | `/api/cases/{id}/claim-number` | A8: opens the claim on a Channeled case (“In attesa sinistro” → “Sinistro aperto”) |
 | GET | `/api/settings` | Runtime settings and company contact numbers |
-| PUT | `/api/settings` | Update call window, default attempts, callback reminder and company phones |
+| PUT | `/api/settings` | Update call window, default attempts, wrap-up time, callback reminder and company phones |
 | POST | `/api/cases/{id}/assignment` | Assign or release a case |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |
@@ -145,9 +148,9 @@ extension` and are routed with `routeto`. With `PBX_AUTOROUTE=false`, the PBX qu
 script owns routing and calls `POST /api/prompts`. Outbound calls use `makecall` from
 the operator's current extension. Call records are stored in MySQL.
 
-Realtime messages include `hello`, `telephony-status`, `incoming-call`,
-`outbound-call`, `call-state`, `call-ended`, `call-dismissed`, `routing-alert` and
-`operator-prompt*`.
+Realtime messages include `hello`, `me`, `telephony-status`, `incoming-call`,
+`outbound-call`, `call-waiting`, `call-waiting-closed`, `call-state`, `call-ended`,
+`call-dismissed`, `routing-alert` and `operator-prompt*`.
 
 ## Operator flow
 
@@ -166,6 +169,9 @@ The workspace follows the low-fidelity wireframe in
   case to `Sinistro aperto` and shows the simulated MyCarSafe job.
 - **Chiamata in ingresso**: context strip, unknown-caller lookup by plate or surname, and
   the no-match script with the company contact number.
+- **Pausa**: top-bar button available at any time, including during a call. Paused operators
+  are skipped by backend routing, and the API asks 3CX to log the extension out of its queues
+  so queue calls keep waiting. Resume restores availability.
 - **Promemoria ricontatto**: a global reminder appears up to five minutes before a callback.
 - **Configurazione** (`#/settings`): call window, default attempts, callback reminder and
   company contact numbers. Open to every operator in this PoC; admin-only in production.
@@ -173,10 +179,11 @@ The workspace follows the low-fidelity wireframe in
 SMS, email and MyCarSafe job creation are **simulated** and labelled as such in the UI.
 Outbound calls are blocked outside `CallWindow` (default 9:00–20:00, Europe/Rome).
 
-Runtime settings (call window, default max attempts, callback reminder and company contact
-phones) live in the `app_settings` table and are edited from `#/settings`. The API applies
-them immediately. PBX host, client credentials and DID remain deployment environment
-variables and require a restart; they are shown read-only on that page.
+Runtime settings (call window, default max attempts, after-call wrap-up time, callback
+reminder and company contact phones) live in the `app_settings` table and are edited from
+`#/settings`. The API applies them immediately. PBX host, client credentials and DID remain
+deployment environment variables and require a restart; they are shown read-only on that
+page.
 
 ## Authentication
 
@@ -221,9 +228,13 @@ resolves the caller to an available operator and returns the extension immediate
 so the PBX routes the call and the phone starts ringing without waiting for a
 consent click. If exactly one open case matches it is attached automatically; if
 several match, the operator gets the existing popup to choose which case the call
-belongs to while the call is already ringing. No case/operator or a non-2xx response
-still lets the script fall back to its queue. Details are in
-[`backend/README.md`](backend/README.md).
+belongs to while the call is already ringing. When the case owner is busy and the
+call goes to another operator or to the fallback queue, the owner receives a
+`call-waiting` notice; the call itself is not held. When 3CX later delivers that
+queue call to an operator, the monitored operator extension produces a live blue
+`incoming-call` banner; without monitoring, only the orange notice exists. No
+case/operator or a non-2xx response still lets the script fall back to its queue.
+Details are in [`backend/README.md`](backend/README.md).
 
 ## Inspect the database
 

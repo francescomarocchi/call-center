@@ -66,6 +66,7 @@ public sealed class PostPrompt
         PromptManager prompts,
         RealtimeConnections realtime,
         IncomingCallRegistry registry,
+        CallWaitingRegistry callWaiting,
         InboundCallTracker inboundTracker,
         CallCenterDbContext db,
         RoutingResolver resolver,
@@ -123,6 +124,22 @@ public sealed class PostPrompt
             allowUnassignedCases: true);
         var operatorTarget = resolution.Operator;
         var extension = operatorTarget?.Extension;
+
+        // Notification-only: if the case owner is busy and the call is going
+        // somewhere else, tell the owner. The call itself is not held and its
+        // routing is not changed.
+        if (ShouldNotifyBusyOwner(resolution))
+        {
+            await NotifyBusyOwnerAsync(
+                db,
+                realtime,
+                callWaiting,
+                options.Value,
+                resolution,
+                caller,
+                chid ?? historyId,
+                logger);
+        }
 
         if (operatorTarget is null || string.IsNullOrWhiteSpace(extension))
         {
@@ -337,6 +354,77 @@ public sealed class PostPrompt
 
     internal static bool NeedsCaseSelection(IReadOnlyList<PromptCaseInfo> cases) =>
         cases.Count > 1;
+
+    /// <summary>
+    /// True when the selected case owner is busy and the call is being handled
+    /// by someone else or by the fallback queue.
+    /// </summary>
+    internal static bool ShouldNotifyBusyOwner(RoutingResolution resolution) =>
+        resolution.PreferredOwner is { IsBusy: true } owner
+        && (resolution.Operator is null || resolution.Operator.Id != owner.Id);
+
+    private static async Task NotifyBusyOwnerAsync(
+        CallCenterDbContext db,
+        RealtimeConnections realtime,
+        CallWaitingRegistry callWaiting,
+        PromptOptions options,
+        RoutingResolution resolution,
+        string caller,
+        string? historyId,
+        ILogger logger)
+    {
+        var owner = resolution.PreferredOwner;
+        if (owner is null)
+        {
+            return;
+        }
+
+        var cases = await LoadCasesAsync(db, caller, owner.InsuranceId, CancellationToken.None);
+        var selected = resolution.Case is null
+            ? null
+            : cases.FirstOrDefault(x => x.Id == resolution.Case.Id);
+
+        var firstName = selected?.FirstName ?? resolution.Case?.FirstName;
+        var lastName = selected?.LastName ?? resolution.Case?.LastName;
+        var callerName = $"{firstName} {lastName}".Trim();
+        if (string.IsNullOrWhiteSpace(callerName))
+        {
+            callerName = caller;
+        }
+
+        var notice = new CallWaitingView(
+            Id: historyId ?? $"waiting-{Guid.NewGuid():N}",
+            Phone: caller,
+            CallerName: callerName,
+            CaseId: selected?.Id ?? resolution.Case?.Id,
+            ExternalRef: selected?.ExternalRef ?? resolution.Case?.ExternalRef,
+            FirstName: firstName,
+            LastName: lastName,
+            TaxCode: selected?.TaxCode ?? resolution.Case?.TaxCode,
+            CaseStatus: selected?.Status,
+            QueueDn: resolution.Operator is null ? options.FallbackQueueDn : null,
+            HandledByExtension: resolution.Operator?.Extension,
+            HandledByName: resolution.Operator?.DisplayName,
+            OperatorId: owner.Id,
+            AtUtc: DateTime.UtcNow,
+            HistoryId: historyId);
+
+        callWaiting.Set(notice);
+
+        // The owner may be temporarily disconnected; the registry replays the
+        // notice when the browser reconnects.
+        await realtime.SendToOperatorAsync(
+            owner.Id,
+            new { type = "call-waiting", call = notice },
+            CancellationToken.None);
+
+        logger.LogInformation(
+            "Busy owner {OperatorId} notified of call from {Caller} (queue: {Queue}, handled by: {HandledBy}).",
+            owner.Id,
+            caller,
+            notice.QueueDn ?? "-",
+            notice.HandledByExtension ?? "-");
+    }
 
     /// <summary>
     /// Waits for the operator's case choice (the call is already ringing) and

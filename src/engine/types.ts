@@ -26,6 +26,8 @@ export type Me = {
   callbackReminderRefreshSeconds: number;
   agendaRefreshSeconds: number;
   caseSearchMinChars: number;
+  isPaused: boolean;
+  pausedAtUtc: string | null;
   isActive: boolean;
 };
 
@@ -115,6 +117,24 @@ export type RoutingAlert = {
   caseId: number | null;
   detail: string;
   atUtc: string;
+};
+
+export type CallWaitingNotice = {
+  id: string;
+  phone: string;
+  callerName: string | null;
+  caseId: number | null;
+  externalRef: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  taxCode: string | null;
+  caseStatus: string | null;
+  queueDn: string | null;
+  handledByExtension: string | null;
+  handledByName: string | null;
+  operatorId: number;
+  atUtc: string;
+  historyId: string | null;
 };
 
 export type CallRecord = {

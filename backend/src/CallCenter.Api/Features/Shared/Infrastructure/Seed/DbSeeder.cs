@@ -48,6 +48,8 @@ public static class DbSeeder
                 CallWindowTimeZone =
                     configuration["CallWindow:TimeZone"] ?? AppDefaults.CallWindowTimeZone,
                 DefaultMaxAttempts = AppDefaults.MaxAttempts,
+                WrapUpSeconds = configuration.GetValue(
+                    "WrapUp:Seconds", AppDefaults.WrapUpSeconds),
                 CallbackReminderMinutes = AppDefaults.CallbackReminderMinutes,
                 CallbackWarningMinutes = AppDefaults.CallbackWarningMinutes,
                 CallbackUrgentMinutes = AppDefaults.CallbackUrgentMinutes,

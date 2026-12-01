@@ -3,6 +3,7 @@ using System.Text.Json;
 using CallCenter.Api.Features.Calls.Domain;
 using CallCenter.Api.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Api.Features.Shared.Infrastructure.Realtime;
+using CallCenter.Api.Features.Settings.Infrastructure;
 using CallCenter.Api.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,8 @@ public sealed class InboundCallTracker(
     ActiveCallsService activeCalls,
     RealtimeConnections realtime,
     IncomingCallRegistry registry,
+    OperatorWorkState workState,
+    RuntimeSettings runtime,
     IHostApplicationLifetime lifetime,
     ILogger<InboundCallTracker> logger)
 {
@@ -196,6 +199,13 @@ public sealed class InboundCallTracker(
 
             _trackers.TryRemove(tracker.InteractionId, out _);
 
+            if (!failed && !ct.IsCancellationRequested && tracker.CaseId is not null)
+            {
+                workState.BeginWrapUp(
+                    tracker.OperatorId,
+                    TimeSpan.FromSeconds(runtime.WrapUpSeconds));
+            }
+
             logger.LogInformation(
                 "Inbound interaction {InteractionId} on {Extension}: {Status}, duration {Duration}s.",
                 tracker.InteractionId,
@@ -215,6 +225,15 @@ public sealed class InboundCallTracker(
             var match = ActiveCallsService.Find(active, tracker.Extension, tracker.Phone);
             if (match is not null)
             {
+                // Pin the first active-call id: when the caller calls again
+                // immediately, the previous tracker must end instead of
+                // following the new call.
+                if (tracker.ActiveCallId is long expected && match.Id != expected)
+                {
+                    return (null, $"xapi call id={match.Id} is not the tracked call id={expected}");
+                }
+
+                tracker.ActiveCallId ??= match.Id;
                 return (
                     new TrackedCall(
                         MapStatus(match.Status),
@@ -253,6 +272,13 @@ public sealed class InboundCallTracker(
                 $"callcontrol returned {visible.Count} legs: " +
                 string.Join("; ", visible.Select(x =>
                     $"id={x.Id} status={x.Status} partyDn={x.PartyDn} caller={x.CallerId} callid={x.CallId}")));
+        }
+
+        if (tracker.ActiveCallId is long expectedCallId
+            && participant.CallId is long participantCallId
+            && participantCallId != expectedCallId)
+        {
+            return (null, $"callcontrol callid={participantCallId} is not the tracked callid={expectedCallId}");
         }
 
         return (
@@ -442,5 +468,6 @@ public sealed class InboundCallTracker(
         public string Phone { get; } = phone;
         public int? CaseId { get; set; } = caseId;
         public DateTime StartedAt { get; } = startedAt;
+        public long? ActiveCallId { get; set; }
     }
 }

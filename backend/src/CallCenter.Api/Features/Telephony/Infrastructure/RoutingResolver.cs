@@ -30,7 +30,8 @@ public sealed record RoutingOperator(
 public sealed record RoutingResolution(
     RoutingCase? Case,
     RoutingOperator? Operator,
-    string Reason);
+    string Reason,
+    RoutingOperator? PreferredOwner = null);
 
 /// <summary>
 /// Routing policy: caller phone -> every open matching case -> the first case
@@ -46,7 +47,8 @@ public sealed record RoutingResolution(
 /// </summary>
 public sealed class RoutingResolver(
     IServiceScopeFactory scopes,
-    RealtimeConnections realtime)
+    RealtimeConnections realtime,
+    OperatorWorkState workState)
 {
     private static readonly List<CallLifecycle> BusyStatuses =
     [
@@ -108,6 +110,7 @@ public sealed class RoutingResolver(
         var operatorRows = await db.Operators
             .AsNoTracking()
             .Where(o => o.IsActive
+                && !o.IsPaused
                 && insuranceIds.Contains(o.InsuranceId)
                 && o.Extensions.Any(e => e.ValidToUtc == null))
             .Select(o => new RoutingOperator(
@@ -151,7 +154,7 @@ public sealed class RoutingResolver(
             .Select(o => o with
             {
                 IsOnline = realtime.HasOperator(o.Id),
-                IsBusy = busySet.Contains(o.Id),
+                IsBusy = busySet.Contains(o.Id) || workState.IsWrappingUp(o.Id),
                 LastCallAtUtc = lastCalls.TryGetValue(o.Id, out var lastCall) ? lastCall : null
             })
             .ToList();
@@ -160,8 +163,18 @@ public sealed class RoutingResolver(
             ? allowedExtensions.Select(x => x.Trim()).ToHashSet(StringComparer.Ordinal)
             : null;
 
-        return SelectBest(matchingCases, availableOperators, allowed, allowUnassignedCases)
-            ?? new RoutingResolution(matchingCases[0], null, "NO_OPERATOR");
+        var best = SelectBest(matchingCases, availableOperators, allowed, allowUnassignedCases);
+        if (best is not null)
+        {
+            return best;
+        }
+
+        var fallbackCase = matchingCases[0];
+        return new RoutingResolution(
+            fallbackCase,
+            null,
+            "NO_OPERATOR",
+            FindOwner(fallbackCase, availableOperators));
     }
 
     internal static RoutingResolution? SelectBest(
@@ -204,14 +217,31 @@ public sealed class RoutingResolver(
                 new RoutingCandidate(caseRow, o, IsOwner: false, "INSURANCE_POOL")));
         }
 
-        return candidates
+        var best = candidates
             .OrderBy(c => c.IsOwner ? 0 : 1)
             .ThenBy(c => c.Operator.LastCallAtUtc ?? DateTime.MinValue)
             .ThenByDescending(c => c.Case.CreatedAtUtc)
             .ThenBy(c => c.Operator.Id)
-            .Select(c => new RoutingResolution(c.Case, c.Operator, c.Reason))
             .FirstOrDefault();
+
+        if (best is null)
+        {
+            return null;
+        }
+
+        return new RoutingResolution(
+            best.Case,
+            best.Operator,
+            best.Reason,
+            FindOwner(best.Case, operators));
     }
+
+    private static RoutingOperator? FindOwner(
+        RoutingCase caseRow,
+        IReadOnlyList<RoutingOperator> operators) =>
+        caseRow.AssignedOperatorId is int ownerId
+            ? operators.FirstOrDefault(o => o.Id == ownerId && o.InsuranceId == caseRow.InsuranceId)
+            : null;
 
     public static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());
 

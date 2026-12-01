@@ -17,6 +17,13 @@ It implements the PBX side of the consent flow documented in
    truth for the call record.
 5. On decline, timeout, API failure or an unanswered route attempt, the script
    falls back to the standard queue DN `805`.
+6. If the case owner is busy and the call is routed to another operator or to
+   `805`, the API sends the owner a `call-waiting` notice. The call is not held
+   and this script does not need to change.
+7. To show the blue live-call banner when queue `805` later delivers the call to
+   an operator, add the operator extensions (`201`, `202`, …) to the 3CX API
+   client's **Additional extensions to monitor** list under
+   Admin → Integrations → API.
 
 ## Configuration
 
