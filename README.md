@@ -1,268 +1,344 @@
-# MyCarSafe Call Center
+# 1. What the application is
 
-Operator workspace for an insurance call center: cases, customer/vehicle data, outbound
-calls through 3CX, call ledger and operator prompts. The backend is a standalone .NET 10
-service; the frontend is a React/Vite application.
+**MyCarSafe Call Center** is an operator workspace for an insurance claims call center.
 
-## Structure
+Operators use it to:
+
+- work a queue of insurance cases;
+- identify incoming callers and match them to a case;
+- open/lock a case while working it;
+- call the customer from the browser;
+- record call outcome and case feedback;
+- schedule callbacks and receive reminders;
+- see incoming calls and queue-waiting calls;
+- pause/resume their availability;
+- review call history and CDR-reconciled outcomes.
+
+The backend is a standalone **.NET 10** service. The frontend is **React + Vite + Zustand**. Data lives in **MySQL**. Telephony is **3CX**.
+
+---
+
+# 2. High-level architecture
 
 ```text
-backend/
-  src/CallCenter.Api/
-    Features/<Feature>/     # endpoint + Domain/ + Infrastructure/
-    Features/Shared/        # cross-cutting persistence, realtime, seed
-  tests/CallCenter.Api.Tests/
-  pbx/
-    SimpleRoute.cs            # 3CX Call Flow Designer script (not compiled by the API)
-    README.md                 # PBX-side configuration and deployment
-src/
-  engine/                   # operator workspace (React + Zustand)
-  i18n/                     # i18next setup and it/en catalogs
-  main.tsx                  # browser entry
-docker/
-  web.Dockerfile            # Vite dev server used by docker compose
-docker-compose.yml          # MySQL + API + web
-docs/                       # architecture and requirements notes
-scripts/
-  3cx-history.sh            # one-shot 3CX XAPI probe
-  harlequin.sh              # open the compose MySQL database
+                         ┌────────────────────────────┐
+                         │        React UI            │
+                         │  cases / calls / settings  │
+                         │  Zustand store + /ws       │
+                         └─────────────▲──────────────┘
+                                       │ REST + WebSocket
+                         ┌─────────────┴──────────────┐
+                         │      CallCenter.Api        │
+                         │  minimal APIs + EF Core    │
+                         │  realtime hub              │
+                         │  telephony + CDR services  │
+                         └───────┬───────────┬────────┘
+                                 │           │
+                  ┌──────────────▼───┐   ┌───▼────────────────────┐
+                  │      MySQL       │   │        3CX PBX         │
+                  │ cases, calls,    │   │ RoutePoint / CFD script│
+                  │ operators, CDR   │   │ Call Control WS        │
+                  └──────────────────┘   │ XAPI + CDR reports     │
+                                         └────────────────────────┘
 ```
 
-## Run with Docker Compose
+The API is the only component that talks to 3CX. The browser never sees 3CX credentials.
 
-```bash
-cp .env.example .env       # then set PBX_CLIENT_SECRET if you use telephony
-docker compose up --build
-```
+---
 
-| Service | URL |
+# 3. Frontend
+
+Location: `src/engine/`
+
+Main screens:
+
+| Area | Purpose |
 |---|---|
-| Operator UI | <http://localhost:5173> |
-| API | <http://localhost:8080> |
-| OpenAPI | <http://localhost:8080/openapi/v1.json> |
-| MySQL | `localhost:3307`, database `callcenter` |
+| **Coda di lavoro** | Cases by queue, filters, search, next-case locking |
+| **Case detail** | Context, claim, vehicle, recent calls, diary, call/wrap-up actions |
+| **Chiamate** | Call ledger with direction, status, disposition, duration |
+| **Configurazione** | Runtime settings: call window, attempts, wrap-up, reminders, refresh timings, company phones |
+| **Agenda ricontatti** | Callback agenda and reminders |
+| **Prompt case selector** | When an incoming caller has multiple matching cases |
 
-On startup the API applies EF migrations and, with `Seed__Enabled=true`, creates three
-insurances, the demo operator and eight cases. In `AUTH_MODE=Dev` there is no login: the
-operator is Giulia Ferri, AXA, extension `201`.
+Key UI behaviours:
 
-## Local development
+- **Incoming call hero**: large blue banner with caller, case, status and “Rispondi al telefono”.
+- **Outbound call banner**: compact, with live state.
+- **Orange call-waiting notice**: when a caller arrives while the operator is busy; dismissable.
+- **Wrap-up dialog**: per-call summary, outcome, callback, appointment, claim number.
+- **Pause button**: top bar, available also during a call.
+- **i18n**: Italian default, English toggle, persisted.
+- **Dark/light theme**.
+- **Realtime reconnect**: pending calls/prompts are replayed by the backend on `hello`.
 
-```bash
-docker compose up -d db
-npm install
-npm run dev
+---
+
+# 4. Backend
+
+Location: `backend/src/CallCenter.Api/`
+
+The backend uses **vertical slices**:
+
+```text
+Features/<Feature>/
+  <Endpoint>.cs
+  Domain/
+  Infrastructure/
 ```
 
-`npm run dev` starts Vite on <http://localhost:5173> and the C# API on
-<http://localhost:8080> with `concurrently`.
+Main areas:
 
-Other commands:
-
-```bash
-npm run dev:web       # Vite only
-npm run dev:cs        # C# API only
-npm run build         # production frontend build -> dist/
-npm run preview       # preview the production build
-npm run typecheck     # TypeScript
-npm run test:cs       # xUnit tests
-```
-
-## Internationalization
-
-The operator UI is translated with `i18next` + `react-i18next`. Catalogs live in
-`src/i18n/locales/it.ts` and `src/i18n/locales/en.ts`; Italian is the default and the
-language chosen in the top bar (or login screen) is persisted in `localStorage`. Dates,
-times and plural forms follow the active language.
-
-## Configuration
-
-The Docker Compose stack reads `.env`. The most important variables:
-
-| Variable | Meaning |
+| Feature | Responsibility |
 |---|---|
-| `PBX_HOST` | 3CX host, without `https://` |
-| `PBX_CLIENT_ID`, `PBX_CLIENT_SECRET`, `PBX_SCOPE` | 3CX OAuth |
-| `PBX_EXTENSION` | Default/service extension |
-| `PBX_INCOMING_DID` | Only calls to this DID are considered; empty = all |
-| `PBX_APP_DN` | DN receiving incoming calls; defaults to the client id |
-| `PBX_FALLBACK_EXTENSION` | Extension used when no operator can be resolved |
-| `PBX_AUTOROUTE` | `true`: Call Control routes; `false`: the PBX queue/script owns routing |
-| `TELEPHONY_ENABLED` | Start the 3CX connector |
-| `PBX_REQUEST_TIMEOUT_MS`, `PBX_TOKEN_TIMEOUT_MS` | 3CX HTTP/auth timeouts |
-| `PBX_CONNECT_TIMEOUT_MS`, `PBX_CLOSE_TIMEOUT_MS` | Call Control WebSocket timeouts |
-| `PBX_RECONNECT_MAX_DELAY_SECONDS`, `PBX_RECONNECT_MAX_EXPONENT` | Reconnect backoff |
-| `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
-| `PROMPT_TIMEOUT_MS`, `PROMPT_MAX_TIMEOUT_MS`, `PROMPT_MAX_OPTIONS` | Prompt limits |
-| `PROMPT_CASE_SELECTION_TIMEOUT_MS` | Case picker timeout for ambiguous callers |
-| `PROMPT_FALLBACK_QUEUE_DN` | Queue shown in the “called while busy” notice; must match the PBX script (`805`) |
-| `WRAP_UP_SECONDS` | Default after-call work window when the settings row is created (default `120`); edit it at runtime in **Configurazione**; align 3CX queue Wrap-Up Time |
-| `CDR_INGESTION_*` | Post-call ingest interval, lookback, page size and page limit |
-| `AUTH_MODE` | `Dev` or `Cognito` |
-| `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | Compose MySQL credentials |
-| `DB_SERVER_VERSION`, `DB_MIGRATION_MAX_ATTEMPTS`, `DB_MIGRATION_RETRY_SECONDS` | Database startup and migration retry settings |
-| `SEED_ENABLED` | Insert the demo data on startup |
-| `VITE_AUTH_MODE` | `dev` or `cognito` |
-| `VITE_AUTH_API_URL` | Existing Auth API, used only in Cognito mode |
-| `VITE_DEV_USER` | Dev subject, default `dev-operator` |
+| `Auth` | Dev/Cognito auth, operator activation, company/extension, pause/resume |
+| `Cases` | Queue, lock, next case, detail, notes, callbacks, wrap-up, claim number |
+| `Calls` | Outbound start, hangup, ledger, live trackers, CDR ingestion |
+| `Prompts` | PBX `/api/prompts`, operator prompts, case selector |
+| `Telephony` | 3CX OAuth, Call Control WS, XAPI, routing resolver, queue status, realtime |
+| `Settings` | Runtime `app_settings` and settings API |
+| `Shared` | EF Core, persistence, seed, realtime connections, limits/defaults |
 
-**Only one process may use the same `PBX_CLIENT_ID`**: 3CX invalidates the previous
-token. Do not run two connectors against the same PBX.
+Important services:
 
-## API overview
+- `ThreeCxConnector`: persistent Call Control WebSocket, reconnect, event queue.
+- `IncomingCallRouter`: app-DN routing, queue-delivered call detection, live banner.
+- `InboundCallTracker`: tracks inbound calls via XAPI `ActiveCalls`.
+- `OutboundCallService`: click-to-call, device-specific `makecall`, outbound tracking.
+- `CdrIngestionService`: periodic CDR reconciliation.
+- `RoutingResolver`: caller → case → owner/pool → extension.
+- `PromptManager`: operator prompts/case selector.
+- `QueueStatusService`: pause/resume 3CX queue login.
+- `OperatorWorkState`: in-memory after-call wrap-up lock.
 
-All endpoints require an authenticated principal, except `/api/prompts` and
-`/health`.
+---
 
-| Method | Path | Purpose |
+# 5. Data model
+
+Main tables:
+
+| Table | Meaning |
+|---|---|
+| `insurances` | AXA / GENERALI / UNIPOL |
+| `operators` | Operator profile, insurance, pause flag |
+| `operator_extensions` | Current and historical extension per operator |
+| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempts |
+| `case_notes` | Internal/external diary notes |
+| `case_callbacks` | Agreed/personal callbacks, active and superseded |
+| `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
+| `call_segments` | CDR segments used for reconciliation |
+| `app_settings` | Runtime settings, including wrap-up time |
+| `operator_work_state` | Not a table: in-memory wrap-up window |
+
+---
+
+# 6. 3CX integration
+
+The committed, stable version uses **XAPI polling for live call state** and **Call Control events for queue-delivered call detection**.
+
+| Surface | Use |
+|---|---|
+| OAuth `/connect/token` | Client-credentials token, cached |
+| Call Control WebSocket `/callcontrol/ws` | Participant events, request/response, queue call detection |
+| Call Control `routeto` | Optional auto-route when `PBX_AUTOROUTE=true` |
+| Call Control participants | Fallback state, hangup/drop |
+| Call Control `GET /callcontrol/{dn}/devices` | Outbound device discovery |
+| Call Control device `makecall` | Primary click-to-call path |
+| XAPI `GET /xapi/v1/ActiveCalls` | Inbound/outbound live state polling |
+| XAPI `Pbx.DropCall` | Hangup |
+| XAPI `ReportCallLogData` | CDR history reconciliation |
+| XAPI `PATCH /Users({id})` `QueueStatus` | Pause/resume queue availability |
+| CFD `SimpleRoute.cs` | RoutePoint: answer, MOH, call `/api/prompts`, route, fallback 805 |
+
+`SimpleRoute.cs` is deployed on the PBX, not compiled by the API.
+
+---
+
+# 7. The call flows
+
+## Inbound DID
+
+```text
+Caller
+  → 3CX RoutePoint / SimpleRoute
+  → POST /api/prompts
+  → resolve caller → case → owner/pool → extension
+  → create call_records row + tracker
+  → WS incoming-call to operator
+  → route to extension, or 805 if no operator
+```
+
+- The route point answers and plays MOH while the decision is made.
+- The backend returns the extension immediately; it does not wait for a consent click anymore.
+- If several cases match, the call is still routed and the operator gets a case selector.
+- If the owner is busy, the call goes to another operator or 805, and the busy owner gets the orange `call-waiting` notice.
+
+## Queue delivery (805)
+
+- Queue calls bypass `/api/prompts`.
+- The API client monitors operator extensions (`201`, `202`, …).
+- Call Control participant events produce the live blue banner with `reason: QUEUE_CALL`.
+- `InboundCallTracker` follows the call through XAPI `ActiveCalls` until it ends.
+- Wrap-up opens only when XAPI says the call is gone.
+
+## Outbound
+
+```text
+Case detail → POST /api/calls/outbound
+  → device-specific HTTP makecall
+  → operator phone rings
+  → operator answers
+  → 3CX dials the customer
+  → WS outbound-call / call-state / call-ended
+  → wrap-up
+```
+
+The device-specific endpoint was essential: the legacy DN `makecall` produced “call transfer failed”.
+
+## Pause
+
+```text
+PUT /api/me/pause
+  → operators.is_paused = true
+  → RoutingResolver skips the operator
+  → 3CX PATCH Users({id}) QueueStatus = LoggedOut
+```
+
+Resume does the inverse. The current implementation controls the **global** 3CX queue status; if the operator is the only agent, queue 805 becomes empty and 3CX exits the queue instead of holding callers. That is native 3CX behavior; a dummy agent or holding CFD is still needed for that case.
+
+## Wrap-up
+
+- Call ends → backend sends `call-ended`.
+- UI opens the wrap-up dialog.
+- Operator saves summary/outcome/callback/claim.
+- Backend starts a wrap-up lock (`WRAP_UP_SECONDS`, default 120) so new backend-routed calls do not interrupt.
+- Submitting wrap-up clears the lock.
+- 3CX queue Wrap-Up Time should be aligned to the same value for queue calls.
+
+## CDR
+
+- `CdrIngestionService` runs every 2 minutes.
+- It reads `ReportCallLogData` with an overlapping window.
+- It groups CDR segments by `MainCallHistoryId`/`CallHistoryId`.
+- It matches the local `call_records` row by 3CX history id, call id, or phone/time fallback.
+- It writes disposition, queue/ring/talk times, termination reason and detailed `call_segments`.
+- Calls not handled by the backend can still be reconciled and attached to a case when the phone matches exactly one open case.
+
+---
+
+# 8. Auth and configuration
+
+- `AUTH_MODE=Dev`: trusts `X-Dev-User` header, default `dev-operator`.
+- `AUTH_MODE=Cognito`: validates Cognito access tokens from the existing Auth API.
+- Runtime settings live in `app_settings` and are edited from **Configurazione**.
+- Deployment settings (PBX host, client credentials, DID, app DN) stay in environment variables.
+
+Key environment groups:
+
+```text
+PBX_*           3CX host, OAuth, app DN, DID, fallback, timeouts
+PROMPT_*        /api/prompts token, timeouts, options, fallback queue
+WRAP_UP_SECONDS after-call work window
+CDR_INGESTION_* post-call ingest
+AUTH_* / COGNITO_* authentication
+MYSQL_*         database
+SEED_ENABLED    demo data
+```
+
+---
+
+# 9. Realtime
+
+Operator channel: `/ws`.
+
+Messages include:
+
+```text
+hello
+me
+telephony-status
+incoming-call
+call-waiting / call-waiting-closed
+outbound-call
+call-state
+call-ended
+call-dismissed
+call-case-linked
+routing-alert
+operator-prompt / operator-prompt-closed
+```
+
+On reconnect, the backend re-sends pending incoming calls, waiting notices, prompts and current outbound call.
+
+---
+
+# 10. What was built over these days
+
+In practical order:
+
+1. Connected the existing operator workspace to the .NET API and 3CX.
+2. Implemented the PBX Call Flow Script contract and `/api/prompts`.
+3. Added case/operator/extension resolution and fallback to queue 805.
+4. Added inbound call records, live tracking and realtime call events.
+5. Built the large incoming-call hero and compact outbound banner.
+6. Added case matching, case selector, caller lookup and call-to-case linking.
+7. Added wrap-up: per-call summary, case outcome, callbacks, appointments, claim number.
+8. Added callback agenda and reminders.
+9. Added runtime settings and i18n.
+10. Added operator pause and 3CX queue status integration.
+11. Added the orange “called while you were busy” notice and queue-delivered live calls.
+12. Fixed outbound click-to-call by moving to the device-specific `makecall` endpoint and selecting the right device.
+13. Added wrap-up lock so feedback time is protected.
+14. Tried an event-only live-state design, hit 3CX leg/event ordering problems, and **reverted it** to the stable XAPI polling version you have now.
+
+---
+
+# 11. 3CX limits and what to watch
+
+The current stable version polls XAPI for live state. That is reliable, but it is the main 3CX cost:
+
+| Operation | Current cadence | Risk |
 |---|---|---|
-| GET | `/api/me` | Operator profile and current extension |
-| POST | `/api/me/activate` | First login: insurance + extension |
-| PUT | `/api/me/company` | Switch the operator's active company |
-| PUT | `/api/me/extension` | Change today's extension |
-| PUT | `/api/me/pause` | Pause/resume the operator (`{ "paused": true|false }`) |
-| GET | `/api/insurances` | Active insurances |
-| GET | `/api/cases` | Cases for the operator's insurance (`queue=all|claim-not-open|claim-open|callback|waiting-claim|closed`) |
-| GET | `/api/cases/callbacks` | Callback banners (agreed for everyone, personal only for its operator) |
-| GET | `/api/cases/lookup?q=…` | Unknown-caller lookup by plate, surname, phone, claim or reference (own company only) |
-| GET | `/api/cases/{id}` | Case detail |
-| POST | `/api/cases/next` | “Prossimo incarico”: lock the most urgent assignable case |
-| POST | `/api/cases/{id}/open` | Lock a case to the current operator (409 if held by another) |
-| POST | `/api/cases/{id}/release` | Release the operator lock (“Torna alla coda”) |
-| POST | `/api/cases/{id}/wrap-up` | Per-call summary + case outcome (`Channeled`/`NotChanneled`/`NotChannelable`), callback, appointment, claim number |
-| POST | `/api/cases/{id}/claim-number` | A8: opens the claim on a Channeled case (“In attesa sinistro” → “Sinistro aperto”) |
-| GET | `/api/settings` | Runtime settings and company contact numbers |
-| PUT | `/api/settings` | Update call window, default attempts, wrap-up time, callback reminder and company phones |
-| POST | `/api/cases/{id}/assignment` | Assign or release a case |
-| GET | `/api/telephony/status` | Connector state |
-| GET | `/api/telephony/resolve?phone=…` | Preview the routing decision |
-| GET | `/api/calls` | Call ledger |
-| POST | `/api/calls/outbound` | Call the customer from the operator extension |
-| POST | `/api/calls/hangup` | Drop an active inbound/outbound call |
-| POST | `/api/prompts` | PBX routing decision + case selector |
-| WS | `/ws` | Operator realtime channel |
+| `ActiveCalls` per inbound call | **1 request/sec per tracker** | Grows linearly with concurrent calls |
+| `ActiveCalls` per outbound call | **1 request/sec per call** | Same |
+| CDR report | Every **2 min**, up to **40 × 500** rows | Heavy reporting load |
+| Device list + makecall | Per outbound call | Low |
+| Queue status patch | Pause/resume only | Low |
+| Call Control WS | Persistent | Low, but single connection |
 
-The API connects to 3CX with OAuth client credentials and `/callcontrol/ws`. When
-`PBX_AUTOROUTE=true`, incoming calls resolve `caller → case → operator/current
-extension` and are routed with `routeto`. With `PBX_AUTOROUTE=false`, the PBX queue/
-script owns routing and calls `POST /api/prompts`. Outbound calls use `makecall` from
-the operator's current extension. Call records are stored in MySQL.
+Practical limits:
 
-Realtime messages include `hello`, `me`, `telephony-status`, `incoming-call`,
-`outbound-call`, `call-waiting`, `call-waiting-closed`, `call-state`, `call-ended`,
-`call-dismissed`, `routing-alert` and `operator-prompt*`.
+- **Only one API process may use the same `PBX_CLIENT_ID`.** 3CX invalidates the old token.
+- `ActiveCalls` returns the full list; multiple trackers multiply the load. Avoid high concurrency in the customer demo, or implement a shared `ActiveCalls` cache (one request/sec for all trackers) after the demo.
+- The initial CDR backfill (24h) is the heaviest CDR job. For the demo, you can increase `CDR_INGESTION_INTERVAL_SECONDS` or reduce `CDR_INGESTION_INITIAL_LOOKBACK_MINUTES`.
+- Pause uses global `QueueStatus`; pausing the only queue agent empties 805 and 3CX stops holding callers. A dummy agent or holding CFD is needed for “pause and keep queued”.
+- The frontend cannot pick a waiting queue call; queue distribution belongs to 3CX.
+- `PBX_AUTOROUTE` must have a single owner: either the C# listener or the PBX script, not both.
 
-## Operator flow
+For the demo in two days, the safest operating profile is:
 
-The workspace follows the low-fidelity wireframe in
-[`docs/figma-operator-flow.md`](docs/figma-operator-flow.md):
-
-- **Code di lavoro**: filters by claim state, due callbacks first, search by name, claim,
-  company or plate, and **Prossimo incarico** (the backend chooses and locks the case).
-- **Anteprima pratica**: context rail, call action, practice summary, recent activity and
-  the **Diario pratica** with internal/external notes. One operator holds a case at a time;
-  the others see it read-only.
-- **Chiudi chiamata**: per-call summary (decisione presa / ricontatto concordato / non
-  raggiunto) and per-case outcome (canalizzato / non canalizzato / non canalizzabile).
-  Callbacks, appointments, substates, notes and the claim number are recorded here.
-- **In attesa sinistro**: channeled cases wait for the claim number; inserting it moves the
-  case to `Sinistro aperto` and shows the simulated MyCarSafe job.
-- **Chiamata in ingresso**: context strip, unknown-caller lookup by plate or surname, and
-  the no-match script with the company contact number.
-- **Pausa**: top-bar button available at any time, including during a call. Paused operators
-  are skipped by backend routing, and the API asks 3CX to log the extension out of its queues
-  so queue calls keep waiting. Resume restores availability.
-- **Promemoria ricontatto**: a global reminder appears up to five minutes before a callback.
-- **Configurazione** (`#/settings`): call window, default attempts, callback reminder and
-  company contact numbers. Open to every operator in this PoC; admin-only in production.
-
-SMS, email and MyCarSafe job creation are **simulated** and labelled as such in the UI.
-Outbound calls are blocked outside `CallWindow` (default 9:00–20:00, Europe/Rome).
-
-Runtime settings (call window, default max attempts, after-call wrap-up time, callback
-reminder and company contact phones) live in the `app_settings` table and are edited from
-`#/settings`. The API applies them immediately. PBX host, client credentials and DID remain
-deployment environment variables and require a restart; they are shown read-only on that
-page.
-
-## Authentication
-
-### Dev (default)
-
-`AUTH_MODE=Dev` and `VITE_AUTH_MODE=dev`. The API trusts the `X-Dev-User` header,
-default subject `dev-operator`; the browser sends `VITE_DEV_USER`.
-
-### Cognito
-
-The browser logs in through the existing Auth API; this service validates the resulting
-Cognito access token.
-
-```bash
-AUTH_MODE=Cognito \
-VITE_AUTH_MODE=cognito \
-VITE_AUTH_API_URL=https://<auth-api-host> \
-docker compose up --build
+```text
+- one API instance
+- PBX_AUTOROUTE=false
+- low concurrent call count
+- keep the 1s polling
+- keep CDR interval at 120s or raise it
+- align 3CX queue wrap-up with WRAP_UP_SECONDS
 ```
 
-Vite proxies `/auth-api/*` to `<VITE_AUTH_API_URL>/api/auth/*`. Backend settings are in
-`backend/src/CallCenter.Api/appsettings.json` under `Cognito`.
+After the demo, the first low-risk optimisation should be a **shared ActiveCalls cache**: one XAPI request per second for all trackers, then all trackers read the same snapshot. That keeps the proven polling model but removes the linear request growth. Passive TCP CDR is the next step for the reporting load.
 
-## 3CX operations
+---
 
-Useful probes, run while the C# connector is stopped (a new token invalidates the old
-one):
+# 12. Demo checklist
 
-```bash
-./scripts/3cx-history.sh +393466932939
-```
+1. `docker compose up -d --build`
+2. Hard-refresh the browser.
+3. Confirm `/api/telephony/status` shows `connected: true`.
+4. Confirm the 3CX API client monitors `201` and other operator extensions.
+5. Test inbound DID → case match → blue hero → answer → wrap-up.
+6. Test outbound click-to-call → phone rings → answer → customer dialed → wrap-up.
+7. Test pause/resume and note the queue no-agent behavior.
+8. Test a second call while busy → orange notice.
+9. Keep the call count low during the demo to stay inside the 3CX ActiveCalls budget.
 
-The API exposes:
-
-```bash
-curl http://localhost:8080/api/telephony/status
-curl 'http://localhost:8080/api/telephony/resolve?phone=%2B393466932939'
-```
-
-`POST /api/prompts` is the routing endpoint called by the PBX Call Script. The backend
-resolves the caller to an available operator and returns the extension immediately,
-so the PBX routes the call and the phone starts ringing without waiting for a
-consent click. If exactly one open case matches it is attached automatically; if
-several match, the operator gets the existing popup to choose which case the call
-belongs to while the call is already ringing. When the case owner is busy and the
-call goes to another operator or to the fallback queue, the owner receives a
-`call-waiting` notice; the call itself is not held. When 3CX later delivers that
-queue call to an operator, the monitored operator extension produces a live blue
-`incoming-call` banner; without monitoring, only the orange notice exists. No
-case/operator or a non-2xx response still lets the script fall back to its queue.
-Details are in [`backend/README.md`](backend/README.md).
-
-## Inspect the database
-
-Harlequin needs the MySQL adapter:
-
-```bash
-pipx install harlequin
-pipx inject harlequin harlequin-mysql
-./scripts/harlequin.sh
-./scripts/harlequin.sh --read-only
-```
-
-## Tests
-
-```bash
-npm run test:cs
-# or
-cd backend && dotnet test
-```
-
-The xUnit suite covers domain validation, Call Control event parsing, participant and
-status mapping, XAPI active-call matching, routing statuses, prompt management and
-malformed 3CX payload handling.
-
-## Notes
-
-- Do not commit `.env`; rotate the 3CX client secret if it was ever shared.
-- Put the API behind HTTPS in production and restrict CORS origins.
-- If frontend and `/api` share a reverse-proxy host, no CORS is needed.
-- The production frontend build is `dist/`; the compose web service currently runs the
-  Vite dev server.
