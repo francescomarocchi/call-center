@@ -70,7 +70,6 @@ public sealed class OutboundCallService(
         {
             try
             {
-                tokens.Clear();
                 connection = await CallControlConnection.OpenAsync(tokens, options.Value, ct, forceRefresh: true);
             }
             catch (Exception second)

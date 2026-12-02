@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using CallCenter.Api.Features.Auth.Domain;
@@ -157,6 +158,7 @@ public sealed class CdrIngestionService(
     {
         var token = await tokens.GetAsync(forceRefresh: false, ct);
         var all = new List<CdrRow>();
+        var refreshed = false;
         var pageSize = Math.Clamp(
             settings.PageSize,
             AppLimits.ListPageSizeMinimum,
@@ -173,12 +175,17 @@ public sealed class CdrIngestionService(
                 "callTimeFilterFrom='00:00:00',callTimeFilterTo='23:59:59',hidePcalls=true)" +
                 $"?$top={pageSize}&$skip={skip}";
 
-            using var client = httpClientFactory.CreateClient("threecx");
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var response = await SendAsync(url, token, ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && !refreshed)
+            {
+                logger.LogDebug("CDR report returned 401; refreshing the 3CX token and retrying once.");
+                refreshed = true;
+                all.Clear();
+                token = await tokens.RefreshIfCurrentAsync(token, ct);
+                page = -1;
+                continue;
+            }
 
-            using var response = await client.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
             {
@@ -211,6 +218,18 @@ public sealed class CdrIngestionService(
         }
 
         return all;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        string url,
+        string token,
+        CancellationToken ct)
+    {
+        using var client = httpClientFactory.CreateClient("threecx");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return await client.SendAsync(request, ct);
     }
 
     private static CdrRow? ParseRow(JsonElement item)

@@ -170,14 +170,10 @@ export function Shell({ children }: Props) {
     navigate({ name: 'case', id: pendingWrapUp.caseId });
   }, [pendingWrapUp, route]);
 
-  // A single matching case is attached by the backend as soon as the call is
-  // routed. There is no popup in that flow, so open the case detail here.
+  // A matching case is attached by the backend as soon as the call is routed,
+  // including for queue-delivered calls. Open the case detail here.
   useEffect(() => {
-    if (
-      incomingCall === null ||
-      incomingCall.reason !== 'AUTO_ROUTE_CASE' ||
-      incomingCall.caseId === null
-    ) {
+    if (incomingCall === null || incomingCall.caseId === null) {
       return;
     }
 

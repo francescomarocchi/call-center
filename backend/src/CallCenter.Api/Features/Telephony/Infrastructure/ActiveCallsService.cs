@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -29,16 +30,17 @@ public sealed class ActiveCallsService(
 
         try
         {
-            var token = await tokens.GetAsync(forceRefresh: false, ct);
-            using var client = httpClientFactory.CreateClient("threecx");
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"https://{telephony.NormalizedHost}/xapi/v1/ActiveCalls");
-
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-            using var response = await client.SendAsync(request, ct);
+            using var response = await SendAsync(
+                token =>
+                {
+                    var request = new HttpRequestMessage(
+                        HttpMethod.Get,
+                        $"https://{telephony.NormalizedHost}/xapi/v1/ActiveCalls");
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    return request;
+                },
+                ct);
             var body = await response.Content.ReadAsStringAsync(ct);
 
             if (!response.IsSuccessStatusCode)
@@ -72,17 +74,19 @@ public sealed class ActiveCallsService(
 
         try
         {
-            var token = await tokens.GetAsync(forceRefresh: false, ct);
-            using var client = httpClientFactory.CreateClient("threecx");
-            using var request = new HttpRequestMessage(
-                HttpMethod.Post,
-                $"https://{telephony.NormalizedHost}/xapi/v1/ActiveCalls({activeCallId})/Pbx.DropCall")
-            {
-                Content = new StringContent("{}", Encoding.UTF8, "application/json")
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            using var response = await client.SendAsync(request, ct);
+            using var response = await SendAsync(
+                token =>
+                {
+                    var request = new HttpRequestMessage(
+                        HttpMethod.Post,
+                        $"https://{telephony.NormalizedHost}/xapi/v1/ActiveCalls({activeCallId})/Pbx.DropCall")
+                    {
+                        Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                    };
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    return request;
+                },
+                ct);
             if (!response.IsSuccessStatusCode)
             {
                 var body = await response.Content.ReadAsStringAsync(ct);
@@ -100,6 +104,38 @@ public sealed class ActiveCallsService(
         {
             logger.LogWarning(ex, "DropCall({Id}) failed.", activeCallId);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Sends an XAPI request with the cached token. A single 401 triggers a
+    /// conditional refresh and one retry, so a token rotated by another 3CX
+    /// client does not leave the caller stuck on a dead token.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(
+        Func<string, HttpRequestMessage> requestFactory,
+        CancellationToken ct)
+    {
+        var token = await tokens.GetAsync(forceRefresh: false, ct);
+        var response = await SendOnceAsync(requestFactory(token), ct);
+        if (response.StatusCode != HttpStatusCode.Unauthorized)
+        {
+            return response;
+        }
+
+        response.Dispose();
+        var refreshed = await tokens.RefreshIfCurrentAsync(token, ct);
+        return await SendOnceAsync(requestFactory(refreshed), ct);
+    }
+
+    private async Task<HttpResponseMessage> SendOnceAsync(
+        HttpRequestMessage request,
+        CancellationToken ct)
+    {
+        using (request)
+        {
+            using var client = httpClientFactory.CreateClient("threecx");
+            return await client.SendAsync(request, ct);
         }
     }
 

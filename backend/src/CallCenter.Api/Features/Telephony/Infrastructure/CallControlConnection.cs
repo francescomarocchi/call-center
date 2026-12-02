@@ -77,7 +77,7 @@ public sealed class CallControlConnection : IAsyncDisposable
         }
         catch
         {
-            tokens.Clear();
+            await tokens.ClearIfCurrentAsync(token, CancellationToken.None);
             socket.Dispose();
             throw;
         }
