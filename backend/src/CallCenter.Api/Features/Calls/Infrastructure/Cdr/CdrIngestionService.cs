@@ -14,10 +14,11 @@ using Microsoft.Extensions.Options;
 namespace CallCenter.Api.Features.Calls.Infrastructure.Cdr;
 
 /// <summary>
-/// Periodic, idempotent CDR ingest. It is the only polling left in the
-/// post-call design: no live state, no per-second loops. Each run re-reads an
-/// overlapping window, groups segments by <c>MainCallHistoryId</c> and updates
-/// the matching <see cref="CallRecord"/> or creates one from CDR.
+/// Periodic, idempotent CDR ingest. It is the only scheduled poll on the
+/// post-call side: no live state, no per-second loops (live state comes from
+/// <see cref="ActiveCallsMonitor"/>). Each run re-reads an overlapping window,
+/// groups segments by <c>MainCallHistoryId</c> and updates the matching
+/// <see cref="CallRecord"/>; it never invents records for arbitrary PBX traffic.
 /// </summary>
 public sealed class CdrIngestionService(
     ThreeCxTokenProvider tokens,

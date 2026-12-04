@@ -558,12 +558,6 @@ namespace CallCenter.Api.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasColumnName("locked_by_operator_id");
 
-                    b.Property<int>("MaxAttempts")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(5)
-                        .HasColumnName("max_attempts");
-
                     b.Property<string>("Outcome")
                         .HasMaxLength(24)
                         .HasColumnType("varchar(24)")

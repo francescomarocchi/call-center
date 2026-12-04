@@ -1,6 +1,6 @@
 # MyCarSafe Call Center — Application Overview
 
-> **Status:** stable XAPI polling version.
+> **Status:** shared XAPI `ActiveCalls` snapshot with Call Control event refreshes.
 > **Committed checkpoint:** `e97eee8` — `Add pause, queue notifications, wrap-up controls and outbound device routing`
 > **Branch:** `feat/figma-alignment`
 > **Last updated:** 1 December 2026
@@ -92,7 +92,7 @@ Location: `src/engine/`
 | **Coda di lavoro** | Cases by queue, filters, search, next-case locking |
 | **Case detail** | Context, claim, vehicle, recent calls, diary, call and wrap-up actions |
 | **Chiamate** | Call ledger with direction, status, disposition and duration |
-| **Configurazione** | Runtime settings: call window, attempts, wrap-up, reminders, refresh timings, company phones |
+| **Configurazione** | Runtime settings: call window, global max attempts, wrap-up, reminders, refresh timings, company phones |
 | **Agenda ricontatti** | Callback agenda and reminders |
 | **Prompt case selector** | When an incoming caller has multiple matching cases |
 
@@ -144,7 +144,7 @@ Features/<Feature>/
   queue.
 - `IncomingCallRouter` — app-DN routing, queue-delivered call detection, live
   banner.
-- `InboundCallTracker` — tracks inbound calls via XAPI `ActiveCalls`.
+- `InboundCallTracker` — tracks inbound calls through the shared `ActiveCallsMonitor` snapshot.
 - `OutboundCallService` — click-to-call, device-specific `makecall`, outbound
   tracking.
 - `CdrIngestionService` — periodic CDR reconciliation.
@@ -164,12 +164,16 @@ Features/<Feature>/
 | `insurances` | AXA / GENERALI / UNIPOL |
 | `operators` | Operator profile, insurance, pause flag |
 | `operator_extensions` | Current and historical extension per operator |
-| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempts |
+| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempt counter |
 | `case_notes` | Internal/external diary notes |
 | `case_callbacks` | Agreed/personal callbacks, active and superseded |
 | `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
 | `call_segments` | CDR segments used for reconciliation |
-| `app_settings` | Runtime settings, including wrap-up time |
+| `app_settings` | Runtime settings, including wrap-up time and global max attempts |
+
+`cases` stores only `AttemptCount`; the maximum is the global
+`app_settings.default_max_attempts` and applies to all cases, including existing
+ones.
 
 ### Runtime state kept in memory
 
@@ -183,8 +187,9 @@ Features/<Feature>/
 
 ## 6. 3CX integration
 
-The stable version uses **XAPI polling for live call state** and **Call Control
-events for queue-delivered call detection**.
+The stable version uses a **shared XAPI `ActiveCalls` snapshot** for live call
+state and **Call Control events** for queue-delivered call detection and immediate
+refreshes.
 
 | Surface | Use |
 |---|---|
@@ -194,7 +199,7 @@ events for queue-delivered call detection**.
 | Call Control participants | Fallback state and hangup/drop |
 | Call Control `GET /callcontrol/{dn}/devices` | Outbound device discovery |
 | Call Control device `makecall` | Primary click-to-call path |
-| XAPI `GET /xapi/v1/ActiveCalls` | Inbound/outbound live state polling |
+| XAPI `GET /xapi/v1/ActiveCalls` | Shared 1 s snapshot (`ActiveCallsMonitor`); no requests when idle |
 | XAPI `Pbx.DropCall` | Hangup |
 | XAPI `ReportCallLogData` | CDR history reconciliation |
 | XAPI `PATCH /Users({id})` `QueueStatus` | Pause/resume queue availability |
@@ -241,7 +246,8 @@ Caller
 - The API client monitors the operator extensions.
 - Call Control participant events produce the live blue banner with
   `reason: "QUEUE_CALL"`.
-- `InboundCallTracker` follows the call through XAPI `ActiveCalls` until it ends.
+- `InboundCallTracker` follows the call through the shared XAPI `ActiveCalls`
+  snapshot until it ends.
 - Wrap-up opens only when XAPI says the call is gone.
 
 ### 7.3 Outbound
@@ -338,7 +344,7 @@ prompts and the current outbound call.
 Runtime settings live in `app_settings` and are edited from **Configurazione**:
 
 - call window;
-- default max attempts;
+- global max attempts (applies to all cases, including existing ones);
 - callback reminder and thresholds;
 - refresh intervals;
 - list/search/notes limits;
@@ -412,18 +418,20 @@ In practical order:
 13. Added a wrap-up lock so feedback time is protected.
 14. Tried an event-only live-state design, hit 3CX leg/event ordering problems,
     and **reverted it** to the stable XAPI polling version.
+15. Added a shared `ActiveCallsMonitor`: one XAPI request per second while any
+    inbound/outbound call is tracked (none when idle), refreshed immediately by
+    Call Control participant events.
 
 ---
 
 ## 12. 3CX limits and operating budget
 
-The current stable version polls XAPI for live state. That is reliable, but it is
-the main 3CX cost.
+Live state comes from a single shared `ActiveCallsMonitor`; the 3CX cost is now
+constant instead of scaling with the number of calls.
 
 | Operation | Current cadence | Risk |
 |---|---|---|
-| `ActiveCalls` per inbound call | **1 request/sec per tracker** | Grows linearly with concurrent calls |
-| `ActiveCalls` per outbound call | **1 request/sec per call** | Same |
+| `ActiveCalls` (all inbound + outbound trackers) | **1 request/sec while a call is tracked; 0 when idle**, plus an immediate refresh on Call Control events | Constant; independent of concurrent calls |
 | CDR report | Every **2 min**, up to **40 × 500** rows | Heavy reporting load |
 | Device list + makecall | Per outbound call | Low |
 | Queue status patch | Pause/resume only | Low |
@@ -433,9 +441,10 @@ the main 3CX cost.
 
 - **Only one API process may use the same `PBX_CLIENT_ID`.** 3CX invalidates the
   older token.
-- `ActiveCalls` returns the full list; multiple trackers multiply the load. Avoid
-  high concurrency in the customer demo, or implement a shared `ActiveCalls`
-  cache (one request/sec for all trackers) after the demo.
+- `ActiveCalls` returns the full list. `ActiveCallsMonitor` polls it once per second
+  only while at least one call is tracked and stops when the last tracker ends;
+  every tracker reads the same snapshot. A Call Control participant event wakes
+  the monitor immediately, so ringing/answered stays sub-second.
 - The initial CDR backfill (24h) is the heaviest CDR job. For the demo, increase
   `CDR_INGESTION_INTERVAL_SECONDS` or reduce
   `CDR_INGESTION_INITIAL_LOOKBACK_MINUTES`.
@@ -453,15 +462,15 @@ the main 3CX cost.
 - one API instance
 - PBX_AUTOROUTE=false
 - low concurrent call count
-- keep the 1s polling
+- keep the shared 1 s ActiveCalls polling (stops when idle)
 - keep CDR interval at 120s or raise it
 - align 3CX queue Wrap-Up Time with WRAP_UP_SECONDS
 ```
 
-After the demo, the first low-risk optimisation should be a **shared ActiveCalls
-cache**: one XAPI request per second for all trackers, then all trackers read the
-same snapshot. That keeps the proven polling model but removes the linear request
-growth. Passive TCP CDR is the next step for the reporting load.
+The **shared ActiveCalls cache** is implemented (`ActiveCallsMonitor`): one XAPI
+request per second while a call is tracked, zero when idle, with an immediate
+refresh on Call Control participant events. Passive TCP CDR is the next step for
+the reporting load.
 
 ---
 
@@ -476,8 +485,8 @@ growth. Passive TCP CDR is the next step for the reporting load.
    wrap-up.
 7. Test pause/resume and note the queue no-agent behaviour.
 8. Test a second call while busy → orange notice.
-9. Keep the concurrent call count low during the demo to stay inside the 3CX
-   `ActiveCalls` budget.
+9. Call volume no longer multiplies `ActiveCalls` requests; watch the CDR interval
+   and the 3CX host resources instead.
 
 ---
 
@@ -492,21 +501,22 @@ growth. Passive TCP CDR is the next step for the reporting load.
 - **Wrap-up lock is in memory** — an API restart clears it.
 - **Historical CDR is periodic** — not real time; passive TCP CDR is the future
   improvement.
-- **XAPI `ActiveCalls` polling is linear** — one request per second per active
-  call.
+- **XAPI `ActiveCalls` polling is shared** — one request per second while at
+  least one call is tracked, zero when idle.
+- **Hold is not exposed on the agent leg** — neither Call Control participant
+  state nor XAPI `ActiveCalls` reports hold, so the tracker's `Held` status is
+  effectively unused on this PBX.
 - **`QueueStatus` patch may fail** — the UI shows a warning; app-side pause still
   protects backend-routed calls.
 
 ### Recommended next steps
 
-1. **Shared `ActiveCalls` cache** — one request per second for all trackers.
-   Low risk, no change to the proven polling semantics.
-2. **Passive TCP CDR** — remove the 2-minute report polling, keep
+1. **Passive TCP CDR** — remove the 2-minute report polling, keep
    `ReportCallLogData` for backfill.
-3. **Queue strategy for pause** — dummy agent, holding CFD flow or queue callback.
-4. **Per-queue pause** — CFD `Set Queue Extension Status` if per-queue control is
+2. **Queue strategy for pause** — dummy agent, holding CFD flow or queue callback.
+3. **Per-queue pause** — CFD `Set Queue Extension Status` if per-queue control is
    needed.
-5. **Persist wrap-up lock** — survive API restarts if required.
+4. **Persist wrap-up lock** — survive API restarts if required.
 
 ---
 

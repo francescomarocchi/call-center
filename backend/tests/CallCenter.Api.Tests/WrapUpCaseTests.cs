@@ -45,7 +45,6 @@ public sealed class WrapUpCaseTests
             Status = CaseStatus.InProgress,
             State = CaseState.ToCallBack,
             AttemptCount = attemptCount,
-            MaxAttempts = 5,
             AssignedOperatorId = op.Id,
             LockedByOperatorId = lockedByOperatorId,
             CreatedAtUtc = DateTime.UtcNow,

@@ -26,6 +26,7 @@ export type Me = {
   callbackReminderRefreshSeconds: number;
   agendaRefreshSeconds: number;
   caseSearchMinChars: number;
+  defaultMaxAttempts: number;
   isPaused: boolean;
   pausedAtUtc: string | null;
   isActive: boolean;
@@ -50,7 +51,6 @@ export type CaseItem = {
   claimType: string | null;
   plate: string | null;
   attemptCount: number;
-  maxAttempts: number;
   callbackId: number | null;
   callbackAtUtc: string | null;
   callbackKind: string | null;

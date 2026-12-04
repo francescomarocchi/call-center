@@ -78,7 +78,6 @@ public static class CreateCase
             priority = CasePriority.Normal;
         }
 
-        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var now = DateTime.UtcNow;
         var entity = new CaseFile
         {
@@ -92,7 +91,6 @@ public static class CreateCase
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             Priority = priority,
             Status = CaseStatus.New,
-            MaxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };

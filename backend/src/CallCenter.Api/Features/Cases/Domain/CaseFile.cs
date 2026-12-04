@@ -85,8 +85,11 @@ public sealed class CaseFile
     public string? ClaimType { get; set; }
     public string? Plate { get; set; }
 
+    /// <summary>
+    /// Attempts made so far. The maximum is global
+    /// (app_settings.default_max_attempts), not stored per case.
+    /// </summary>
     public int AttemptCount { get; set; }
-    public int MaxAttempts { get; set; } = AppDefaults.MaxAttempts;
 
     public List<CaseCallback> Callbacks { get; set; } = [];
 

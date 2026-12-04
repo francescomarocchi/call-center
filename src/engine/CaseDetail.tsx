@@ -17,6 +17,7 @@ import {
 } from './api';import { callWindowLabel, isCallWindowOpen } from './callWindow';
 import { callbackUrgency, thresholdsFromMe } from './callbackUrgency';
 import {
+  DEFAULT_MAX_ATTEMPTS,
   DEFAULT_PAGE_SIZE,
   JOB_NUMBER_PAD,
   MAX_CLAIM_NUMBER_LENGTH,
@@ -52,6 +53,7 @@ type Props = {
 export function CaseDetail({ id }: Props) {
   const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
+  const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
   const startOutbound = useEngineStore((s) => s.startOutbound);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
@@ -257,7 +259,7 @@ export function CaseDetail({ id }: Props) {
           })
         : busy
           ? t('caseDetail.block.busy')
-          : item.attemptCount >= item.maxAttempts
+          : item.attemptCount >= maxAttempts
             ? t('caseDetail.block.maxAttempts')
             : !isCallWindowOpen(me?.callWindow)
               ? t('caseDetail.block.outsideWindow', {
@@ -528,7 +530,7 @@ export function CaseDetail({ id }: Props) {
               <dd>
                 {t('caseDetail.context.attemptsValue', {
                   current: item.attemptCount,
-                  max: item.maxAttempts,
+                  max: maxAttempts,
                 })}
               </dd>
             </dl>

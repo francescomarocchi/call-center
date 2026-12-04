@@ -28,7 +28,7 @@ Customer and workshop messages only start at **Sinistro aperto**.
 Nuovo contatto
   ├─ call answered, decision taken ──────────────► Esito pratica
   ├─ call answered, wants a callback ───────────► Da richiamare (callback date/time)
-  └─ not reached (no answer/busy/wrong number) ─► Da richiamare (attempts n of 5)
+  └─ not reached (no answer/busy/wrong number) ─► Da richiamare (attempts n of max)
 
 Esito pratica (definitive, once per case):
   Canalizzato

@@ -10,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace CallCenter.Api.Features.Calls.Infrastructure;
 
 /// <summary>
-/// After a consent is accepted, watches the operator's extension until the call
-/// disappears, updating the call ledger (Ringing/Active/Held/Ended), the busy
-/// state and the UI. This is what makes inbound consent calls appear in the
-/// "Chiamate" page.
+/// After a consent is accepted, watches the shared ActiveCalls snapshot for the
+/// operator's extension until the call disappears, updating the call ledger
+/// (Ringing/Active/Held/Ended), the busy state and the UI. This is what makes
+/// inbound consent calls appear in the "Chiamate" page.
 /// </summary>
 public sealed class InboundCallTracker(
     IServiceScopeFactory scopes,

@@ -15,8 +15,9 @@ namespace CallCenter.Api.Features.Calls.Infrastructure;
 
 /// <summary>
 /// Places an outbound call from the operator's current extension and tracks it
-/// to completion (polling `/callcontrol` like the Node PoC) while persisting
-/// the call record and pushing state to the operator.
+/// to completion through the shared ActiveCalls snapshot (the call socket is the
+/// fallback when that snapshot is stale) while persisting the record and pushing
+/// state to the operator.
 /// </summary>
 public sealed class OutboundCallService(
     IServiceScopeFactory scopes,

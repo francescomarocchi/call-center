@@ -15,11 +15,12 @@ public sealed record ActiveCallsSnapshot(
 }
 
 /// <summary>
-/// Single owner of the periodic XAPI ActiveCalls read.  Previously every
-/// tracked call (inbound and outbound) issued its own 1-second request, so N
-/// concurrent calls produced N requests/s, each returning the whole collection.
-/// This monitor reads once per interval, keeps the snapshot and wakes up
-/// immediately when Call Control signals a change.
+/// Single owner of the periodic XAPI ActiveCalls read. Previously every tracked
+/// call (inbound and outbound) issued its own 1-second request, so N concurrent
+/// calls produced N requests/s, each returning the whole collection. This monitor
+/// polls once per interval only while at least one tracker holds a lease (zero
+/// requests when idle), keeps the snapshot and wakes up immediately when Call
+/// Control signals a change.
 /// </summary>
 public sealed class ActiveCallsMonitor(
     ActiveCallsService activeCalls,

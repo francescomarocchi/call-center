@@ -67,7 +67,6 @@ public sealed class QueueOrderingTests
                 CreatedAtUtc = DateTime.UtcNow,
             }],
         AttemptCount = 1,
-        MaxAttempts = 5,
         CreatedAtUtc = DateTime.UtcNow,
         UpdatedAtUtc = DateTime.UtcNow,
     };

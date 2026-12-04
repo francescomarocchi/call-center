@@ -23,7 +23,6 @@ public sealed record CaseDto(
     string? ClaimType,
     string? Plate,
     int AttemptCount,
-    int MaxAttempts,
     long? CallbackId,
     DateTime? CallbackAtUtc,
     string? CallbackKind,
@@ -64,7 +63,6 @@ public static class CaseProjection
             c.ClaimType,
             c.Plate,
             c.AttemptCount,
-            c.MaxAttempts,
             c.Callbacks
                 .Where(x => x.SupersededAtUtc == null && x.DeletedAtUtc == null)
                 .OrderByDescending(x => x.CreatedAtUtc)

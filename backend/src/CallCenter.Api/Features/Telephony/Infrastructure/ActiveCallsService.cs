@@ -14,9 +14,9 @@ public sealed record ActiveCallInfo(
     DateTime? EstablishedAt);
 
 /// <summary>
-/// Reads /xapi/v1/ActiveCalls and invokes Pbx.DropCall. This works for user
-/// extensions even when the Call Control participant endpoint only exposes
-/// the application DN.
+/// Low-level XAPI ActiveCalls reader (used by the shared ActiveCallsMonitor)
+/// and Pbx.DropCall. ActiveCalls works for user extensions even when the Call
+/// Control participant endpoint only exposes the application DN.
 /// </summary>
 public sealed class ActiveCallsService(
     ThreeCxTokenProvider tokens,

@@ -434,8 +434,9 @@ Delivered in this repository:
   list cases scoped to the operator's insurance, filter “only mine”, assign/unassign.
 - Telephony: C# OAuth + Call Control listener + reconnect, incoming participant lookup,
   case/operator/extension resolution, `routeto`.
-- Outbound: `makecall` from the operator's current extension, per-call socket and polling,
-  `call_records` ledger (dialing/ringing/active/held/ended, duration).
+- Outbound: `makecall` from the operator's current extension, per-call socket, shared
+  `ActiveCallsMonitor` snapshot (call socket as stale fallback), `call_records` ledger
+  (dialing/ringing/active/held/ended, duration).
 - PBX prompt API: `POST /api/prompts` with targeted consent — resolve
   `meta.caller → case → operator`, prompt only that operator (Accept/Decline),
   open the case in the UI, return the extension to the script on accept, non-2xx
@@ -451,14 +452,14 @@ Delivered in this repository:
   operator's extension (`drop`), for both inbound consent calls and outbound
   calls; 3CX refusal is surfaced as an error.
 - Inbound ledger: consent accept creates an inbound `call_records` row;
-  `InboundCallTracker` polls the extension and updates
-  Ringing/Active/Held/Ended, answer time and duration, then clears the busy
-  state. Calls that never appear within 20s become `Failed`.
-- Seed data (3 insurances, 8 citizens with phone numbers) and 18 unit tests.
+  `InboundCallTracker` reads the shared `ActiveCallsMonitor` snapshot (falling back
+  to the extension participants when stale) and updates Ringing/Active/Held/Ended,
+  answer time and duration, then clears the busy state. Calls that never appear
+  within 20s become `Failed`.
+- Seed data (3 insurances, 8 citizens with phone numbers) and 163 unit tests.
 
-Not yet: queue routing/callbacks, XAPI/CDR import for calls made outside the app,
-hangup from the browser, partner batch ingestion, SignalR backplane, supervisor roles,
-refresh-token flow.
+Not yet: passive TCP CDR, per-queue pause, persisted wrap-up lock, partner batch
+ingestion, SignalR backplane, supervisor roles, refresh-token flow.
 
 Path convention in the slice is `/api/...`; the target versioned prefix `/v1` can be added
 when the public contract stabilises.

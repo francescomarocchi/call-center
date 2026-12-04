@@ -378,9 +378,9 @@ const en: Translation = {
     },
     retries: {
       title: 'Attempts and reminders',
-      maxAttempts: 'Maximum attempts (new cases)',
+      maxAttempts: 'Maximum attempts',
       reminderMinutes: 'Callback reminder (minutes before)',
-      hint: 'Maximum attempts apply to cases created after saving. The callback toast appears from this lead time but never earlier than the orange warning threshold.',
+      hint: 'Maximum attempts apply to all cases, including existing ones. The callback toast appears from this lead time but never earlier than the orange warning threshold.',
     },
     wrapUp: {
       title: 'After the call',

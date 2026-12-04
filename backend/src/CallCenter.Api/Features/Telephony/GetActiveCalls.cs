@@ -2,6 +2,10 @@ using CallCenter.Api.Features.Telephony.Infrastructure;
 
 namespace CallCenter.Api.Features.Telephony;
 
+/// <summary>
+/// Diagnostic endpoint: serves the shared snapshot when it is fresh, otherwise
+/// performs a one-off direct XAPI read.
+/// </summary>
 public static class GetActiveCalls
 {
     public static async Task<IResult> Handle(

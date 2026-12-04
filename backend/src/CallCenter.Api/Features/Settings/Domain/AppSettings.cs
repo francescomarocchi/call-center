@@ -19,6 +19,10 @@ public sealed class AppSettings
     public string CallWindowTimeZone { get; set; } = AppDefaults.CallWindowTimeZone;
 
     /// <summary>Applied to cases created after the change.</summary>
+    /// <summary>
+    /// Global attempt cap applied to every case, existing ones included. Cases
+    /// store only their AttemptCount.
+    /// </summary>
     public int DefaultMaxAttempts { get; set; } = AppDefaults.MaxAttempts;
 
     /// <summary>

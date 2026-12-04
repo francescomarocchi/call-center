@@ -99,7 +99,6 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.ClaimStatus).HasConversion<string>().HasMaxLength(16)
                 .HasDefaultValue(ClaimStatus.NotOpen);
             entity.Property(x => x.ClaimLevel).HasDefaultValue(1);
-            entity.Property(x => x.MaxAttempts).HasDefaultValue(5);
             entity.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.ClaimNumber).HasMaxLength(AppLimits.MaxClaimNumberLength);
             entity.Property(x => x.ClaimType).HasMaxLength(AppLimits.MaxClaimNumberLength);

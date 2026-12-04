@@ -57,7 +57,7 @@ Main screens:
 | **Coda di lavoro** | Cases by queue, filters, search, next-case locking |
 | **Case detail** | Context, claim, vehicle, recent calls, diary, call/wrap-up actions |
 | **Chiamate** | Call ledger with direction, status, disposition, duration |
-| **Configurazione** | Runtime settings: call window, attempts, wrap-up, reminders, refresh timings, company phones |
+| **Configurazione** | Runtime settings: call window, global max attempts, wrap-up, reminders, refresh timings, company phones |
 | **Agenda ricontatti** | Callback agenda and reminders |
 | **Prompt case selector** | When an incoming caller has multiple matching cases |
 
@@ -103,7 +103,7 @@ Important services:
 
 - `ThreeCxConnector`: persistent Call Control WebSocket, reconnect, event queue.
 - `IncomingCallRouter`: app-DN routing, queue-delivered call detection, live banner.
-- `InboundCallTracker`: tracks inbound calls via XAPI `ActiveCalls`.
+- `InboundCallTracker`: tracks inbound calls through the shared `ActiveCallsMonitor` snapshot.
 - `OutboundCallService`: click-to-call, device-specific `makecall`, outbound tracking.
 - `CdrIngestionService`: periodic CDR reconciliation.
 - `RoutingResolver`: caller → case → owner/pool → extension.
@@ -122,13 +122,17 @@ Main tables:
 | `insurances` | AXA / GENERALI / UNIPOL |
 | `operators` | Operator profile, insurance, pause flag |
 | `operator_extensions` | Current and historical extension per operator |
-| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempts |
+| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempt counter |
 | `case_notes` | Internal/external diary notes |
 | `case_callbacks` | Agreed/personal callbacks, active and superseded |
 | `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
 | `call_segments` | CDR segments used for reconciliation |
-| `app_settings` | Runtime settings, including wrap-up time |
+| `app_settings` | Runtime settings, including wrap-up time and global max attempts |
 | `operator_work_state` | Not a table: in-memory wrap-up window |
+
+`cases` stores only `AttemptCount`. The maximum is a single global value in
+`app_settings.default_max_attempts`; changing it applies to all cases, including
+existing ones.
 
 ---
 
@@ -222,7 +226,7 @@ Resume does the inverse. The current implementation controls the **global** 3CX 
 - It groups CDR segments by `MainCallHistoryId`/`CallHistoryId`.
 - It matches the local `call_records` row by 3CX history id, call id, or phone/time fallback.
 - It writes disposition, queue/ring/talk times, termination reason and detailed `call_segments`.
-- Calls not handled by the backend can still be reconciled and attached to a case when the phone matches exactly one open case.
+- It only enriches records the BFF already created; it never invents records for arbitrary PBX traffic. Unrouted prompt attempts are recorded by `PostPrompt`, and ambiguous phone matches stay unlinked.
 
 ---
 
@@ -231,6 +235,7 @@ Resume does the inverse. The current implementation controls the **global** 3CX 
 - `AUTH_MODE=Dev`: trusts `X-Dev-User` header, default `dev-operator`.
 - `AUTH_MODE=Cognito`: validates Cognito access tokens from the existing Auth API.
 - Runtime settings live in `app_settings` and are edited from **Configurazione**.
+- `default_max_attempts` is global: `cases` stores only `AttemptCount`, and the limit applies to existing cases too.
 - Deployment settings (PBX host, client credentials, DID, app DN) stay in environment variables.
 
 Key environment groups:
@@ -321,12 +326,12 @@ For the demo in two days, the safest operating profile is:
 - one API instance
 - PBX_AUTOROUTE=false
 - low concurrent call count
-- keep the 1s polling
+- keep the shared 1 s ActiveCalls polling (it stops when idle)
 - keep CDR interval at 120s or raise it
 - align 3CX queue wrap-up with WRAP_UP_SECONDS
 ```
 
-The **shared ActiveCalls cache** is implemented: `ActiveCallsMonitor` makes one XAPI request per second for all trackers, every tracker reads the same snapshot, and Call Control participant events trigger an immediate refresh. That keeps the proven polling model without the linear request growth. Passive TCP CDR is the next step for the reporting load.
+The **shared ActiveCalls cache** is implemented: `ActiveCallsMonitor` makes one XAPI request per second while at least one call is tracked (none when idle), every tracker reads the same snapshot, and Call Control participant events trigger an immediate refresh. That keeps the proven polling model without the linear request growth. Passive TCP CDR is the next step for the reporting load.
 
 ---
 

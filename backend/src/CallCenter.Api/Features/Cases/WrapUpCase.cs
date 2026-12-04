@@ -229,7 +229,10 @@ public static class WrapUpCase
             });
         }
 
-        entity.AttemptCount = Math.Min(entity.AttemptCount + 1, entity.MaxAttempts);
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var maxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts;
+
+        entity.AttemptCount = Math.Min(entity.AttemptCount + 1, maxAttempts);
         entity.UpdatedAtUtc = now;
 
         // Every wrap-up replaces whatever callback was previously active. The
@@ -248,7 +251,7 @@ public static class WrapUpCase
                 entity.State = CaseState.ToCallBack;
 
                 // "Dopo l'ultimo tentativo il sistema imposta l'esito a Non canalizzato".
-                if (entity.AttemptCount >= entity.MaxAttempts)
+                if (entity.AttemptCount >= maxAttempts)
                 {
                     entity.State = CaseState.NotChanneled;
                     entity.Outcome = CaseOutcome.NotChanneled;

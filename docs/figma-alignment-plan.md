@@ -27,7 +27,7 @@ a documented default and keep it easy to change.
 
 ### Step 1 — Data model foundation — **done**
 - Case: `State`, `ClaimState`, `ClaimNumber`, `ClaimLevel`, `ClaimType`, `Plate`,
-  `AttemptCount`, `MaxAttempts`, `CallbackAtUtc`, `CallbackKind`, `DueAtUtc`,
+  `AttemptCount`, `CallbackAtUtc`, `CallbackKind`, `DueAtUtc`,
   `WorkshopName`, `WorkshopDistanceKm`, `LockedByOperatorId`, `LockedAtUtc`,
   `Outcome`, `OutcomeSubstate`, `AppointmentAtUtc`.
 - Call: `Summary`, `SummaryNote`.
@@ -92,8 +92,8 @@ a documented default and keep it easy to change.
 Not part of the wireframe steps, requested after the pilot review:
 
 - `#/settings` page and `GET/PUT /api/settings`.
-- Editable at runtime: call window (enabled/start/end/timezone), default max attempts for
-  new cases, callback reminder lead time, company contact phones.
+- Editable at runtime: call window (enabled/start/end/timezone), global max attempts
+  (all cases, existing included), callback reminder lead time, company contact phones.
 - Stored in the singleton `app_settings` table; the API reads the call window from the DB
   on every outbound attempt.
 - Access is open to every authenticated operator for now; the page states that production

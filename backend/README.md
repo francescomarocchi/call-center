@@ -122,7 +122,8 @@ The API connects to 3CX itself:
 - incoming calls on the service-principal DN (`a21` by default): read the participant,
   match the caller DID, resolve case → operator → current extension, then `routeto`;
 - outbound calls from the case detail: `makecall` from the operator's current extension,
-  a dedicated socket for the call, polling `/callcontrol` for ringing/active/ended;
+  a dedicated socket for the call, and the shared `ActiveCallsMonitor` snapshot for
+  ringing/active/ended (`/callcontrol` remains the fallback when the snapshot is stale);
 - every real call is stored in `call_records` (direction, status, answered/ended,
   duration, operator, extension);
 - the operator receives `incoming-call`, `call-state`, `call-ended` and
@@ -257,12 +258,15 @@ removes the pending notification and broadcasts `call-dismissed` to all tabs.
 
 The endpoint creates the inbound `call_records` row immediately and starts
 `InboundCallTracker`, before the PBX routes the call. Both inbound and outbound
-tracking use **XAPI
-`/xapi/v1/ActiveCalls`** (Call Control participant queries only see the
-application DN on this PBX): `Dialing → Ringing → Active/Held → Ended`, with the
-3CX call id and conversation duration. The busy state clears automatically when
-the call disappears. If no active call involving the operator appears within
-20 seconds, the record is marked `Failed`.
+tracking read the shared **`ActiveCallsMonitor`** snapshot of
+`/xapi/v1/ActiveCalls` (Call Control participant queries only see the application
+DN on this PBX): `Dialing → Ringing → Active/Held → Ended`, with the 3CX call id
+and conversation duration. The monitor polls once per second only while a tracker
+is alive and stops when the last call ends; participant events wake it
+immediately. If the snapshot is stale, trackers fall back to
+`/callcontrol/{extension}/participants` (inbound) or the call socket (outbound).
+The busy state clears automatically when the call disappears. If no active call
+involving the operator appears within 20 seconds, the record is marked `Failed`.
 
 The UI localises the states: `Dialing → Composizione`, `Ringing → Squillo`,
 `Active → In corso`, `Held → In attesa`, `Ended → Terminata`.
@@ -325,8 +329,8 @@ not call `POST /api/prompts` again. To show the live blue banner for that call:
 3. If the same operator had the orange `call-waiting` notice, it is closed and
    replaced by the blue banner. If another agent answers the queue call, the
    busy owner keeps the informational orange notice.
-4. `InboundCallTracker` then follows the call through XAPI `ActiveCalls`, so the
-   normal `call-state`, `call-ended` and wrap-up flow applies.
+4. `InboundCallTracker` then follows the call through the shared `ActiveCalls`
+   snapshot, so the normal `call-state`, `call-ended` and wrap-up flow applies.
 
 The operator extensions must be listed in the 3CX API integration; without that
 the PBX sends no participant events for them and only the orange notice exists.
@@ -360,6 +364,12 @@ restart. The 3CX queue has its own fixed **Wrap-Up Time**; configure it to the
 same value for queue-delivered calls. 3CX does not support a variable wrap-up
 time — to take longer, the agent must log out of the queue or change status.
 
+Maximum attempts is also a global runtime setting (`default_max_attempts`, exposed
+as `defaultMaxAttempts` in `/api/me`). `cases` stores only `attempt_count`; the
+limit is evaluated at wrap-up and before an outbound call, so changing the setting
+applies to all cases, including existing ones. The per-case `cases.max_attempts`
+column was removed by the `RemoveCaseMaxAttempts` migration.
+
 ## Post-call CDR history
 
 `CdrIngestionService` runs after the call, never for live display. It backs up
@@ -373,9 +383,10 @@ the last 24 hours on startup and then re-reads an overlapping window every
 
 Each logical call gets `disposition` (`Answered`, `Rejected`, `Busy`, `Missed`,
 `Abandoned`, `Voicemail`, `Failed`), queue/ring/talk seconds, termination reason
-and the detailed `call_segments` rows. Calls that never reached an operator —
-busy, queue fallback, voicemail — are created from CDR and attached to the case
-by phone when exactly one open case matches. Ambiguous matches stay unlinked.
+and the detailed `call_segments` rows. The ingest only enriches records the BFF
+already created; it never invents records for arbitrary PBX traffic. Unrouted
+prompt attempts are recorded by `PostPrompt` when the script calls
+`/api/prompts`; ambiguous phone matches stay unlinked.
 
 `ReportCallLogData` has no `chid` parameter: the service fetches a UTC window and
 matches locally. Enabling CDR TCP push would remove the periodic report pull;

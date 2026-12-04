@@ -6,6 +6,7 @@ import { callbackUrgency, nearestCallbacks, thresholdsFromMe } from './callbackU
 import {
   CLOCK_TICK_MS,
   DEFAULT_CALLBACK_REFRESH_SECONDS,
+  DEFAULT_MAX_ATTEMPTS,
   MIN_REFRESH_SECONDS,
   SEARCH_DEBOUNCE_MS,
 } from './constants';
@@ -76,6 +77,7 @@ function stateTone(state: string): string {
 export function CasesScreen() {
   const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
+  const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const cases = useEngineStore((s) => s.cases);
   const loadingCases = useEngineStore((s) => s.loadingCases);
   const loadCases = useEngineStore((s) => s.loadCases);
@@ -386,7 +388,7 @@ export function CasesScreen() {
                     <td className="cc-num cc-queue-attempts">
                       {t('queue.attempts', {
                         current: item.attemptCount,
-                        max: item.maxAttempts,
+                        max: maxAttempts,
                       })}
                     </td>
                     <td className="cc-queue-workshop" title={item.workshopName ?? undefined}>

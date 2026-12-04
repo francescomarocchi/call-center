@@ -2,7 +2,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, wrapUpCase } from './api';
 import type { WrapUpOutcome, WrapUpPayload, WrapUpReason, WrapUpSummary } from './api';
-import { MAX_NOTE_LENGTH } from './constants';
+import { DEFAULT_MAX_ATTEMPTS, MAX_NOTE_LENGTH } from './constants';
+import { useEngineStore } from './store';
 import type { CaseItem } from './types';
 
 const SUMMARIES: Array<{ id: WrapUpSummary; titleKey: string; hintKey: string }> = [
@@ -104,6 +105,8 @@ function nextHour(): string {
 }
 
 export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Props) {
+  const me = useEngineStore((s) => s.me);
+  const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const { t } = useTranslation();
   const [summary, setSummary] = useState<WrapUpSummary>('DecisionTaken');
   const [outcome, setOutcome] = useState<WrapUpOutcome>('Channeled');
@@ -174,7 +177,7 @@ export function WrapUpDialog({ caseItem, callId = null, onClose, onSaved }: Prop
   } else {
     actions.push(t('wrapUp.automaticActions.notReachedAttempt'));
     actions.push(t('wrapUp.automaticActions.notReachedState'));
-    if (caseItem.attemptCount + 1 >= caseItem.maxAttempts) {
+    if (caseItem.attemptCount + 1 >= maxAttempts) {
       actions.push(t('wrapUp.automaticActions.notReachedLast'));
     }
   }

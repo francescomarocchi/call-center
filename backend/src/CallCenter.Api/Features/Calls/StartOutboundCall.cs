@@ -78,7 +78,9 @@ public static class StartOutboundCall
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        if (caseFile.AttemptCount >= caseFile.MaxAttempts)
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var maxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts;
+        if (caseFile.AttemptCount >= maxAttempts)
         {
             return Results.Problem(
                 title: "No attempts left",
@@ -86,7 +88,6 @@ public static class StartOutboundCall
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var windowError = CallWindowError(settings);
         if (windowError is not null)
         {

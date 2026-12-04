@@ -25,6 +25,7 @@ public sealed record MeResponse(
     int CallbackReminderRefreshSeconds,
     int AgendaRefreshSeconds,
     int CaseSearchMinChars,
+    int DefaultMaxAttempts,
     bool IsPaused,
     DateTime? PausedAtUtc,
     bool IsActive)
@@ -62,6 +63,7 @@ public sealed record MeResponse(
             settings?.CallbackReminderRefreshSeconds ?? AppDefaults.CallbackReminderRefreshSeconds,
             settings?.AgendaRefreshSeconds ?? AppDefaults.AgendaRefreshSeconds,
             settings?.CaseSearchMinChars ?? AppDefaults.CaseSearchMinChars,
+            settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts,
             op.IsPaused,
             op.PausedAtUtc,
             op.IsActive);

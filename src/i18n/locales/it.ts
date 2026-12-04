@@ -376,9 +376,9 @@ const it = {
     },
     retries: {
       title: 'Tentativi e promemoria',
-      maxAttempts: 'Tentativi massimi (nuove pratiche)',
+      maxAttempts: 'Tentativi massimi',
       reminderMinutes: 'Promemoria ricontatto (minuti prima)',
-      hint: 'I tentativi massimi valgono per le pratiche create dopo il salvataggio. Il toast dei ricontatti appare da questo anticipo, ma mai prima della soglia arancione.',
+      hint: 'I tentativi massimi valgono per tutte le pratiche, comprese quelle esistenti. Il toast dei ricontatti appare da questo anticipo, ma mai prima della soglia arancione.',
     },
     wrapUp: {
       title: 'Dopo la chiamata',

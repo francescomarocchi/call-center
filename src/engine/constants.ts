@@ -3,6 +3,7 @@ export const API_LONG_TIMEOUT_MS = 30_000;
 
 export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_FETCH_LIMIT = 500;
+export const DEFAULT_MAX_ATTEMPTS = 5;
 export const RECENT_CALLS_LIMIT = 3;
 export const JOB_NUMBER_PAD = 6;
 
