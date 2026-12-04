@@ -13,6 +13,7 @@ public sealed class ThreeCxConnector(
     TelephonyGateway gateway,
     ThreeCxTokenProvider tokens,
     IncomingCallRouter router,
+    ActiveCallsMonitor activeCalls,
     RealtimeConnections realtime,
     IOptions<TelephonyOptions> options,
     ILogger<ThreeCxConnector> logger) : BackgroundService
@@ -63,6 +64,9 @@ public sealed class ThreeCxConnector(
                         participantEvent =>
                         {
                             _events.Writer.TryWrite(participantEvent);
+                            // State lives in XAPI, not in the event. Refresh the
+                            // shared snapshot now instead of waiting for the tick.
+                            activeCalls.TriggerRefresh();
                             return ValueTask.CompletedTask;
                         },
                         stoppingToken);

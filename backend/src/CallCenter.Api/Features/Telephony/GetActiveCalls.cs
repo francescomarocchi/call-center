@@ -5,9 +5,15 @@ namespace CallCenter.Api.Features.Telephony;
 public static class GetActiveCalls
 {
     public static async Task<IResult> Handle(
+        ActiveCallsMonitor monitor,
         ActiveCallsService activeCalls,
         CancellationToken ct)
     {
+        if (monitor.TryGetFresh(out var cached) && cached is { } value)
+        {
+            return Results.Ok(value);
+        }
+
         var calls = await activeCalls.GetActiveCallsAsync(ct);
         return calls is null
             ? Results.Problem(

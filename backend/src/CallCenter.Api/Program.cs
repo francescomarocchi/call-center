@@ -66,6 +66,8 @@ builder.Services.AddSingleton<OutboundCallService>();
 builder.Services.AddSingleton<ActiveCallHangupService>();
 builder.Services.AddSingleton<InboundCallTracker>();
 builder.Services.AddSingleton<ActiveCallsService>();
+builder.Services.AddSingleton<ActiveCallsMonitor>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ActiveCallsMonitor>());
 builder.Services.AddSingleton<PromptManager>();
 builder.Services.AddSingleton<RealtimeHub>();
 builder.Services.AddHostedService<ThreeCxConnector>();

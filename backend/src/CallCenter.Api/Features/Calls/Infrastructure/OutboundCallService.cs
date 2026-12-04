@@ -22,7 +22,7 @@ public sealed class OutboundCallService(
     IServiceScopeFactory scopes,
     ThreeCxTokenProvider tokens,
     IHttpClientFactory httpClientFactory,
-    ActiveCallsService activeCalls,
+    ActiveCallsMonitor activeCalls,
     RealtimeConnections realtime,
     OperatorWorkState workState,
     RuntimeSettings runtime,
@@ -142,6 +142,7 @@ public sealed class OutboundCallService(
         string phone,
         CancellationToken appStopping)
     {
+        using var lease = activeCalls.Subscribe();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(appStopping);
         timeout.CancelAfter(MaxDuration);
 
@@ -162,8 +163,7 @@ public sealed class OutboundCallService(
                 // XAPI ActiveCalls is the reliable source for calls on user
                 // extensions; the Call Control participant endpoint only sees
                 // the application DN on this PBX.
-                var active = await activeCalls.GetActiveCallsAsync(timeout.Token);
-                if (active is not null)
+                if (activeCalls.TryGetFresh(out var active))
                 {
                     var activeMatch = ActiveCallsService.Find(
                         active,

@@ -18,7 +18,7 @@ namespace CallCenter.Api.Features.Calls.Infrastructure;
 public sealed class InboundCallTracker(
     IServiceScopeFactory scopes,
     ITelephonyGateway gateway,
-    ActiveCallsService activeCalls,
+    ActiveCallsMonitor activeCalls,
     RealtimeConnections realtime,
     IncomingCallRegistry registry,
     OperatorWorkState workState,
@@ -72,6 +72,7 @@ public sealed class InboundCallTracker(
 
     private async Task TrackAsync(Tracker tracker, CancellationToken ct)
     {
+        using var lease = activeCalls.Subscribe();
         var seen = false;
         var failed = false;
         var loggedDiagnostic = false;
@@ -219,8 +220,7 @@ public sealed class InboundCallTracker(
         Tracker tracker,
         CancellationToken ct)
     {
-        var active = await activeCalls.GetActiveCallsAsync(ct);
-        if (active is not null)
+        if (activeCalls.TryGetFresh(out var active))
         {
             var match = ActiveCallsService.Find(active, tracker.Extension, tracker.Phone);
             if (match is not null)

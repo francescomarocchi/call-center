@@ -134,7 +134,7 @@ Main tables:
 
 # 6. 3CX integration
 
-The committed, stable version uses **XAPI polling for live call state** and **Call Control events for queue-delivered call detection**.
+The committed, stable version uses a **shared XAPI `ActiveCalls` snapshot** for live call state and **Call Control events** for queue-delivered call detection and immediate refreshes.
 
 | Surface | Use |
 |---|---|
@@ -144,7 +144,7 @@ The committed, stable version uses **XAPI polling for live call state** and **Ca
 | Call Control participants | Fallback state, hangup/drop |
 | Call Control `GET /callcontrol/{dn}/devices` | Outbound device discovery |
 | Call Control device `makecall` | Primary click-to-call path |
-| XAPI `GET /xapi/v1/ActiveCalls` | Inbound/outbound live state polling |
+| XAPI `GET /xapi/v1/ActiveCalls` | Shared 1 s snapshot (`ActiveCallsMonitor`) while a call is tracked; no requests when idle |
 | XAPI `Pbx.DropCall` | Hangup |
 | XAPI `ReportCallLogData` | CDR history reconciliation |
 | XAPI `PATCH /Users({id})` `QueueStatus` | Pause/resume queue availability |
@@ -178,7 +178,7 @@ Caller
 - Queue calls bypass `/api/prompts`.
 - The API client monitors operator extensions (`201`, `202`, …).
 - Call Control participant events produce the live blue banner with `reason: QUEUE_CALL`.
-- `InboundCallTracker` follows the call through XAPI `ActiveCalls` until it ends.
+- `InboundCallTracker` follows the call through the shared XAPI `ActiveCalls` snapshot until it ends.
 - Wrap-up opens only when XAPI says the call is gone.
 
 ## Outbound
@@ -290,17 +290,17 @@ In practical order:
 12. Fixed outbound click-to-call by moving to the device-specific `makecall` endpoint and selecting the right device.
 13. Added wrap-up lock so feedback time is protected.
 14. Tried an event-only live-state design, hit 3CX leg/event ordering problems, and **reverted it** to the stable XAPI polling version you have now.
+15. Added a shared `ActiveCallsMonitor`: one XAPI request per second while any inbound/outbound call is tracked (none when idle), refreshed immediately by Call Control participant events.
 
 ---
 
 # 11. 3CX limits and what to watch
 
-The current stable version polls XAPI for live state. That is reliable, but it is the main 3CX cost:
+The current stable version polls XAPI for live state through a single shared monitor. That is reliable, and the request count no longer grows with concurrency:
 
 | Operation | Current cadence | Risk |
 |---|---|---|
-| `ActiveCalls` per inbound call | **1 request/sec per tracker** | Grows linearly with concurrent calls |
-| `ActiveCalls` per outbound call | **1 request/sec per call** | Same |
+| `ActiveCalls` (all inbound + outbound trackers) | **1 request/sec while a call is tracked; 0 when idle**, plus an immediate refresh on Call Control events | Constant; independent of concurrent calls |
 | CDR report | Every **2 min**, up to **40 × 500** rows | Heavy reporting load |
 | Device list + makecall | Per outbound call | Low |
 | Queue status patch | Pause/resume only | Low |
@@ -309,7 +309,7 @@ The current stable version polls XAPI for live state. That is reliable, but it i
 Practical limits:
 
 - **Only one API process may use the same `PBX_CLIENT_ID`.** 3CX invalidates the old token.
-- `ActiveCalls` returns the full list; multiple trackers multiply the load. Avoid high concurrency in the customer demo, or implement a shared `ActiveCalls` cache (one request/sec for all trackers) after the demo.
+- `ActiveCalls` returns the full list. `ActiveCallsMonitor` polls it once per second only while at least one call is tracked and stops when the last tracker ends; every tracker reads the same snapshot, so concurrency no longer multiplies the request count. A Call Control participant event wakes the monitor immediately, so ringing/answered stays sub-second.
 - The initial CDR backfill (24h) is the heaviest CDR job. For the demo, you can increase `CDR_INGESTION_INTERVAL_SECONDS` or reduce `CDR_INGESTION_INITIAL_LOOKBACK_MINUTES`.
 - Pause uses global `QueueStatus`; pausing the only queue agent empties 805 and 3CX stops holding callers. A dummy agent or holding CFD is needed for “pause and keep queued”.
 - The frontend cannot pick a waiting queue call; queue distribution belongs to 3CX.
@@ -326,7 +326,7 @@ For the demo in two days, the safest operating profile is:
 - align 3CX queue wrap-up with WRAP_UP_SECONDS
 ```
 
-After the demo, the first low-risk optimisation should be a **shared ActiveCalls cache**: one XAPI request per second for all trackers, then all trackers read the same snapshot. That keeps the proven polling model but removes the linear request growth. Passive TCP CDR is the next step for the reporting load.
+The **shared ActiveCalls cache** is implemented: `ActiveCallsMonitor` makes one XAPI request per second for all trackers, every tracker reads the same snapshot, and Call Control participant events trigger an immediate refresh. That keeps the proven polling model without the linear request growth. Passive TCP CDR is the next step for the reporting load.
 
 ---
 
@@ -340,5 +340,5 @@ After the demo, the first low-risk optimisation should be a **shared ActiveCalls
 6. Test outbound click-to-call → phone rings → answer → customer dialed → wrap-up.
 7. Test pause/resume and note the queue no-agent behavior.
 8. Test a second call while busy → orange notice.
-9. Keep the call count low during the demo to stay inside the 3CX ActiveCalls budget.
+9. Call volume no longer multiplies `ActiveCalls` requests; watch the CDR interval and the 3CX host resources instead.
 
