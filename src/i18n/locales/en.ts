@@ -72,6 +72,7 @@ const en: Translation = {
     dock: {
       workspace: 'Workspace',
       cockpit: 'Cockpit',
+      actions: 'Quick actions',
       route: 'View',
       operator: 'Operator',
       available: 'Available',

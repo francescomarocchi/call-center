@@ -1,6 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { CallHistoryDialog } from './CallHistoryDialog';
+import { COCKPIT_HISTORY_SLOT_ID, useCockpitActionHost } from './cockpitActions';
 import { CaseDiaryDialog } from './CaseDiaryDialog';
 import { CaseNoteList } from './CaseNoteList';
 import { LicensePlate } from './LicensePlate';
@@ -52,6 +54,7 @@ type Props = {
 
 export function CaseDetail({ id }: Props) {
   const { t } = useTranslation();
+  const historyActionHost = useCockpitActionHost(COCKPIT_HISTORY_SLOT_ID);
   const me = useEngineStore((s) => s.me);
   const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
@@ -762,19 +765,26 @@ export function CaseDetail({ id }: Props) {
         </aside>
       </div>
 
-      <button
-        type="button"
-        className="cc-history-fab"
-        aria-label={t('caseDetail.history.open')}
-        title={t('caseDetail.history.open')}
-        onClick={() => setHistoryOpen(true)}
-      >
-        <CallHistoryIcon />
-        <span className="cc-history-label">{t('caseDetail.history.open')}</span>
-        {allCalls.length > 0 ? (
-          <span className="cc-history-count">{allCalls.length}</span>
-        ) : null}
-      </button>
+      {historyActionHost
+        ? createPortal(
+            <button
+              type="button"
+              className="cc-cockpit-action"
+              aria-label={t('caseDetail.history.open')}
+              title={t('caseDetail.history.open')}
+              onClick={() => setHistoryOpen(true)}
+            >
+              <CallHistoryIcon />
+              <span className="cc-cockpit-action-label">
+                {t('caseDetail.history.open')}
+              </span>
+              {allCalls.length > 0 ? (
+                <span className="cc-cockpit-action-badge">{allCalls.length}</span>
+              ) : null}
+            </button>,
+            historyActionHost,
+          )
+        : null}
 
       <CallHistoryDialog
         open={historyOpen}

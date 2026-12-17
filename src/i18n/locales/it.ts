@@ -70,6 +70,7 @@ const it = {
     dock: {
       workspace: 'Area di lavoro',
       cockpit: 'Cockpit',
+      actions: 'Azioni rapide',
       route: 'Vista',
       operator: 'Operatore',
       available: 'Disponibile',

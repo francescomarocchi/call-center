@@ -5,6 +5,10 @@ import { AgendaDrawer } from './AgendaDrawer';
 import { CallWaitingBanner } from './CallWaitingBanner';
 import { listCallbacks, listInsurances } from './api';
 import { CallerLookupDialog } from './CallerLookupDialog';
+import {
+  COCKPIT_AGENDA_SLOT_ID,
+  COCKPIT_HISTORY_SLOT_ID,
+} from './cockpitActions';
 import { LanguageToggle } from './LanguageToggle';
 import { NoticeLayer } from './NoticeLayer';
 import { PromptCard } from './PromptCard';
@@ -542,6 +546,14 @@ export function Shell({ children }: Props) {
           <span className={`cc-bottombar-status ${me.isPaused ? 'is-warn' : 'is-ok'}`}>
             {me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')}
           </span>
+        </div>
+        <div
+          className="cc-bottombar-group cc-bottombar-actions"
+          role="group"
+          aria-label={t('shell.dock.actions')}
+        >
+          <span id={COCKPIT_HISTORY_SLOT_ID} className="cc-cockpit-action-slot" />
+          <span id={COCKPIT_AGENDA_SLOT_ID} className="cc-cockpit-action-slot" />
         </div>
         <div className="cc-bottombar-group">
           <span className="cc-bottombar-status">

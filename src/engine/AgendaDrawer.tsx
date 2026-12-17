@@ -1,6 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { deleteCallback, errorMessage, listAgenda, updateCallback } from './api';
+import { COCKPIT_AGENDA_SLOT_ID, useCockpitActionHost } from './cockpitActions';
 import {
   agendaUrgency,
   callbackTime,
@@ -20,6 +22,7 @@ import type { CaseItem } from './types';
 
 export function AgendaDrawer() {
   const { t } = useTranslation();
+  const actionHost = useCockpitActionHost(COCKPIT_AGENDA_SLOT_ID);
   const me = useEngineStore((s) => s.me);
   const thresholds = useMemo(() => thresholdsFromMe(me), [me]);
   const refreshMs =
@@ -137,28 +140,33 @@ export function AgendaDrawer() {
             ? t('shell.agenda.calm', { minutes: thresholds.warningMinutes })
             : '';
 
+  const trigger = (
+    <button
+      type="button"
+      className={`cc-cockpit-action is-${urgency}`}
+      aria-label={`${t('shell.agenda.open')} · ${t('shell.agenda.count', { count })}`}
+      title={status || t('shell.agenda.title')}
+      aria-expanded={open}
+      onClick={() => {
+        setFocus(null);
+        setOpen((current) => !current);
+      }}
+    >
+      <AgendaIcon />
+      <span className="cc-cockpit-action-label">{t('shell.agenda.title')}</span>
+      {urgency === 'overdue' ? (
+        <span className="cc-cockpit-action-alert" aria-hidden="true">
+          !
+        </span>
+      ) : count > 0 ? (
+        <span className="cc-cockpit-action-badge">{count}</span>
+      ) : null}
+    </button>
+  );
+
   return (
     <>
-      <button
-        type="button"
-        className={`cc-agenda-fab is-${urgency}`}
-        aria-label={`${t('shell.agenda.open')} · ${t('shell.agenda.count', { count })}`}
-        title={status || t('shell.agenda.title')}
-        aria-expanded={open}
-        onClick={() => {
-          setFocus(null);
-          setOpen((current) => !current);
-        }}
-      >
-        <AgendaIcon />
-        {urgency === 'overdue' ? (
-          <span className="cc-agenda-alert" aria-hidden="true">
-            !
-          </span>
-        ) : count > 0 ? (
-          <span className="cc-agenda-badge">{count}</span>
-        ) : null}
-      </button>
+      {actionHost ? createPortal(trigger, actionHost) : null}
 
       {open ? (
         <div
