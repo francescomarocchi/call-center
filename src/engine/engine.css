@@ -2553,12 +2553,59 @@ select {
 
 /* --- settings ----------------------------------------------------------- */
 
+.cc-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 960px;
+  margin-top: 20px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-settings-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--cc-muted);
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-settings-tab:hover {
+  background: var(--cc-surface-alt);
+  color: var(--cc-text);
+}
+
+.cc-settings-tab.is-active {
+  border-bottom-color: var(--cc-primary);
+  color: var(--cc-primary);
+}
+
 .cc-settings {
   display: flex;
   flex-direction: column;
   gap: 16px;
   max-width: 960px;
-  margin-top: 20px;
+  margin-top: 16px;
+}
+
+.cc-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 600px) {
+  .cc-settings-tab {
+    flex: 1 1 auto;
+    padding: 9px 10px;
+    font-size: 12px;
+  }
 }
 
 .cc-settings-card {

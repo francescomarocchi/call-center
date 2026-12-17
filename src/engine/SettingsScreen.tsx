@@ -19,6 +19,9 @@ const TIME_ZONES = [
   'UTC',
 ];
 
+type SettingsTab = 'operations' | 'lists' | 'telephony' | 'companies';
+const SETTINGS_TABS: SettingsTab[] = ['operations', 'lists', 'telephony', 'companies'];
+
 export function SettingsScreen() {
   const { t } = useTranslation();
   const me = useEngineStore((s) => s.me);
@@ -30,6 +33,7 @@ export function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState<SettingsTab>('operations');
 
   useEffect(() => {
     let active = true;
@@ -270,7 +274,36 @@ export function SettingsScreen() {
         </div>
       ) : null}
 
+      <div
+        className="cc-settings-tabs"
+        role="tablist"
+        aria-label={t('settings.tabs.label')}
+      >
+        {SETTINGS_TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            id={`cc-settings-tab-${tab}`}
+            className={`cc-settings-tab${activeTab === tab ? ' is-active' : ''}`}
+            aria-selected={activeTab === tab}
+            aria-controls="cc-settings-panel"
+            onClick={() => setActiveTab(tab)}
+          >
+            {t(`settings.tabs.${tab}`)}
+          </button>
+        ))}
+      </div>
+
       <div className="cc-settings">
+        <div
+          className="cc-settings-panel"
+          role="tabpanel"
+          id="cc-settings-panel"
+          aria-labelledby={`cc-settings-tab-${activeTab}`}
+        >
+          {activeTab === 'operations' ? (
+            <>
         <section className="cc-card cc-settings-card">
           <h2>{t('settings.callWindow.title')}</h2>
           <label className="cc-settings-switch">
@@ -435,7 +468,11 @@ export function SettingsScreen() {
           </div>
           <p className="cc-muted cc-small-text">{t('settings.callbackColors.hint')}</p>
         </section>
+            </>
+          ) : null}
 
+          {activeTab === 'lists' ? (
+            <>
         <section className="cc-card cc-settings-card">
           <h2>{t('settings.refresh.title')}</h2>
           <div className="cc-settings-grid">
@@ -577,7 +614,11 @@ export function SettingsScreen() {
           </div>
           <p className="cc-muted cc-small-text">{t('settings.lists.hint')}</p>
         </section>
+            </>
+          ) : null}
 
+          {activeTab === 'companies' ? (
+            <>
         <section className="cc-card cc-settings-card">
           <h2>{t('settings.insurances.title')}</h2>
           <p className="cc-muted cc-small-text">{t('settings.insurances.hint')}</p>
@@ -609,7 +650,11 @@ export function SettingsScreen() {
             </tbody>
           </table>
         </section>
+            </>
+          ) : null}
 
+          {activeTab === 'telephony' ? (
+            <>
         <section className="cc-card cc-settings-card">
           <h2>{t('settings.telephony.title')}</h2>
           <div className="cc-settings-telephony">
@@ -640,6 +685,9 @@ export function SettingsScreen() {
         </section>
 
         <QueueSettingsSection />
+            </>
+          ) : null}
+        </div>
 
         <section className="cc-card cc-settings-card cc-settings-meta">
           <p className="cc-muted cc-small-text">

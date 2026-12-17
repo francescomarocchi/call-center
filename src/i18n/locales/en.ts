@@ -351,6 +351,13 @@ const en: Translation = {
       'Application settings take effect immediately. Editing is open to everyone in this PoC; in production it will be restricted to administrators.',
     save: 'Save settings',
     saved: 'Settings saved. Changes are already active.',
+    tabs: {
+      label: 'Settings sections',
+      operations: 'Operations',
+      lists: 'Lists and refresh',
+      telephony: 'Telephony',
+      companies: 'Companies',
+    },
     validation: {
       endHour: 'The end time must be later than the start time.',
       attempts: 'Attempts must be between 1 and 20.',

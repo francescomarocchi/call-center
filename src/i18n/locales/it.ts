@@ -349,6 +349,13 @@ const it = {
       'Impostazioni applicative con effetto immediato. La modifica è aperta a tutti in questa PoC; in produzione sarà riservata agli amministratori.',
     save: 'Salva configurazione',
     saved: 'Configurazione salvata. Le modifiche sono già attive.',
+    tabs: {
+      label: 'Sezioni configurazione',
+      operations: 'Operatività',
+      lists: 'Liste e aggiornamento',
+      telephony: 'Telefonia',
+      companies: 'Compagnie',
+    },
     validation: {
       endHour: 'L’ora di fine deve essere successiva all’ora di inizio.',
       attempts: 'I tentativi devono essere tra 1 e 20.',
