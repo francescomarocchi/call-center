@@ -69,11 +69,13 @@
 html,
 body,
 #root {
+  height: 100%;
   min-height: 100%;
   margin: 0;
 }
 
 body {
+  overflow: hidden;
   background: var(--cc-bg);
   color: var(--cc-text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -272,6 +274,7 @@ select {
 }
 
 .cc-app {
+  --cc-bottombar-height: 32px;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -284,11 +287,10 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 24px;
+  min-height: 52px;
+  padding: 10px 18px;
   background: var(--cc-surface);
   border-bottom: 1px solid var(--cc-border);
-  position: sticky;
-  top: 0;
   z-index: 2;
   flex: 0 0 auto;
 }
@@ -376,13 +378,217 @@ select {
   font-size: 12px;
 }
 
+.cc-cockpit {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr) 244px;
+  overflow: hidden;
+  background: var(--cc-bg);
+}
+
+.cc-dock {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 12px;
+  background: var(--cc-surface);
+}
+
+.cc-dock-left {
+  border-right: 1px solid var(--cc-border);
+}
+
+.cc-dock-right {
+  border-left: 1px solid var(--cc-border);
+}
+
+.cc-dock-heading,
+.cc-dock-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cc-muted);
+}
+
+.cc-dock-heading {
+  padding: 0 8px;
+}
+
+.cc-dock-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-dock-nav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: var(--cc-muted);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-dock-nav a:hover {
+  background: var(--cc-surface-alt);
+  color: var(--cc-text);
+}
+
+.cc-dock-nav a.is-active {
+  background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
+  box-shadow: inset 2px 0 0 var(--cc-primary);
+}
+
+.cc-dock-nav-index {
+  width: 16px;
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-muted);
+}
+
+.cc-dock-nav a.is-active .cc-dock-nav-index {
+  color: var(--cc-primary);
+}
+
+.cc-dock-route-card {
+  margin-top: auto;
+}
+
+.cc-dock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--cc-border-soft);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-dock-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cc-dock-route-card strong {
+  font-size: 13px;
+}
+
+.cc-dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cc-dock-row > span:first-child {
+  color: var(--cc-muted);
+}
+
+.cc-dock-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cc-dock-status.is-ok,
+.cc-bottombar-status.is-ok {
+  color: var(--cc-ok);
+}
+
+.cc-dock-status.is-warn,
+.cc-bottombar-status.is-warn {
+  color: var(--cc-warn-text);
+}
+
+.cc-dock-status.is-danger,
+.cc-bottombar-status.is-danger {
+  color: var(--cc-danger);
+}
+
+.cc-dock-status.is-muted,
+.cc-bottombar-status.is-muted {
+  color: var(--cc-muted);
+}
+
+.cc-dock-call-title {
+  font-size: 14px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.cc-dock-call-phone {
+  font-size: 12px;
+  color: var(--cc-link);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-bottombar {
+  flex: 0 0 auto;
+  min-height: var(--cc-bottombar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 16px;
+  background: var(--cc-surface);
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-muted);
+  font-size: 11px;
+}
+
+.cc-bottombar-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cc-bottombar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.cc-bottombar-status strong {
+  color: var(--cc-text);
+  font-weight: 600;
+}
+
+.cc-dock-center {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .cc-main {
   width: min(1240px, 100%);
   margin: 0 auto;
-  padding: 28px 24px 48px;
+  padding: 24px 24px 40px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cc-main-case {
@@ -390,7 +596,7 @@ select {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 12px 24px 0;
+  padding: 12px 20px 0;
 }
 
 /* Transient alerts and call banners live in a separate layer so they never
@@ -409,24 +615,28 @@ select {
   margin: 0;
 }
 
-.cc-main-case .cc-notice-layer {
+.cc-dock-center .cc-notice-layer {
   position: absolute;
   top: 12px;
   left: 50%;
-  width: min(680px, calc(100% - 48px));
+  width: min(760px, calc(100% - 48px));
   margin-bottom: 0;
   transform: translateX(-50%);
   z-index: 50;
   pointer-events: none;
 }
 
-.cc-main-case .cc-notice-layer > * {
+.cc-dock-center .cc-notice-layer > * {
   pointer-events: auto;
+}
+
+.cc-dock-center.is-case .cc-notice-layer {
+  width: min(680px, calc(100% - 32px));
 }
 
 /* The full incoming-call hero is meant for the queue, not for the case
    cockpit: overlaid there it would hide the case the operator is working. */
-.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming {
+.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming {
   min-height: 0;
   padding: 12px 16px;
   gap: 14px;
@@ -436,20 +646,20 @@ select {
   animation: none;
 }
 
-.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-kicker {
+.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-kicker {
   font-size: 10px;
 }
 
-.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-headline {
+.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-headline {
   font-size: 20px;
   letter-spacing: 0;
 }
 
-.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-subtitle {
+.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-subtitle {
   font-size: 13px;
 }
 
-.cc-main-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-details {
+.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-details {
   font-size: 12px;
 }
 
@@ -1939,7 +2149,7 @@ select {
 
   /* The single-column case page is allowed to scroll, so keep the notices in
      flow there instead of covering the content. */
-  .cc-main-case .cc-notice-layer {
+  .cc-dock-center.is-case .cc-notice-layer {
     position: static;
     width: auto;
     margin-bottom: 8px;
@@ -2144,7 +2354,7 @@ select {
 .cc-reminder {
   position: fixed;
   right: 24px;
-  bottom: 24px;
+  bottom: calc(var(--cc-bottombar-height, 32px) + 16px);
   z-index: 90;
   display: flex;
   align-items: center;
@@ -2951,7 +3161,8 @@ select {
 
 .cc-agenda-fab {
   position: fixed;
-  top: 112px;
+  top: auto;
+  bottom: calc(var(--cc-bottombar-height, 32px) + 18px);
   right: 20px;
   z-index: 95;
   display: flex;
@@ -3346,4 +3557,94 @@ select {
 .cc-danger-small:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* --- cockpit shell ----------------------------------------------------- */
+
+@media (max-width: 1360px) {
+  .cc-cockpit {
+    grid-template-columns: 156px minmax(0, 1fr) 220px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .cc-cockpit {
+    grid-template-columns: 156px minmax(0, 1fr);
+  }
+
+  .cc-dock-right {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cc-topbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .cc-session {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cc-cockpit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cc-dock-left {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--cc-border);
+  }
+
+  .cc-dock-left .cc-dock-heading,
+  .cc-dock-route-card {
+    display: none;
+  }
+
+  .cc-dock-nav {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .cc-dock-nav a {
+    white-space: nowrap;
+    padding: 7px 9px;
+  }
+
+  .cc-dock-nav-index {
+    display: none;
+  }
+
+  .cc-bottombar {
+    padding: 5px 10px;
+    gap: 8px;
+  }
+
+  .cc-bottombar-group:last-child {
+    display: none;
+  }
+
+  .cc-main {
+    padding: 16px 14px 28px;
+  }
+
+  .cc-main-case {
+    padding: 8px 12px 0;
+  }
+
+  .cc-dock-center .cc-notice-layer {
+    top: 8px;
+    width: calc(100% - 20px);
+  }
 }

@@ -209,6 +209,43 @@ export function Shell({ children }: Props) {
         ? t('shell.telephony.connected')
         : t('shell.telephony.disconnected');
   const telephonyClass = telephony?.connected ? 'is-on' : telephony?.enabled ? 'is-off' : 'is-idle';
+  const telephonyTone = telephony?.connected ? 'is-ok' : telephony?.enabled ? 'is-danger' : 'is-muted';
+  const socketLabel =
+    socketStatus === 'open'
+      ? t('shell.dock.connected')
+      : socketStatus === 'connecting'
+        ? t('shell.dock.reconnecting')
+        : t('shell.dock.disconnected');
+  const socketTone = socketStatus === 'open' ? 'is-ok' : socketStatus === 'connecting' ? 'is-warn' : 'is-danger';
+  const routeLabel =
+    route.name === 'case'
+      ? t('shell.dock.caseDetail')
+      : route.name === 'calls'
+        ? t('nav.calls')
+        : route.name === 'settings'
+          ? t('nav.settings')
+          : t('nav.queue');
+  const activeCall = incomingCall
+    ? {
+        title: incomingCall.callerName || incomingCall.phone,
+        phone: incomingCall.phone,
+        status: incomingCall.status,
+        reference:
+          incomingCall.externalRef ??
+          (incomingCall.caseId !== null ? `#${incomingCall.caseId}` : null),
+      }
+    : outboundCall
+      ? {
+          title:
+            [outboundCall.lastName, outboundCall.firstName].filter(Boolean).join(' ') ||
+            outboundCall.phone,
+          phone: outboundCall.phone,
+          status: outboundCall.status,
+          reference:
+            outboundCall.externalRef ??
+            (outboundCall.caseId ? `#${outboundCall.caseId}` : null),
+        }
+      : null;
 
   async function handleExtensionSubmit(event: FormEvent) {
     event.preventDefault();
@@ -239,18 +276,6 @@ export function Shell({ children }: Props) {
             </small>
           </div>
         </div>
-
-        <nav className="cc-nav">
-          <a className={route.name === 'cases' || route.name === 'case' ? 'is-active' : ''} href="#/">
-            {t('nav.queue')}
-          </a>
-          <a className={route.name === 'calls' ? 'is-active' : ''} href="#/calls">
-            {t('nav.calls')}
-          </a>
-          <a className={route.name === 'settings' ? 'is-active' : ''} href="#/settings">
-            {t('nav.settings')}
-          </a>
-        </nav>
 
         <div className="cc-session">
           <label className="cc-company-select" title={t('shell.company.active')}>
@@ -351,46 +376,182 @@ export function Shell({ children }: Props) {
         </div>
       </header>
 
-      <main className={`cc-main${route.name === 'case' ? ' cc-main-case' : ''}`}>
-        <NoticeLayer
-          notices={
-            <>
-              {error ? (
-                <div className="cc-alert" role="alert">
-                  <span>{error}</span>
-                  <button type="button" className="cc-link" onClick={clearError}>
-                    {t('common.close')}
-                  </button>
+      <div className="cc-cockpit">
+        <aside className="cc-dock cc-dock-left" aria-label={t('shell.dock.workspace')}>
+          <div className="cc-dock-heading">{t('shell.dock.workspace')}</div>
+          <nav className="cc-dock-nav" aria-label={t('shell.dock.workspace')}>
+            <a
+              className={route.name === 'cases' || route.name === 'case' ? 'is-active' : ''}
+              aria-current={route.name === 'cases' || route.name === 'case' ? 'page' : undefined}
+              href="#/"
+            >
+              <span className="cc-dock-nav-index" aria-hidden="true">01</span>
+              <span>{t('nav.queue')}</span>
+            </a>
+            <a
+              className={route.name === 'calls' ? 'is-active' : ''}
+              aria-current={route.name === 'calls' ? 'page' : undefined}
+              href="#/calls"
+            >
+              <span className="cc-dock-nav-index" aria-hidden="true">02</span>
+              <span>{t('nav.calls')}</span>
+            </a>
+            <a
+              className={route.name === 'settings' ? 'is-active' : ''}
+              aria-current={route.name === 'settings' ? 'page' : undefined}
+              href="#/settings"
+            >
+              <span className="cc-dock-nav-index" aria-hidden="true">03</span>
+              <span>{t('nav.settings')}</span>
+            </a>
+          </nav>
+          <div className="cc-dock-card cc-dock-route-card">
+            <span className="cc-dock-label">{t('shell.dock.route')}</span>
+            <strong>{routeLabel}</strong>
+          </div>
+        </aside>
+
+        <div className={`cc-dock-center${route.name === 'case' ? ' is-case' : ''}`}>
+          <NoticeLayer
+            notices={
+              <>
+                {error ? (
+                  <div className="cc-alert" role="alert">
+                    <span>{error}</span>
+                    <button type="button" className="cc-link" onClick={clearError}>
+                      {t('common.close')}
+                    </button>
+                  </div>
+                ) : null}
+
+                {routingAlert ? (
+                  <div className="cc-alert cc-alert-warn" role="alert">
+                    <span>
+                      <strong>{routingAlert.reason}</strong> —{' '}
+                      {routingAlert.detail || t('shell.routing.unrouted')}
+                      {routingAlert.phone ? ` (${routingAlert.phone})` : ''}
+                    </span>
+                    <button type="button" className="cc-link" onClick={dismissAlert}>
+                      {t('common.close')}
+                    </button>
+                  </div>
+                ) : null}
+
+                <ActiveCallBanner
+                  incomingCall={incomingCall}
+                  outboundCall={outboundCall}
+                  currentCaseId={currentCaseId}
+                  onLookup={() => setLookupOpen(true)}
+                />
+
+                <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
+              </>
+            }
+          >
+            <main className={`cc-main${route.name === 'case' ? ' cc-main-case' : ''}`}>
+              {children}
+            </main>
+          </NoticeLayer>
+        </div>
+
+        <aside className="cc-dock cc-dock-right" aria-label={t('shell.dock.cockpit')}>
+          <div className="cc-dock-heading">{t('shell.dock.cockpit')}</div>
+
+          <section className="cc-dock-card">
+            <div className="cc-dock-card-head">
+              <span className="cc-dock-label">{t('shell.dock.operator')}</span>
+              <span className={`cc-dock-status ${me.isPaused ? 'is-warn' : 'is-ok'}`}>
+                <span className="cc-dot" aria-hidden="true" />
+                {me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')}
+              </span>
+            </div>
+            <div className="cc-dock-row">
+              <span>{t('shell.extension.label')}</span>
+              <strong>{me.extension ?? t('common.dash')}</strong>
+            </div>
+            <div className="cc-dock-row">
+              <span>{t('shell.dock.status')}</span>
+              <span className={`cc-dock-status ${busy ? 'is-warn' : 'is-ok'}`}>
+                {busy ? t('shell.dock.inCall') : t('shell.dock.free')}
+              </span>
+            </div>
+          </section>
+
+          <section className="cc-dock-card">
+            <span className="cc-dock-label">{t('shell.dock.activeCall')}</span>
+            {activeCall ? (
+              <>
+                <strong className="cc-dock-call-title">{activeCall.title}</strong>
+                <span className="cc-dock-call-phone">{activeCall.phone}</span>
+                <div className="cc-dock-row">
+                  <span>{t('shell.dock.status')}</span>
+                  <span className="cc-badge">{activeCall.status}</span>
                 </div>
-              ) : null}
-
-              {routingAlert ? (
-                <div className="cc-alert cc-alert-warn" role="alert">
-                  <span>
-                    <strong>{routingAlert.reason}</strong> —{' '}
-                    {routingAlert.detail || t('shell.routing.unrouted')}
-                    {routingAlert.phone ? ` (${routingAlert.phone})` : ''}
-                  </span>
-                  <button type="button" className="cc-link" onClick={dismissAlert}>
-                    {t('common.close')}
-                  </button>
+                <div className="cc-dock-row">
+                  <span>{t('shell.dock.case')}</span>
+                  <strong>{activeCall.reference ?? t('common.dash')}</strong>
                 </div>
-              ) : null}
+              </>
+            ) : (
+              <span className="cc-muted cc-small-text">{t('shell.dock.noCall')}</span>
+            )}
+          </section>
 
-              <ActiveCallBanner
-                incomingCall={incomingCall}
-                outboundCall={outboundCall}
-                currentCaseId={currentCaseId}
-                onLookup={() => setLookupOpen(true)}
-              />
+          <section className="cc-dock-card">
+            <span className="cc-dock-label">{t('shell.dock.signals')}</span>
+            <div className="cc-dock-row">
+              <span>3CX</span>
+              <span className={`cc-dock-status ${telephonyTone}`}>
+                <span className="cc-dot" aria-hidden="true" />
+                {telephonyLabel}
+              </span>
+            </div>
+            <div className="cc-dock-row">
+              <span>{t('shell.dock.realtime')}</span>
+              <span className={`cc-dock-status ${socketTone}`}>
+                <span className="cc-dot" aria-hidden="true" />
+                {socketLabel}
+              </span>
+            </div>
+            {callWaiting.length > 0 ? (
+              <div className="cc-dock-row">
+                <span>{t('shell.dock.waitingNotices')}</span>
+                <strong>{callWaiting.length}</strong>
+              </div>
+            ) : null}
+            {pendingWrapUp ? (
+              <div className="cc-dock-row">
+                <span>{t('shell.dock.wrapUpPending')}</span>
+                <span className="cc-badge cc-badge-warn">!</span>
+              </div>
+            ) : null}
+          </section>
+        </aside>
+      </div>
 
-              <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
-            </>
-          }
-        >
-          {children}
-        </NoticeLayer>
-      </main>
+      <footer className="cc-bottombar" aria-label={t('shell.dock.cockpit')}>
+        <div className="cc-bottombar-group">
+          <span className={`cc-bottombar-status ${telephonyTone}`}>
+            <span className="cc-dot" aria-hidden="true" />
+            3CX · {telephonyLabel}
+          </span>
+          <span className={`cc-bottombar-status ${socketTone}`}>
+            <span className="cc-dot" aria-hidden="true" />
+            {t('shell.dock.realtime')} · {socketLabel}
+          </span>
+          <span className={`cc-bottombar-status ${me.isPaused ? 'is-warn' : 'is-ok'}`}>
+            {me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')}
+          </span>
+        </div>
+        <div className="cc-bottombar-group">
+          <span className="cc-bottombar-status">
+            {t('shell.dock.route')} · <strong>{routeLabel}</strong>
+          </span>
+          <span className="cc-bottombar-status">
+            <strong>{me.insurance.code}</strong> · {me.displayName}
+          </span>
+        </div>
+      </footer>
 
       {lookupOpen && incomingCall ? (
         <CallerLookupDialog
