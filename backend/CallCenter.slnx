@@ -1,8 +1,11 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/CallCenter.Api/CallCenter.Api.csproj" />
+    <Project Path="src/CallCenter.Contracts/CallCenter.Contracts.csproj" />
+    <Project Path="src/CallCenter.Core/CallCenter.Core.csproj" />
+    <Project Path="src/CallCenter.PbxEdge/CallCenter.PbxEdge.csproj" />
+    <Project Path="src/CallCenter.Realtime/CallCenter.Realtime.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/CallCenter.Api.Tests/CallCenter.Api.Tests.csproj" />
+    <Project Path="tests/CallCenter.Core.Tests/CallCenter.Core.Tests.csproj" />
   </Folder>
 </Solution>

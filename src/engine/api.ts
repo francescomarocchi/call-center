@@ -5,7 +5,7 @@ import { API_LONG_TIMEOUT_MS, API_TIMEOUT_MS } from './constants';
 import { getToken } from './session';
 import type { CallRecord, CaseNote, CaseItem, CallWindow, Insurance, Me } from './types';
 
-const http = axios.create({ baseURL: '/api', timeout: API_TIMEOUT_MS });
+const http = axios.create({ baseURL: engineConfig.apiBaseUrl, timeout: API_TIMEOUT_MS });
 
 http.interceptors.request.use((config) => {
   const token = getToken();
@@ -25,7 +25,7 @@ type LoginResponse = {
 
 export async function login(username: string, password: string): Promise<string> {
   const { data } = await axios.post<LoginResponse>(
-    '/auth-api/v2/login',
+    `${engineConfig.authApiBaseUrl}/v2/login`,
     { username, password },
     { withCredentials: true },
   );
@@ -46,6 +46,12 @@ export async function getMe(): Promise<Me | null> {
     validateStatus: (status) => status === 200 || status === 404,
   });
   return response.status === 200 ? response.data : null;
+}
+
+/** Initial state snapshot; lets a future notification transport resync without socket replay. */
+export async function getRealtimeSnapshot(): Promise<unknown[]> {
+  const { data } = await http.get<{ messages: unknown[] }>('/me/realtime-snapshot');
+  return data.messages;
 }
 
 export async function listInsurances(): Promise<Insurance[]> {
@@ -70,6 +76,32 @@ export type PauseResponse = {
 
 export async function setPause(paused: boolean): Promise<PauseResponse> {
   const { data } = await http.put<PauseResponse>('/me/pause', { paused });
+  return data;
+}
+
+export type PromptAnswerResult = {
+  requestId: string;
+  ok: boolean;
+  answer: string | null;
+  error: string | null;
+};
+
+export async function answerPrompt(
+  requestId: string,
+  value: string,
+  caseId: number | null = null,
+): Promise<PromptAnswerResult> {
+  const { data } = await http.post<PromptAnswerResult>(
+    `/prompts/${encodeURIComponent(requestId)}/answer`,
+    { value, caseId },
+  );
+  return data;
+}
+
+export async function dismissCallWaiting(id: string): Promise<{ id: string; closed: boolean }> {
+  const { data } = await http.post<{ id: string; closed: boolean }>(
+    `/me/call-waiting/${encodeURIComponent(id)}/dismiss`,
+  );
   return data;
 }
 
@@ -102,6 +134,53 @@ export async function listCases(filters: CaseFilters): Promise<CaseItem[]> {
       search: filters.search.trim() || undefined,
     },
   });
+  return data;
+}
+
+export type QueueParticipant = {
+  number: string;
+  name: string;
+  skillGroup: string;
+};
+
+export type PbxQueue = {
+  id: string;
+  number: string;
+  name: string;
+  agents: QueueParticipant[];
+};
+
+export type PbxExtension = {
+  number: string;
+  name: string;
+};
+
+export type QueueCatalog = {
+  queues: PbxQueue[];
+  extensions: PbxExtension[];
+};
+
+export type QueueAgentPayload = {
+  number: string;
+  skillGroup?: string | null;
+};
+
+export async function getQueueCatalog(): Promise<QueueCatalog> {
+  const { data } = await http.get<QueueCatalog>('/telephony/queues', {
+    timeout: API_LONG_TIMEOUT_MS,
+  });
+  return data;
+}
+
+export async function updateQueueAgents(
+  queueNumber: string,
+  agents: QueueAgentPayload[],
+): Promise<PbxQueue> {
+  const { data } = await http.put<PbxQueue>(
+    `/telephony/queues/${encodeURIComponent(queueNumber)}/agents`,
+    { agents },
+    { timeout: API_LONG_TIMEOUT_MS },
+  );
   return data;
 }
 

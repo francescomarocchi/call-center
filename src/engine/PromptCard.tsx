@@ -64,11 +64,11 @@ export function PromptCard() {
   const cases = readCases(meta);
   const selectingCase = meta?.purpose === 'select-case';
 
-  function receiveWithCase(item: PromptCase) {
+  async function receiveWithCase(item: PromptCase) {
     if (!extension) {
       return;
     }
-    const sent = answerPrompt(extension, item.id);
+    const sent = await answerPrompt(extension, item.id);
     if (sent) {
       navigate({ name: 'case', id: item.id });
     }
@@ -76,14 +76,14 @@ export function PromptCard() {
 
   function receiveWithoutCase() {
     if (extension) {
-      answerPrompt(extension, null);
+      void answerPrompt(extension, null);
     }
   }
 
   function submitCustom(event: FormEvent) {
     event.preventDefault();
     if (custom.trim()) {
-      answerPrompt(custom.trim(), null);
+      void answerPrompt(custom.trim(), null);
     }
   }
 
@@ -117,7 +117,7 @@ export function PromptCard() {
                 type="button"
                 className="cc-prompt-case"
                 disabled={busy || !extension}
-                onClick={() => receiveWithCase(item)}
+                onClick={() => void receiveWithCase(item)}
               >
                 <span className="cc-prompt-case-main">
                   <strong>{item.externalRef ?? `#${item.id}`}</strong>
@@ -154,7 +154,7 @@ export function PromptCard() {
             type="button"
             className="cc-secondary"
             disabled={busy}
-            onClick={() => answerPrompt('__decline__', null)}
+            onClick={() => void answerPrompt('__decline__', null)}
           >
             {selectingCase ? t('prompt.close') : t('prompt.decline')}
           </button>

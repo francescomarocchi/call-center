@@ -58,7 +58,7 @@ Do not justify the choice with "performance" or "websockets scale better in .NET
 
 ```text
                        ┌──────────────────────────────┐
-        Cognito ──────▶│  CallCenter.Api (.NET)    │
+        Cognito ──────▶│  CallCenter.Core (.NET)    │
                        │  - BFF / REST /v1            │
                        │  - SignalR hub (/hubs/cc)    │
                        │  - application + domain      │
@@ -105,7 +105,12 @@ Keep them as separate modules/folders with separate DTOs. Do **not** expose EF e
 ```text
 backend/
   CallCenter.slnx
-  src/CallCenter.Api/
+  src/CallCenter.Contracts/   PBX event/command envelopes, realtime message contracts,
+                              contract versions, shared limits and UTC serialization
+  src/CallCenter.Realtime/    IRealtimePublisher port + local in-process WebSocket adapter
+  src/CallCenter.PbxEdge/     3CX transport edge (OAuth token, Call Control connection,
+                              gateway, ActiveCalls monitor, XAPI queue services)
+  src/CallCenter.Core/        web host + vertical slices
     Program.cs
     Features/
       Auth/            endpoint + Domain/ + Infrastructure/
@@ -114,9 +119,9 @@ backend/
       Insurances/      endpoint + Domain/
       Prompts/         endpoint + Domain/ + Infrastructure/
       Telephony/       endpoint + Domain/ + Infrastructure/
-      Shared/          Domain/ + Infrastructure/ (persistence, realtime, seed)
+      Shared/          Domain/ + Infrastructure/ (persistence, realtime hub, seed)
     appsettings.json
-  tests/CallCenter.Api.Tests/
+  tests/CallCenter.Core.Tests/
   Dockerfile
 src/                   # Vite app at the repository root (operator UI in src/engine)
 docker-compose.yml

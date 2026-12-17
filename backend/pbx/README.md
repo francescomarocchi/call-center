@@ -1,7 +1,7 @@
 # 3CX PBX script
 
 `SimpleRoute.cs` is the **Call Flow Designer (CFD) C# script** that runs on the 3CX
-PBX for an incoming call. It is not part of `CallCenter.Api` and is not compiled by
+PBX for an incoming call. It is not part of `CallCenter.Core` and is not compiled by
 `dotnet build`; it targets the 3CX `CallFlow`/`TCX` assemblies available on the PBX.
 
 It implements the PBX side of the consent flow documented in

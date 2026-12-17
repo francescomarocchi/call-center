@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "concurrently -k -n web,cs -c cyan,magenta \"npm:dev:web\" \"npm:dev:cs\"",
     "dev:web": "vite",
-    "dev:cs": "dotnet run --project backend/src/CallCenter.Api",
+    "dev:cs": "dotnet run --project backend/src/CallCenter.Core",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",

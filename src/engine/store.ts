@@ -14,7 +14,6 @@ import type {
   TelephonyStatus,
 } from './types';
 import { ENDED_CALL_KEYS_LIMIT } from './constants';
-import { sendRealtime } from './realtime';
 import { isDevAuth } from './config';
 import { applyTheme, getTheme, type Theme } from './theme';
 
@@ -92,9 +91,9 @@ type EngineState = {
   setSocketStatus: (status: SocketStatus) => void;
   handleRealtimeMessage: (message: unknown) => void;
   dismissAlert: () => void;
-  dismissCallWaiting: (id: string) => void;
+  dismissCallWaiting: (id: string) => Promise<void>;
   toggleTheme: () => void;
-  answerPrompt: (value: string, caseId?: number | null) => boolean;
+  answerPrompt: (value: string, caseId?: number | null) => Promise<boolean>;
 };
 
 export const useEngineStore = create<EngineState>((set, get) => ({
@@ -580,13 +579,13 @@ export const useEngineStore = create<EngineState>((set, get) => ({
 
   dismissAlert: () => set({ routingAlert: null }),
 
-  dismissCallWaiting: (id) => {
-    const sent = sendRealtime({ type: 'dismiss-call-waiting', id });
-
-    if (sent) {
+  dismissCallWaiting: async (id) => {
+    set({ error: null });
+    try {
+      await api.dismissCallWaiting(id);
       set({ callWaiting: get().callWaiting.filter((item) => item.id !== id) });
-    } else {
-      set({ error: i18n.t('errors.socketClosed') });
+    } catch (error) {
+      set({ error: api.errorMessage(error) });
     }
   },
 
@@ -596,29 +595,33 @@ export const useEngineStore = create<EngineState>((set, get) => ({
     set({ theme: next });
   },
 
-  answerPrompt: (value, caseId = null) => {
+  answerPrompt: async (value, caseId = null) => {
     const current = get().prompt;
     if (!current || !value.trim()) {
       return false;
     }
 
-    const payload: Record<string, unknown> = {
-      type: 'operator-prompt-answer',
-      requestId: current.requestId,
-      value: value.trim(),
-    };
-    if (caseId !== null && caseId !== undefined) {
-      payload.caseId = caseId;
+    set({ promptBusy: true, promptError: null });
+    try {
+      const result = await api.answerPrompt(current.requestId, value.trim(), caseId);
+      if (!result.ok) {
+        set({
+          promptBusy: false,
+          promptError: result.error ?? i18n.t('errors.invalidPromptResponse'),
+        });
+        return false;
+      }
+
+      const latest = get().prompt;
+      if (latest && latest.requestId === current.requestId) {
+        set({ prompt: null, promptBusy: false, promptError: null });
+      } else {
+        set({ promptBusy: false });
+      }
+      return true;
+    } catch (error) {
+      set({ promptBusy: false, promptError: api.errorMessage(error) });
+      return false;
     }
-
-    const sent = sendRealtime(payload);
-
-    set(
-      sent
-        ? { promptBusy: true, promptError: null }
-        : { promptError: i18n.t('errors.socketClosed') }
-    );
-
-    return sent;
   },
 }));

@@ -1,0 +1,28 @@
+using CallCenter.PbxEdge;
+
+namespace CallCenter.Core.Features.Telephony;
+
+/// <summary>
+/// Diagnostic endpoint: serves the shared snapshot when it is fresh, otherwise
+/// performs a one-off direct XAPI read.
+/// </summary>
+public static class GetActiveCalls
+{
+    public static async Task<IResult> Handle(
+        IActiveCallsQuery activeCalls,
+        CancellationToken ct)
+    {
+        if (activeCalls.TryGetFresh(out var cached) && cached is { } value)
+        {
+            return Results.Ok(value);
+        }
+
+        var calls = await activeCalls.GetActiveCallsAsync(ct);
+        return calls is null
+            ? Results.Problem(
+                title: "XAPI ActiveCalls unavailable",
+                detail: "Check the service principal's XAPI permissions.",
+                statusCode: StatusCodes.Status502BadGateway)
+            : Results.Ok(calls);
+    }
+}

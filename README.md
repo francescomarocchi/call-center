@@ -28,7 +28,7 @@ The backend is a standalone **.NET 10** service. The frontend is **React + Vite 
                          └─────────────▲──────────────┘
                                        │ REST + WebSocket
                          ┌─────────────┴──────────────┐
-                         │      CallCenter.Api        │
+                         │      CallCenter.Core        │
                          │  minimal APIs + EF Core    │
                          │  realtime hub              │
                          │  telephony + CDR services  │
@@ -76,7 +76,7 @@ Key UI behaviours:
 
 # 4. Backend
 
-Location: `backend/src/CallCenter.Api/`
+Location: `backend/src/CallCenter.Core/`
 
 The backend uses **vertical slices**:
 
@@ -109,7 +109,7 @@ Important services:
 - `RoutingResolver`: caller → case → owner/pool → extension.
 - `PromptManager`: operator prompts/case selector.
 - `QueueStatusService`: pause/resume 3CX queue login.
-- `OperatorWorkState`: in-memory after-call wrap-up lock.
+- `OperatorWorkState`: store-backed after-call wrap-up lock.
 
 ---
 
@@ -128,7 +128,7 @@ Main tables:
 | `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
 | `call_segments` | CDR segments used for reconciliation |
 | `app_settings` | Runtime settings, including wrap-up time and global max attempts |
-| `operator_work_state` | Not a table: in-memory wrap-up window |
+| `shared_state` | TTL key/value shared state (`ISharedStateStore`): registries, prompts, presence, wrap-up lock, runtime settings |
 
 `cases` stores only `AttemptCount`. The maximum is a single global value in
 `app_settings.default_max_attempts`; changing it applies to all cases, including

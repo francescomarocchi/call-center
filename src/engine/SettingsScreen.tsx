@@ -6,6 +6,7 @@ import type { AppSettings, UpdateSettingsPayload } from './api';
 import { currentHourInTimeZone } from './callWindow';
 import { MAX_PHONE_LENGTH, SETTINGS_LIMITS } from './constants';
 import { formatDateTime } from './labels';
+import { QueueSettingsSection } from './QueueSettingsSection';
 import { useEngineStore } from './store';
 
 const HOURS = Array.from({ length: SETTINGS_LIMITS.hoursInDay + 1 }, (_, hour) => hour);
@@ -637,6 +638,8 @@ export function SettingsScreen() {
           ) : null}
           <p className="cc-muted cc-small-text">{t('settings.telephony.hint')}</p>
         </section>
+
+        <QueueSettingsSection />
 
         <section className="cc-card cc-settings-card cc-settings-meta">
           <p className="cc-muted cc-small-text">

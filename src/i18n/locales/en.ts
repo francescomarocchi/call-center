@@ -429,6 +429,27 @@ const en: Translation = {
       lastError: 'Last error: {{error}}',
       hint: 'Host, Client ID/Secret, scope and DID remain in the deployment environment variables and require a restart: they are not saved on this form.',
     },
+    queues: {
+      title: 'Queues and participants',
+      hint: 'Queues and extensions are read live from the PBX. Saving writes the selected participants back to the 3CX queue; nothing is stored locally.',
+      loading: 'Loading queues from the PBX…',
+      noQueues: 'No queues are defined on the PBX.',
+      noExtensions: 'No extensions are defined on the PBX.',
+      queue: 'Queue',
+      participants: 'Participants picking up from this queue',
+      participantsHint: 'Only extensions defined on the PBX can be selected.',
+      count: '{{selected}} of {{total}} selected',
+      emptyWarning:
+        'No participants selected: callers will wait with nobody picking up.',
+      refresh: 'Reload from PBX',
+      refreshing: 'Reloading…',
+      apply: 'Apply to queue',
+      saving: 'Applying…',
+      saved: 'Queue updated on the PBX.',
+      live: 'The list shown is the one currently configured on the PBX.',
+      loadError: 'Could not load queues from the PBX: {{error}}',
+      saveError: 'Could not update the queue: {{error}}',
+    },
     meta: {
       updated:
         'Last updated: {{date}}{{by}}. In production this page will be protected by an administrator role.',

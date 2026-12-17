@@ -18,18 +18,70 @@ the CRM API, MySQL, minimal APIs) but its lifecycle is independent.
 - xUnit tests for domain validation, Call Control parsing, status mapping, XAPI matching and prompts
 
 ```text
-src/CallCenter.Api/
+src/CallCenter.Contracts/   shared contracts: PBX event/command envelopes, realtime
+                            message names/versions, shared limits and UTC serialization
+src/CallCenter.Realtime/    IRealtimePublisher port + in-process WebSocket adapter
+                            (local dev adapter; swappable for managed AWS notifications)
+src/CallCenter.PbxEdge/     3CX edge: OAuth token, Call Control WS connection/reconnect,
+                            TelephonyGateway, ActiveCalls monitor, XAPI queue services,
+                            IncomingCallRouter, IncomingCallRegistry, CallWaitingRegistry,
+                            InboundCallTracker, OutboundCallService, ActiveCallHangupService,
+                            OperatorWorkState
+src/CallCenter.Core/        web host + Features/ vertical slices (APIs, persistence,
+                            business routing/prompts, port implementations, realtime hub)
   Features/
     Auth/           Domain/ + Infrastructure/
     Cases/          Domain/
-    Calls/          Domain/ + Infrastructure/
+    Calls/          Domain/ + Infrastructure/ (call ledger, PBX store adapter, CDR)
     Insurances/     Domain/
     Prompts/        Domain/ + Infrastructure/
-    Telephony/      Domain/ + Infrastructure/
-    Shared/         Domain/ + Infrastructure/ (persistence, realtime, seed)
+    Telephony/      Domain/ + Infrastructure/ (RoutingResolver policy, query endpoints)
+    Shared/         Domain/ + Infrastructure/ (persistence, realtime hub, seed)
   Program.cs
   appsettings.json
 ```
+
+Dependency direction: `Core -> PbxEdge -> Realtime -> Contracts`, `Core -> Realtime`,
+`Core -> Contracts`, `PbxEdge -> Contracts`.
+
+`PbxEdge` holds the only 3CX credential/token/socket owner and the live-call
+orchestration. It reaches core business state only through ports defined in the
+edge: `IPbxCallStore` (call ledger persistence), `IPbxRoutingResolver` (routing
+policy), `IPbxRuntimeSettings` (wrap-up policy) and `IPbxEventSink` (Call Control
+events/status). `Core` owns EF Core/MySQL, routing policy, prompts, settings and
+implements those ports. Business services emit realtime events through
+`IRealtimePublisher` instead of touching sockets directly.
+
+Cross-instance state (incoming-call registry, call-waiting notices, pending
+prompts, operator presence, wrap-up lock, runtime settings cache) is stored via
+`ISharedStateStore` (`CallCenter.Contracts`). Production registers the
+MySQL-backed `MySqlSharedStateStore` (table `shared_state`, logical TTL);
+`InMemorySharedStateStore` is used by tests and single-process development.
+Swapping to Redis means implementing `ISharedStateStore` and changing one
+registration.
+
+### Serverless / remote-edge preparation flags
+
+Defaults keep the single-host deployment unchanged. Set these for a split
+deployment without changing code:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `Telephony:HostEdgeInProcess` (`PBX_EDGE_HOST_IN_PROCESS`) | `true` | Starts `ThreeCxConnector` + `ActiveCallsMonitor` hosted services in this process. Set false when running the edge separately. |
+| `Realtime:EnableLocalWebSocket` (`REALTIME_ENABLE_LOCAL_WS`) | `true` | Maps local `/ws` `RealtimeHub`. Set false when using a managed notification transport (REST snapshot/presence endpoints remain available). |
+| `Database:ApplyMigrationsOnStartup` (`DB_APPLY_MIGRATIONS_ON_STARTUP`) | `true` | Runs EF migrations on boot. Set false when migrations are a deploy job. |
+| `Prompt:RunExpirySweepInHost` (`PROMPT_EXPIRY_SWEEP_IN_HOST`) | `true` | Runs the in-process prompt expiry sweep. Set false when a scheduler calls `POST /api/prompts/expire`. |
+| `CdrIngestion:RunInHost` (`CDR_INGESTION_RUN_IN_HOST`) | `true` | Runs the 2-minute CDR poll loop. Set false when a cloud scheduler calls `POST /api/cdr/ingest`. |
+
+Realtime/presence transport prep:
+- `GET /api/me/realtime-snapshot` returns the initial message list over REST.
+- Presence is server-side only: `IOperatorPresence` is written by the transport
+  adapter lifecycle (local `RealtimeHub` connect/disconnect today; managed
+  notification connect/disconnect hooks later), never by a browser heartbeat.
+- Frontend runtime config (`public/runtime-config.js`) supports `apiBaseUrl`,
+  `authApiBaseUrl`, `realtimeTransport` and `realtimeUrl`.
+- `src/engine/realtime.ts` exposes `registerRealtimeTransport(name, factory)`;
+  the default `websocket` transport preserves current behavior.
 
 ## Run with Docker Compose (recommended)
 
@@ -106,7 +158,7 @@ The Auth API URL is not committed in the CRM repository; it must be provided as
 ```bash
 docker compose up -d db          # MySQL on 3307
 cd backend
-dotnet run --project src/CallCenter.Api
+dotnet run --project src/CallCenter.Core
 ```
 
 Then, from the repository root: `npm run dev:web` (Vite proxies `/api` to 8080).
@@ -226,19 +278,31 @@ Responses:
 - `503` target operator offline
 - `401` when `PROMPT_API_TOKEN` is set and `X-Api-Token` / `Bearer` is wrong
 
-WebSocket protocol:
+Realtime protocol:
 
-- server → target browser: `operator-prompt` (only when several cases match),
-  then `operator-prompt-closed`
-- server → busy owner: `call-waiting` with `call` details; `call-waiting-closed`
-  after the operator dismisses it
-- browser → server:
-  `{ "type": "operator-prompt-answer", "requestId": "...", "value": "201", "caseId": 42 }`
-  (`caseId` is optional; omit it for “Nessuna pratica”, or use
-  `"value": "__decline__"` for “Chiudi”)
-- browser → server: `{ "type": "dismiss-call-waiting", "id": "..." }`
-- server → answering browser: `operator-prompt-result`, then
-  `call-case-linked` when a case was attached
+- server → target browser over `/ws`: `operator-prompt` (only when several
+  cases match), then `operator-prompt-closed`; busy owner receives
+  `call-waiting` with `call` details, then `call-waiting-closed` after dismissal
+- browser → server commands are REST POSTs (no longer socket commands):
+  - `POST /api/prompts/{requestId}/answer` with
+    `{ "value": "201", "caseId": 42 }` (`caseId` optional; omit for
+    “Nessuna pratica”, or use `"value": "__decline__"` for “Chiudi”)
+  - `POST /api/me/call-waiting/{id}/dismiss`
+- legacy WS commands (`operator-prompt-answer`, `dismiss-call-waiting`,
+  `dismiss-call`) are still accepted by the compatibility command handler
+- server → answering browser: `operator-prompt-result`/`operator-prompt-closed`,
+  then `call-case-linked` when a case was attached
+
+`RealtimeHub` is transport-only and lives in `CallCenter.Realtime`; it resolves
+the operator snapshot through `IRealtimeSessionSource` and dispatches commands
+through `IRealtimeCommandHandler`, both implemented in `CallCenter.Core`.
+
+Pending prompts live in the shared state store. `PromptExpiryService` sweeps
+overdue prompts locally; `POST /api/prompts/expire` exposes the same atomic
+sweep for a scheduled Lambda/EventBridge trigger. Answer side effects (such as
+linking the selected case to the live call) run through
+`IPromptCompletionHandler` on the instance that handled the answer, so they do
+not depend on the originating request or instance.
 
 `meta.caller`, `extension`, `purpose`, `recordId`, `interactionId` and the full
 `cases` array are added by the backend. Unanswered prompts are re-sent only to
@@ -399,10 +463,15 @@ All endpoints require an authenticated principal.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/me` | Operator profile, current extension, insurance. `404` if not activated |
+| GET | `/api/me/realtime-snapshot` | REST snapshot of initial realtime messages (for managed transports/resync) |
 | POST | `/api/me/activate` | First login: link subject to insurance + set extension |
 | PUT | `/api/me/company` | Switch the active insurance company |
 | PUT | `/api/me/extension` | Change today's extension (history is kept) |
 | PUT | `/api/me/pause` | Pause/resume the operator and 3CX queue availability |
+| POST | `/api/me/call-waiting/{id}/dismiss` | Dismiss a busy-owner call-waiting notice |
+| POST | `/api/prompts/{requestId}/answer` | Answer an operator prompt (`value`, optional `caseId`) |
+| POST | `/api/prompts/expire` | Close overdue prompts (scheduler/Lambda entrypoint, prompt token) |
+| POST | `/api/cdr/ingest` | Run one CDR ingest pass (scheduler/Lambda entrypoint, prompt token) |
 | GET | `/api/insurances` | Active insurances for the activation form |
 | GET | `/api/cases` | Cases of the operator's insurance. Filters: `assignedToMe`, `status`, `search`, `take` |
 | GET | `/api/cases/{id}` | Case detail (same insurance only) |
@@ -412,6 +481,8 @@ All endpoints require an authenticated principal.
 | POST | `/api/cases/{id}/notes` | Add a case note (`body`, max 2000 characters) |
 | GET | `/api/telephony/status` | Connector state (`connected`, `appDn`, `lastError`) |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision for a caller |
+| GET | `/api/telephony/queues` | Live PBX queues with their agents + the extension pick list |
+| PUT | `/api/telephony/queues/{number}/agents` | Replace a queue's agents on the PBX (`agents: [{ number, skillGroup? }]`) |
 | GET | `/api/calls` | Call ledger (`direction`, `caseId`, `take`, max 500) scoped to the insurance |
 | POST | `/api/calls/outbound` | Call the customer from the operator's current extension |
 | POST | `/api/calls/hangup` | Drop the operator's active call (`kind`, `id`, `mode`) |
@@ -480,7 +551,7 @@ does not break the MySQL adapter. Start the database first with
 ```bash
 cd backend
 dotnet ef migrations add <Name> \
-  --project src/CallCenter.Api --startup-project src/CallCenter.Api \
+  --project src/CallCenter.Core --startup-project src/CallCenter.Core \
   --output-dir Features/Shared/Infrastructure/Persistence/Migrations
 ```
 

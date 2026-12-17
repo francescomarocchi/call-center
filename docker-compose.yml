@@ -49,14 +49,19 @@ services:
       Telephony__ReconnectMaxDelaySeconds: ${PBX_RECONNECT_MAX_DELAY_SECONDS:-30}
       Telephony__ReconnectMaxExponent: ${PBX_RECONNECT_MAX_EXPONENT:-5}
       Telephony__AutoRouteIncoming: ${PBX_AUTOROUTE:-true}
+      Telephony__HostEdgeInProcess: ${PBX_EDGE_HOST_IN_PROCESS:-true}
       Prompt__ApiToken: ${PROMPT_API_TOKEN:-}
       Prompt__DefaultTimeoutMs: ${PROMPT_TIMEOUT_MS:-30000}
       Prompt__MaxTimeoutMs: ${PROMPT_MAX_TIMEOUT_MS:-120000}
       Prompt__MaxOptions: ${PROMPT_MAX_OPTIONS:-50}
       Prompt__CaseSelectionTimeoutMs: ${PROMPT_CASE_SELECTION_TIMEOUT_MS:-60000}
       Prompt__FallbackQueueDn: ${PROMPT_FALLBACK_QUEUE_DN:-805}
+      Prompt__RunExpirySweepInHost: ${PROMPT_EXPIRY_SWEEP_IN_HOST:-true}
+      Realtime__EnableLocalWebSocket: ${REALTIME_ENABLE_LOCAL_WS:-true}
+      Database__ApplyMigrationsOnStartup: ${DB_APPLY_MIGRATIONS_ON_STARTUP:-true}
       WrapUp__Seconds: ${WRAP_UP_SECONDS:-120}
       CdrIngestion__Enabled: ${CDR_INGESTION_ENABLED:-true}
+      CdrIngestion__RunInHost: ${CDR_INGESTION_RUN_IN_HOST:-true}
       CdrIngestion__IntervalSeconds: ${CDR_INGESTION_INTERVAL_SECONDS:-120}
       CdrIngestion__InitialLookbackMinutes: ${CDR_INGESTION_INITIAL_LOOKBACK_MINUTES:-1440}
       CdrIngestion__LookbackMinutes: ${CDR_INGESTION_LOOKBACK_MINUTES:-15}
@@ -84,6 +89,10 @@ services:
       VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
       VITE_AUTH_API_URL: ${VITE_AUTH_API_URL:-}
       VITE_DEV_USER: ${VITE_DEV_USER:-dev-operator}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+      VITE_AUTH_API_BASE_URL: ${VITE_AUTH_API_BASE_URL:-/auth-api}
+      VITE_REALTIME_TRANSPORT: ${VITE_REALTIME_TRANSPORT:-websocket}
+      VITE_REALTIME_URL: ${VITE_REALTIME_URL:-}
     depends_on:
       api:
         condition: service_healthy

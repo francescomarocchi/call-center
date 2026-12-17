@@ -427,6 +427,27 @@ const it = {
       lastError: 'Ultimo errore: {{error}}',
       hint: 'Host, Client ID/Secret, scope e DID restano nelle variabili d’ambiente del deployment e richiedono un riavvio: non vengono salvati in questa maschera.',
     },
+    queues: {
+      title: 'Code e partecipanti',
+      hint: 'Code e interni sono letti in tempo reale dal PBX. Il salvataggio riporta sul PBX i partecipanti selezionati; nulla viene memorizzato localmente.',
+      loading: 'Caricamento code dal PBX…',
+      noQueues: 'Nessuna coda definita sul PBX.',
+      noExtensions: 'Nessun interno definito sul PBX.',
+      queue: 'Coda',
+      participants: 'Partecipanti che rispondono a questa coda',
+      participantsHint: 'Si possono selezionare solo gli interni definiti sul PBX.',
+      count: '{{selected}} di {{total}} selezionati',
+      emptyWarning:
+        'Nessun partecipante selezionato: i chiamanti resteranno in attesa senza operatore.',
+      refresh: 'Ricarica dal PBX',
+      refreshing: 'Ricaricamento…',
+      apply: 'Applica alla coda',
+      saving: 'Applicazione…',
+      saved: 'Coda aggiornata sul PBX.',
+      live: 'L’elenco mostrato è quello attualmente configurato sul PBX.',
+      loadError: 'Impossibile caricare le code dal PBX: {{error}}',
+      saveError: 'Impossibile aggiornare la coda: {{error}}',
+    },
     meta: {
       updated:
         'Ultimo aggiornamento: {{date}}{{by}}. In produzione questa pagina sarà protetta da un ruolo amministratore.',

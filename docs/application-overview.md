@@ -62,7 +62,7 @@ Zustand**. Data lives in **MySQL**. Telephony is **3CX**.
                          └─────────────▲──────────────┘
                                        │ REST + WebSocket
                          ┌─────────────┴──────────────┐
-                         │      CallCenter.Api        │
+                         │      CallCenter.Core        │
                          │  minimal APIs + EF Core    │
                          │  realtime hub              │
                          │  telephony + CDR services  │
@@ -115,7 +115,7 @@ Location: `src/engine/`
 
 ## 4. Backend
 
-Location: `backend/src/CallCenter.Api/`
+Location: `backend/src/CallCenter.Core/` (with `CallCenter.Contracts`, `CallCenter.Realtime`, `CallCenter.PbxEdge` alongside).
 
 The backend uses **vertical slices**:
 
@@ -138,20 +138,27 @@ Features/<Feature>/
 | `Settings` | Runtime `app_settings` and settings API |
 | `Shared` | EF Core, persistence, seed, realtime connections, limits/defaults |
 
+### Projects
+
+| Project | Responsibility |
+|---|---|
+| `CallCenter.Contracts` | PBX event/command envelopes, realtime contracts, shared call enums/limits, UTC serialization |
+| `CallCenter.Realtime` | `IRealtimePublisher` + transport-only `RealtimeHub` and local WebSocket adapter |
+| `CallCenter.PbxEdge` | 3CX edge: Call Control token/socket, XAPI/ActiveCalls, queue services, incoming router, live call trackers, registries and operator work state |
+| `CallCenter.Core` | Web host/APIs, EF Core/MySQL, routing policy, prompts, settings, CDR; implements the edge ports (`IPbxCallStore`, `IPbxRoutingResolver`, `IPbxRuntimeSettings`, `IPbxEventSink`) |
+
 ### Important services
 
-- `ThreeCxConnector` — persistent Call Control WebSocket, reconnect and event
-  queue.
-- `IncomingCallRouter` — app-DN routing, queue-delivered call detection, live
-  banner.
-- `InboundCallTracker` — tracks inbound calls through the shared `ActiveCallsMonitor` snapshot.
-- `OutboundCallService` — click-to-call, device-specific `makecall`, outbound
-  tracking.
-- `CdrIngestionService` — periodic CDR reconciliation.
-- `RoutingResolver` — caller → case → owner/pool → extension.
-- `PromptManager` — operator prompts and case selector.
-- `QueueStatusService` — pause/resume 3CX queue login.
-- `OperatorWorkState` — in-memory after-call wrap-up lock.
+- `ThreeCxConnector` (PbxEdge) — persistent Call Control WebSocket, reconnect and event queue behind `IPbxEventSink`.
+- `IncomingCallRouter` (PbxEdge) — app-DN routing, queue-delivered call detection, live banner.
+- `InboundCallTracker` / `OutboundCallService` (PbxEdge) — live call tracking through the shared `ActiveCallsMonitor` snapshot, persisted via `IPbxCallStore`.
+- `ActiveCallHangupService` (PbxEdge) — reject/hang up via XAPI/Call Control.
+- `CdrIngestionService` (Core) — periodic CDR reconciliation.
+- `RoutingResolver` (Core) — caller → case → owner/pool → extension; implements `IPbxRoutingResolver`.
+- `PbxCallStore` (Core) — EF Core adapter for edge call-ledger persistence.
+- `PromptManager` (Core) — operator prompts and case selector.
+- `QueueStatusService` / `QueueDirectoryService` (PbxEdge) — 3CX queue login and membership.
+- `OperatorWorkState` / `IncomingCallRegistry` / `CallWaitingRegistry` (PbxEdge) — store-backed live state via `ISharedStateStore` (MySQL today; Redis/DB-ready port).
 
 ---
 
@@ -170,18 +177,28 @@ Features/<Feature>/
 | `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
 | `call_segments` | CDR segments used for reconciliation |
 | `app_settings` | Runtime settings, including wrap-up time and global max attempts |
+| `shared_state` | TTL-keyed shared state (`ISharedStateStore`): incoming call registry, call-waiting notices, pending prompts, operator presence, wrap-up lock, runtime settings cache |
 
 `cases` stores only `AttemptCount`; the maximum is the global
 `app_settings.default_max_attempts` and applies to all cases, including existing
 ones.
 
-### Runtime state kept in memory
+### Runtime state
 
-- `IncomingCallRegistry` — last routed incoming call per operator.
-- `CallWaitingRegistry` — “called while busy” notices; replayed on reconnect.
-- `OperatorWorkState` — after-call work lock; lost on API restart.
-- `PromptManager` pending prompts.
-- Router `_incoming`, `_routed` and `_queueCalls` state.
+Cross-instance/runtime state is stored through `ISharedStateStore`
+(`CallCenter.Contracts`) and the MySQL-backed `MySqlSharedStateStore`:
+
+- `IncomingCallRegistry` — last routed incoming call per operator (`incoming:*`).
+- `CallWaitingRegistry` — “called while busy” notices; replayed on reconnect (`callwaiting:*`).
+- `OperatorWorkState` — after-call work lock (`workstate:*`).
+- `PromptManager` pending prompts (`prompt:*`), answered/timeout removal is atomic; overdue sweep via `PromptExpiryService` or `POST /api/prompts/expire`; answer side effects run through `IPromptCompletionHandler`.
+- Operator presence — per realtime connection TTL entries (`presence:*`), used by routing; written server-side by the transport adapter lifecycle (local `/ws` hub today, managed notification connect/disconnect hooks later).
+- `RuntimeSettings` — wrap-up seconds mirror (`settings:wrapupSeconds`).
+
+Live call orchestration state still kept in the on-prem edge process:
+router `_incoming`, `_routed`, `_queueCalls` and active tracker dictionaries.
+Swapping the shared state to Redis requires only another `ISharedStateStore`
+implementation and registration.
 
 ---
 
@@ -527,10 +544,15 @@ the reporting load.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/me` | Operator profile and current extension |
+| GET | `/api/me/realtime-snapshot` | REST snapshot of initial realtime messages |
 | POST | `/api/me/activate` | First login: insurance + extension |
 | PUT | `/api/me/company` | Switch active company |
 | PUT | `/api/me/extension` | Change today’s extension |
 | PUT | `/api/me/pause` | Pause/resume the operator |
+| POST | `/api/me/call-waiting/{id}/dismiss` | Dismiss busy-owner notice |
+| POST | `/api/prompts/{requestId}/answer` | Answer an operator prompt |
+| POST | `/api/prompts/expire` | Sweep overdue prompts (scheduler/Lambda entrypoint) |
+| POST | `/api/cdr/ingest` | Run one CDR ingest pass (scheduler/Lambda entrypoint) |
 | GET | `/api/insurances` | Active insurances |
 | GET | `/api/cases` | Cases for the operator’s insurance |
 | GET | `/api/cases/callbacks` | Callback banners |
@@ -545,6 +567,8 @@ the reporting load.
 | GET/PUT | `/api/settings` | Runtime settings |
 | GET | `/api/telephony/status` | Connector state |
 | GET | `/api/telephony/resolve` | Preview routing decision |
+| GET | `/api/telephony/queues` | Live PBX queues with agents + extension pick list |
+| PUT | `/api/telephony/queues/{number}/agents` | Replace queue agents on the PBX |
 | GET | `/api/calls` | Call ledger |
 | POST | `/api/calls/outbound` | Call the customer |
 | POST | `/api/calls/hangup` | Drop an active call |
@@ -564,7 +588,7 @@ the reporting load.
 | `PBX_AUTOROUTE` | `true`: Call Control routes; `false`: PBX queue/script routes |
 | `TELEPHONY_ENABLED` | Start the 3CX connector |
 | `PBX_REQUEST_TIMEOUT_MS`, `PBX_TOKEN_TIMEOUT_MS` | 3CX HTTP/auth timeouts |
-| `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` |
+| `PROMPT_API_TOKEN` | Shared token for `POST /api/prompts` and `POST /api/prompts/expire` |
 | `PROMPT_TIMEOUT_MS`, `PROMPT_MAX_TIMEOUT_MS`, `PROMPT_MAX_OPTIONS` | Prompt limits |
 | `PROMPT_CASE_SELECTION_TIMEOUT_MS` | Case picker timeout |
 | `PROMPT_FALLBACK_QUEUE_DN` | Queue shown in the busy notice; match the PBX script |

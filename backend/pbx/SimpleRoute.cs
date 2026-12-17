@@ -1,7 +1,7 @@
 #nullable disable
 // 3CX Call Flow Designer (CFD) script for the incoming-call consent flow.
 //
-// This file is NOT part of the CallCenter.Api project: it compiles against the
+// This file is NOT part of the CallCenter.Core project: it compiles against the
 // 3CX CallFlow/TCX assemblies on the PBX. It is kept next to the API because the
 // two halves implement the same contract (see README.md in this folder).
 //
