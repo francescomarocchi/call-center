@@ -36,6 +36,7 @@ type Props = {
 
 const NAV_COLLAPSED_KEY = 'workspaceNavCollapsed';
 const LEGACY_NAV_COLLAPSED_KEY = 'cc.workspaceNavCollapsed';
+const COCKPIT_COLLAPSED_KEY = 'cockpitCollapsed';
 
 export function Shell({ children }: Props) {
   const { t } = useTranslation();
@@ -65,6 +66,9 @@ export function Shell({ children }: Props) {
   const [navCollapsed, setNavCollapsed] = useState(() =>
     readBooleanPreference(NAV_COLLAPSED_KEY, false, LEGACY_NAV_COLLAPSED_KEY),
   );
+  const [cockpitCollapsed, setCockpitCollapsed] = useState(() =>
+    readBooleanPreference(COCKPIT_COLLAPSED_KEY, false),
+  );
   const [insurances, setInsurances] = useState<Insurance[]>([]);
   const [reminder, setReminder] = useState<CaseItem | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -91,6 +95,10 @@ export function Shell({ children }: Props) {
   useEffect(() => {
     writePreference(NAV_COLLAPSED_KEY, navCollapsed);
   }, [navCollapsed]);
+
+  useEffect(() => {
+    writePreference(COCKPIT_COLLAPSED_KEY, cockpitCollapsed);
+  }, [cockpitCollapsed]);
 
   useEffect(() => {
     let active = true;
@@ -346,7 +354,11 @@ export function Shell({ children }: Props) {
         </div>
       </header>
 
-      <div className={`cc-cockpit${navCollapsed ? ' is-nav-collapsed' : ''}`}>
+      <div
+        className={`cc-cockpit${navCollapsed ? ' is-nav-collapsed' : ''}${
+          cockpitCollapsed ? ' is-cockpit-collapsed' : ''
+        }`}
+      >
         <aside
           className={`cc-dock cc-dock-left${navCollapsed ? ' is-collapsed' : ''}`}
           aria-label={t('shell.dock.workspace')}
@@ -453,52 +465,117 @@ export function Shell({ children }: Props) {
           </NoticeLayer>
         </div>
 
-        <aside className="cc-dock cc-dock-right" aria-label={t('shell.dock.cockpit')}>
-          <div className="cc-dock-heading">{t('shell.dock.cockpit')}</div>
-          <span id={COCKPIT_AGENDA_SLOT_ID} className="cc-agenda-summary-slot" />
+        <aside
+          id="cc-cockpit-panel"
+          className={`cc-dock cc-dock-right${cockpitCollapsed ? ' is-collapsed' : ''}`}
+          aria-label={t('shell.dock.cockpit')}
+        >
+          <div className="cc-dock-head">
+            <div className="cc-dock-heading">{t('shell.dock.cockpit')}</div>
+            <button
+              type="button"
+              className="cc-dock-toggle"
+              aria-expanded={!cockpitCollapsed}
+              aria-controls="cc-cockpit-content"
+              aria-label={
+                cockpitCollapsed
+                  ? t('shell.dock.expandCockpit')
+                  : t('shell.dock.collapseCockpit')
+              }
+              title={
+                cockpitCollapsed
+                  ? t('shell.dock.expandCockpit')
+                  : t('shell.dock.collapseCockpit')
+              }
+              onClick={() => setCockpitCollapsed((current) => !current)}
+            >
+              <CollapseNavIcon collapsed={!cockpitCollapsed} />
+            </button>
+          </div>
+          <div id="cc-cockpit-content" className="cc-cockpit-content">
+            <span id={COCKPIT_AGENDA_SLOT_ID} className="cc-agenda-summary-slot" />
 
-          <section className="cc-dock-card">
-            <div className="cc-dock-card-head">
-              <span className="cc-dock-label">{t('shell.dock.operator')}</span>
-              <span className={`cc-dock-status ${me.isPaused ? 'is-warn' : 'is-ok'}`}>
-                <span className="cc-dot" aria-hidden="true" />
-                {me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')}
+            <section
+              className="cc-dock-card cc-dock-operator"
+              title={`${me.displayName} · ${
+                me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')
+              }`}
+            >
+              <span className="cc-dock-card-icon cc-dock-operator-icon" aria-hidden="true">
+                <OperatorIcon />
+                <span
+                  className={`cc-dock-icon-dot ${me.isPaused ? 'is-warn' : 'is-ok'}`}
+                />
               </span>
-            </div>
-            <div className="cc-dock-row">
-              <span>{t('shell.extension.label')}</span>
-              <strong>{me.extension ?? t('common.dash')}</strong>
-            </div>
-            <div className="cc-dock-row">
-              <span>{t('shell.dock.status')}</span>
-              <span className={`cc-dock-status ${busy ? 'is-warn' : 'is-ok'}`}>
-                {busy ? t('shell.dock.inCall') : t('shell.dock.free')}
-              </span>
-            </div>
-          </section>
-
-          <section className="cc-dock-card">
-            <span className="cc-dock-label">{t('shell.dock.activeCall')}</span>
-            {activeCall ? (
-              <>
-                <strong className="cc-dock-call-title">{activeCall.title}</strong>
-                <span className="cc-dock-call-phone">{activeCall.phone}</span>
+              <div className="cc-dock-card-body">
+                <div className="cc-dock-card-head">
+                  <span className="cc-dock-label">{t('shell.dock.operator')}</span>
+                  <span className={`cc-dock-status ${me.isPaused ? 'is-warn' : 'is-ok'}`}>
+                    <span className="cc-dot" aria-hidden="true" />
+                    {me.isPaused ? t('shell.dock.paused') : t('shell.dock.available')}
+                  </span>
+                </div>
+                <div className="cc-dock-row">
+                  <span>{t('shell.extension.label')}</span>
+                  <strong>{me.extension ?? t('common.dash')}</strong>
+                </div>
                 <div className="cc-dock-row">
                   <span>{t('shell.dock.status')}</span>
-                  <span className="cc-badge">{activeCall.status}</span>
+                  <span className={`cc-dock-status ${busy ? 'is-warn' : 'is-ok'}`}>
+                    {busy ? t('shell.dock.inCall') : t('shell.dock.free')}
+                  </span>
                 </div>
-                <div className="cc-dock-row">
-                  <span>{t('shell.dock.case')}</span>
-                  <strong className="cc-mono">
-                    {activeCall.reference ?? t('common.dash')}
-                  </strong>
-                </div>
-              </>
-            ) : (
-              <span className="cc-muted cc-small-text">{t('shell.dock.noCall')}</span>
-            )}
-          </section>
+              </div>
+            </section>
 
+            <section
+              className={`cc-dock-card cc-dock-active-call${
+                activeCall ? '' : ' is-empty'
+              }`}
+              title={
+                activeCall
+                  ? `${activeCall.title} · ${activeCall.phone} · ${activeCall.status}`
+                  : t('shell.dock.noCall')
+              }
+            >
+              <span
+                className={`cc-dock-card-icon cc-dock-call-icon${
+                  activeCall?.status === 'Active' ? ' is-live' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <PhoneIcon />
+                {activeCall ? (
+                  <span
+                    className={`cc-dock-icon-dot ${
+                      activeCall.status === 'Active' ? 'is-ok' : 'is-warn'
+                    }`}
+                  />
+                ) : null}
+              </span>
+              <div className="cc-dock-card-body">
+                <span className="cc-dock-label">{t('shell.dock.activeCall')}</span>
+                {activeCall ? (
+                  <>
+                    <strong className="cc-dock-call-title">{activeCall.title}</strong>
+                    <span className="cc-dock-call-phone">{activeCall.phone}</span>
+                    <div className="cc-dock-row">
+                      <span>{t('shell.dock.status')}</span>
+                      <span className="cc-badge">{activeCall.status}</span>
+                    </div>
+                    <div className="cc-dock-row">
+                      <span>{t('shell.dock.case')}</span>
+                      <strong className="cc-mono">
+                        {activeCall.reference ?? t('common.dash')}
+                      </strong>
+                    </div>
+                  </>
+                ) : (
+                  <span className="cc-muted cc-small-text">{t('shell.dock.noCall')}</span>
+                )}
+              </div>
+            </section>
+          </div>
         </aside>
       </div>
 
@@ -646,6 +723,43 @@ function CollapseNavIcon({ collapsed }: { collapsed: boolean }) {
       style={{ transform: collapsed ? 'rotate(180deg)' : undefined }}
     >
       <path d="M15 18l-6-6 6-6" />
+    </svg>
+  );
+}
+
+function OperatorIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.69 2.81a2 2 0 0 1-.45 2.11L8.1 9.9a16 16 0 0 0 6 6l1.26-1.25a2 2 0 0 1 2.11-.45c.91.33 1.85.56 2.81.69A2 2 0 0 1 22 16.92Z" />
     </svg>
   );
 }

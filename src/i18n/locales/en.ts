@@ -76,6 +76,8 @@ const en: Translation = {
       route: 'View',
       collapseNav: 'Collapse side menu',
       expandNav: 'Expand side menu',
+      collapseCockpit: 'Collapse cockpit panel',
+      expandCockpit: 'Expand cockpit panel',
       operator: 'Operator',
       available: 'Available',
       paused: 'Paused',

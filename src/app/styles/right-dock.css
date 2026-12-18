@@ -1,0 +1,203 @@
+/* --- collapsible cockpit right dock ------------------------------------ */
+
+/* Slide/resize the cockpit rails instead of snapping between widths. */
+.cc-cockpit {
+  transition: grid-template-columns 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.cc-dock {
+  overflow-x: hidden;
+  transition:
+    padding 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    gap 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes cc-rail-icon-in {
+  from {
+    opacity: 0;
+    transform: translateX(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cc-dock-left.is-collapsed .cc-dock-nav-icon {
+  animation: cc-rail-icon-in 180ms ease-out both;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-card-icon,
+.cc-dock-right.is-collapsed .cc-agenda-summary-slot {
+  animation: cc-rail-icon-in 180ms ease-out both;
+}
+
+.cc-dock-right .cc-cockpit-content {
+  display: contents;
+}
+
+.cc-dock-card-body {
+  display: contents;
+}
+
+.cc-dock-card-icon {
+  display: none;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid var(--cc-border-soft);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+  color: var(--cc-text);
+}
+
+.cc-dock-card-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-dock-icon-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--cc-surface);
+  border-radius: 50%;
+  background: var(--cc-muted);
+}
+
+.cc-dock-icon-dot.is-ok {
+  background: var(--cc-ok);
+}
+
+.cc-dock-icon-dot.is-warn {
+  background: var(--cc-warn-text);
+}
+
+.cc-dock-right.is-collapsed {
+  gap: 10px;
+  padding: 10px 6px;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-head {
+  justify-content: center;
+  padding: 0;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-heading {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-cockpit-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-card {
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-card-body {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-card-icon {
+  display: inline-flex;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-operator-icon,
+.cc-dock-right.is-collapsed .cc-dock-call-icon {
+  cursor: default;
+}
+
+.cc-dock-right.is-collapsed .cc-dock-call-icon.is-live {
+  border-color: var(--cc-ok);
+}
+
+.cc-dock-right.is-collapsed .cc-dock-active-call.is-empty {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary-slot {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid var(--cc-border-soft);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary:hover {
+  border-color: var(--cc-primary);
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary.is-soon {
+  border-color: var(--cc-warn-border);
+  background: var(--cc-warn-bg);
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary.is-overdue {
+  border-color: var(--cc-danger);
+  background: var(--cc-danger-bg);
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary .cc-dock-card-head {
+  justify-content: center;
+  width: auto;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary .cc-dock-label {
+  justify-content: center;
+  gap: 0;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary .cc-dock-label svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary-title,
+.cc-dock-right.is-collapsed .cc-agenda-summary-client,
+.cc-dock-right.is-collapsed .cc-agenda-summary-when,
+.cc-dock-right.is-collapsed .cc-agenda-summary-kind,
+.cc-dock-right.is-collapsed .cc-agenda-summary-empty {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-agenda-summary-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 1;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 1px solid var(--cc-surface);
+  font-size: 9px;
+  line-height: 1;
+}

@@ -74,6 +74,8 @@ const it = {
       route: 'Vista',
       collapseNav: 'Comprimi menu laterale',
       expandNav: 'Espandi menu laterale',
+      collapseCockpit: 'Comprimi pannello cockpit',
+      expandCockpit: 'Espandi pannello cockpit',
       operator: 'Operatore',
       available: 'Disponibile',
       paused: 'In pausa',

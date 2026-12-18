@@ -54,6 +54,14 @@
   grid-template-columns: 48px minmax(0, 1fr) 244px;
 }
 
+.cc-cockpit.is-cockpit-collapsed {
+  grid-template-columns: 172px minmax(0, 1fr) 48px;
+}
+
+.cc-cockpit.is-nav-collapsed.is-cockpit-collapsed {
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+}
+
 .cc-dock-left.is-collapsed {
   padding: 10px 6px;
   gap: 10px;
@@ -86,16 +94,34 @@
   .cc-cockpit.is-nav-collapsed {
     grid-template-columns: 48px minmax(0, 1fr) 220px;
   }
+
+  .cc-cockpit.is-cockpit-collapsed {
+    grid-template-columns: 156px minmax(0, 1fr) 48px;
+  }
+
+  .cc-cockpit.is-nav-collapsed.is-cockpit-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+  }
 }
 
 @media (max-width: 1240px) {
   .cc-cockpit.is-nav-collapsed {
     grid-template-columns: 48px minmax(0, 1fr);
   }
+
+  .cc-cockpit.is-cockpit-collapsed {
+    grid-template-columns: 156px minmax(0, 1fr);
+  }
+
+  .cc-cockpit.is-nav-collapsed.is-cockpit-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 720px) {
-  .cc-cockpit.is-nav-collapsed {
+  .cc-cockpit.is-nav-collapsed,
+  .cc-cockpit.is-cockpit-collapsed,
+  .cc-cockpit.is-nav-collapsed.is-cockpit-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
 

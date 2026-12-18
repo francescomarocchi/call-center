@@ -40,6 +40,7 @@ export function AgendaDrawer() {
   const [error, setError] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const lastLoadAtRef = useRef(0);
+  const hasLoadedRef = useRef(false);
 
   const load = useCallback(async () => {
     lastLoadAtRef.current = Date.now();
@@ -48,6 +49,13 @@ export function AgendaDrawer() {
       setItems(data);
       setError(false);
       setNow(Date.now());
+      if (hasLoadedRef.current) {
+        // Let the queue callbacks banner and reminder consumers refresh from
+        // the same agenda update, whether it came from a poll or a mutation.
+        window.dispatchEvent(new Event('cc:agenda-updated'));
+      } else {
+        hasLoadedRef.current = true;
+      }
     } catch {
       setError(true);
     } finally {
@@ -205,7 +213,7 @@ export function AgendaDrawer() {
       <span className="cc-dock-card-head">
         <span className="cc-dock-label">
           <AgendaIcon />
-          {t('shell.agenda.title')}
+          <span className="cc-agenda-summary-title">{t('shell.agenda.title')}</span>
         </span>
         <span
           className={`cc-agenda-summary-count${
@@ -217,7 +225,7 @@ export function AgendaDrawer() {
           }`}
           aria-hidden="true"
         >
-          {urgency === 'overdue' ? '!' : count}
+          {count}
         </span>
       </span>
       {nextItem ? (
@@ -234,7 +242,9 @@ export function AgendaDrawer() {
           </span>
         </>
       ) : (
-        <span className="cc-muted cc-small-text">{t('shell.agenda.empty')}</span>
+        <span className="cc-agenda-summary-empty cc-muted cc-small-text">
+          {t('shell.agenda.empty')}
+        </span>
       )}
     </button>
   );

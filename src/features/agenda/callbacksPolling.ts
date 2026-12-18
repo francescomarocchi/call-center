@@ -13,7 +13,9 @@ type Subscriber = {
 const subscribers = new Map<symbol, Subscriber>();
 let timer: number | null = null;
 let inFlight: Promise<void> | null = null;
+let pendingAgendaRefresh = false;
 let visibilityBound = false;
+let agendaEventsBound = false;
 
 function refresh(): Promise<void> {
   if (inFlight) {
@@ -31,8 +33,39 @@ function refresh(): Promise<void> {
     })
     .finally(() => {
       inFlight = null;
+      if (pendingAgendaRefresh && subscribers.size > 0) {
+        pendingAgendaRefresh = false;
+        void refresh();
+      }
     });
   return inFlight;
+}
+
+function onAgendaUpdated(): void {
+  if (subscribers.size === 0) {
+    return;
+  }
+  if (inFlight) {
+    pendingAgendaRefresh = true;
+    return;
+  }
+  void refresh();
+}
+
+function bindAgendaEvents(): void {
+  if (agendaEventsBound || typeof window === 'undefined') {
+    return;
+  }
+  window.addEventListener('cc:agenda-updated', onAgendaUpdated);
+  agendaEventsBound = true;
+}
+
+function unbindAgendaEvents(): void {
+  if (!agendaEventsBound || typeof window === 'undefined') {
+    return;
+  }
+  window.removeEventListener('cc:agenda-updated', onAgendaUpdated);
+  agendaEventsBound = false;
 }
 
 function reschedule(): void {
@@ -83,6 +116,7 @@ export function subscribeCallbacks(
   const key = Symbol('callbacks-subscriber');
   subscribers.set(key, { listener, intervalMs });
   bindVisibility();
+  bindAgendaEvents();
   if (document.visibilityState !== 'hidden') {
     void refresh();
   }
@@ -92,6 +126,7 @@ export function subscribeCallbacks(
     subscribers.delete(key);
     if (subscribers.size === 0) {
       unbindVisibility();
+      unbindAgendaEvents();
     }
     reschedule();
   };
