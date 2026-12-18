@@ -47,6 +47,14 @@ public static class SetClaimNumber
                 statusCode: StatusCodes.Status409Conflict);
         }
 
+        if (entity.Status == CaseStatus.Closed)
+        {
+            return Results.Problem(
+                title: "Case is closed",
+                detail: "A closed case cannot be modified.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         if (entity.Outcome != CaseOutcome.Channeled)
         {
             return Results.Problem(

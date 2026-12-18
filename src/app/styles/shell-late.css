@@ -1,0 +1,42 @@
+.cc-dock-head .cc-dock-heading {
+  padding: 0;
+}
+
+@media (max-width: 1100px) {
+  .cc-queue-tools {
+    flex-wrap: wrap;
+    border-radius: 12px;
+    padding: 6px;
+  }
+
+  .cc-queue-filters {
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    overflow-x: visible;
+  }
+
+  .cc-queue-search {
+    flex: 1 1 100%;
+    border-left: 0;
+    border-top: 1px solid var(--cc-border);
+    padding: 6px 4px 0;
+  }
+}
+
+@media (max-width: 1400px) {
+  .cc-queue-tools .cc-filter {
+    padding: 7px 8px;
+  }
+
+  .cc-queue-search {
+    flex-basis: 220px;
+  }
+}
+
+@media (max-width: 1360px) {
+  .cc-dock-nav a {
+    gap: 5px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}

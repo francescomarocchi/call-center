@@ -1,0 +1,135 @@
+/* --- responsive work queue cards ---------------------------------------- */
+
+.cc-queue-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.cc-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+}
+
+.cc-queue-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cc-queue-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-queue-card-title a {
+  font-size: 14px;
+}
+
+.cc-queue-card-title small {
+  font-size: 11px;
+}
+
+.cc-queue-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-queue-card-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.cc-queue-card-meta > div {
+  min-width: 0;
+}
+
+.cc-queue-card-meta dt {
+  margin: 0 0 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cc-muted);
+}
+
+.cc-queue-card-meta dd {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cc-queue-card-sub {
+  color: var(--cc-muted);
+  font-size: 11px;
+}
+
+.cc-queue-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--cc-border-soft);
+}
+
+.cc-queue-card-actions .cc-primary,
+.cc-queue-card-actions .cc-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  text-decoration: none;
+}
+
+.cc-queue-cards-empty {
+  max-width: none;
+  text-align: center;
+  padding: 28px 16px;
+  box-shadow: none;
+}
+
+.cc-queue-cards-empty p {
+  margin: 4px 0 0;
+}
+
+@media (max-width: 720px) {
+  .cc-queue-tools {
+    flex-wrap: wrap;
+    border-radius: 12px;
+    padding: 6px;
+  }
+
+  .cc-queue-filters {
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    overflow-x: visible;
+  }
+
+  .cc-queue-search {
+    flex: 1 1 100%;
+    border-left: 0;
+    border-top: 1px solid var(--cc-border);
+    padding: 6px 4px 0;
+  }
+}
+

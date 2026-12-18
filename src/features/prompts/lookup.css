@@ -1,0 +1,134 @@
+.cc-lookup {
+  width: min(680px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.cc-lookup-head {
+  padding: 18px 22px 12px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-lookup-head h2 {
+  margin: 4px 0;
+  font-size: 20px;
+}
+
+.cc-lookup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 22px;
+  overflow: auto;
+}
+
+.cc-lookup-body .cc-rail-label {
+  margin-top: 0;
+}
+
+.cc-lookup-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-lookup-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.cc-lookup-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-lookup-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  cursor: pointer;
+}
+
+.cc-lookup-result:hover:not(:disabled) {
+  border-color: var(--cc-primary);
+}
+
+.cc-lookup-result:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.cc-lookup-result-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-lookup-result-main > span {
+  font-size: 12px;
+}
+
+.cc-lookup-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--cc-muted);
+}
+
+.cc-lookup-result-action {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cc-primary);
+}
+
+.cc-lookup-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-script {
+  padding: 10px 12px;
+  border: 1px solid var(--cc-warn-border);
+  border-radius: 8px;
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+}
+
+.cc-script p {
+  margin: 4px 0;
+}
+
+.cc-lookup-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 22px;
+  border-top: 1px solid var(--cc-border);
+}
+
+@media (max-width: 620px) {
+  .cc-call-banner-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+

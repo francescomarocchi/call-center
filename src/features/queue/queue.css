@@ -1,0 +1,363 @@
+/* --- work queue (A1) ---------------------------------------------------- */
+
+.cc-queue-head {
+  align-items: center;
+}
+
+.cc-callbacks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.cc-callback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius);
+}
+
+.cc-callback.is-agreed {
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn-border);
+  color: var(--cc-warn-text);
+}
+
+.cc-callback.is-mine {
+  background: var(--cc-info-bg);
+  border-color: var(--cc-info);
+  color: var(--cc-info);
+}
+
+.cc-callback-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-callback-main strong {
+  font-size: 13px;
+}
+
+.cc-callback-sub {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.cc-callback .cc-secondary {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+}
+
+.cc-callback-urgency {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.cc-callback-urgency-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.cc-callback-urgency.is-calm {
+  border-color: var(--cc-ok);
+  background: var(--cc-ok-bg);
+  color: var(--cc-ok);
+}
+
+.cc-callback-urgency.is-soon {
+  border-color: var(--cc-warn-border);
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+}
+
+.cc-callback-urgency.is-urgent,
+.cc-callback-urgency.is-overdue {
+  border-color: var(--cc-danger);
+  background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+}
+
+.cc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 14px;
+}
+
+.cc-filter {
+  appearance: none;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-filter:hover {
+  border-color: var(--cc-primary);
+  color: var(--cc-primary);
+}
+
+.cc-filter.is-active {
+  background: var(--cc-primary);
+  border-color: var(--cc-primary);
+  color: var(--cc-on-primary);
+}
+
+.cc-filter.is-archive {
+  margin-left: auto;
+  border-style: dashed;
+}
+
+.cc-queue-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 20px 0 14px;
+  padding: 5px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-surface);
+}
+
+.cc-queue-tools:focus-within {
+  border-color: var(--cc-primary);
+}
+
+.cc-queue-filters {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.cc-queue-tools .cc-filter {
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+
+.cc-queue-tools .cc-filter:hover {
+  background: var(--cc-input-bg);
+  color: var(--cc-primary);
+}
+
+.cc-queue-tools .cc-filter.is-active {
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+}
+
+.cc-queue-tools .cc-filter.is-archive {
+  margin-left: 0;
+  border-style: none;
+}
+
+.cc-queue-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 240px;
+  min-width: 0;
+  padding: 0 10px;
+  border-left: 1px solid var(--cc-border);
+}
+
+.cc-queue-search-icon {
+  flex: 0 0 auto;
+  color: var(--cc-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.cc-queue-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font-size: 13px;
+}
+
+.cc-queue-search input::placeholder {
+  color: var(--cc-muted);
+}
+
+.cc-queue-toolbar {
+  margin-top: 0;
+}
+
+.cc-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.cc-priority.is-High {
+  color: var(--cc-danger);
+}
+
+.cc-priority.is-Normal {
+  color: var(--cc-warn-text);
+}
+
+.cc-priority.is-Low {
+  color: var(--cc-muted);
+}
+
+.cc-queue-table {
+  min-width: 1100px;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.cc-queue-table th,
+.cc-queue-table td {
+  padding: 10px 8px;
+}
+
+.cc-queue-table th {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.cc-queue-table td small {
+  font-size: 11px;
+}
+
+.cc-queue-client {
+  min-width: 190px;
+}
+
+.cc-queue-client small,
+.cc-queue-claim small,
+.cc-queue-attempts,
+.cc-queue-workshop,
+.cc-queue-due {
+  white-space: nowrap;
+}
+
+.cc-queue-due {
+  text-align: left;
+}
+
+.cc-due-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: default;
+  vertical-align: middle;
+}
+
+.cc-due-indicator svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.cc-due-indicator.is-overdue {
+  background: var(--cc-danger-bg);
+  border-color: color-mix(in srgb, var(--cc-danger) 35%, transparent);
+  color: var(--cc-danger);
+}
+
+.cc-due-indicator.is-soon {
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn-border);
+  color: var(--cc-warn-text);
+}
+
+.cc-due-indicator.is-future,
+.cc-due-indicator.is-muted {
+  background: var(--cc-chip-bg);
+  color: var(--cc-muted);
+}
+
+.cc-due-indicator:focus-visible {
+  outline: 2px solid var(--cc-primary);
+  outline-offset: 2px;
+}
+
+.cc-due-tooltip {
+  position: fixed;
+  z-index: 2000;
+  transform: translate(-50%, -100%);
+  padding: 6px 9px;
+  border: 1px solid var(--cc-border);
+  border-radius: 6px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  box-shadow: var(--cc-card-shadow);
+  font-family: var(--cc-font-ui);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cc-due-tooltip.is-below {
+  transform: translate(-50%, 0);
+}
+
+.cc-queue-lock {
+  min-width: 150px;
+}
+
+.cc-queue-toolbar .cc-field-inline {
+  flex: 1 1 320px;
+  max-width: 560px;
+}
+
+@media (max-width: 720px) {
+  .cc-filter.is-archive {
+    margin-left: 0;
+  }
+
+  .cc-queue-tools {
+    border-radius: 12px;
+  }
+
+  .cc-queue-search {
+    flex-basis: 180px;
+  }
+}
+

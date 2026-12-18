@@ -48,16 +48,16 @@ The API is the only component that talks to 3CX. The browser never sees 3CX cred
 
 # 3. Frontend
 
-Location: `src/engine/`
+Location: `src/app/`, `src/features/`, `src/shared/` (feature-oriented frontend; see `AGENTS.md`).
 
 Main screens:
 
 | Area | Purpose |
 |---|---|
 | **Coda di lavoro** | Cases by queue, filters, search, next-case locking |
-| **Case detail** | Context, claim, vehicle, recent calls, diary, call/wrap-up actions |
+| **Case detail** | Context, structured residence address with geocoding, eligible carbodyshops map/list with driving distance, appointment slot selection, claim, vehicle, recent calls, diary, call/wrap-up actions |
 | **Chiamate** | Call ledger with direction, status, disposition, duration |
-| **Configurazione** | Runtime settings: call window, global max attempts, wrap-up, reminders, refresh timings, company phones |
+| **Configurazione** | Runtime settings: call window, global max attempts, wrap-up, max carbodyshop driving distance, reminders, refresh timings, company phones, carbodyshop CRUD and appointment slots |
 | **Agenda ricontatti** | Callback agenda and reminders |
 | **Prompt case selector** | When an incoming caller has multiple matching cases |
 
@@ -97,6 +97,7 @@ Main areas:
 | `Prompts` | PBX `/api/prompts`, operator prompts, case selector |
 | `Telephony` | 3CX OAuth, Call Control WS, XAPI, routing resolver, queue status, realtime |
 | `Settings` | Runtime `app_settings` and settings API |
+| `Carbodyshops` | Carbodyshop CRUD/slots, insurance links, server-side geocoding/driving routing, case address update, eligible workshop search, appointment staging and transactional booking |
 | `Shared` | EF Core, persistence, seed, realtime connections, limits/defaults |
 
 Important services:
@@ -122,7 +123,10 @@ Main tables:
 | `insurances` | AXA / GENERALI / UNIPOL |
 | `operators` | Operator profile, insurance, pause flag |
 | `operator_extensions` | Current and historical extension per operator |
-| `cases` | Customer, vehicle, claim, status, assignment, outcome, attempt counter |
+| `cases` | Customer, structured residence address + geocoding metadata, vehicle, claim, status, assignment, outcome, attempt counter, staged/confirmed carbodyshop and appointment snapshot |
+| `carbodyshops` | Name, contacts, structured address + lat/lng/geocoding metadata, active flag, notes, `slots` JSON (opening hours + appointment slots) |
+| `carbodyshop_insurances` | Many-to-many link between carbodyshops and insurance companies |
+| `carbodyshop_appointments` | Authoritative appointment reservations created when a channeled case closes; unique case + unique shop/slot interval |
 | `case_notes` | Internal/external diary notes |
 | `case_callbacks` | Agreed/personal callbacks, active and superseded |
 | `call_records` | Local call ledger: direction, status, timings, operator, 3CX ids, disposition |
@@ -133,6 +137,88 @@ Main tables:
 `cases` stores only `AttemptCount`. The maximum is a single global value in
 `app_settings.default_max_attempts`; changing it applies to all cases, including
 existing ones.
+
+### Customer address, carbodyshops and appointments
+
+- Customer address is structured (`street`, `house_number`, `city`, `province`,
+  `postal_code`, `country`) with `latitude`/`longitude` and geocoding metadata
+  (`geocoding_provider`, `geocoding_accuracy`, `geocoding_status`,
+  `geocoding_error`, `geocoded_at_utc`). Legacy `cases.address` free text is kept
+  and updated as a formatted compatibility string; the migration also performs a
+  best-effort split of existing free-text addresses into street/city.
+- The case detail page edits the address inline. Saving geocodes it server-side;
+  if a carbodyshop was already staged, its driving distance/duration is
+  recomputed and the selection is flagged stale when out of range or invalid.
+- Carbodyshops are managed from **Configurazione → Carrozzerie** (open to any
+  authenticated operator for now) with contacts, structured address, linked
+  insurance companies, active flag, notes and `slots` JSON. Addresses are
+  geocoded on create/address change; geocoding failure is saved with metadata and
+  shown in the UI.
+- `slots` JSON schema (validated server-side):
+  ```json
+  {
+    "openingHours": {
+      "monday": { "opensAt": "08:30", "closesAt": "18:00" }
+    },
+    "slots": [
+      {
+        "key": "2026-12-18-0900",
+        "startUtc": "2026-12-18T09:00:00Z",
+        "endUtc": "2026-12-18T10:00:00Z"
+      }
+    ]
+  }
+  ```
+  Slot keys must be unique, `endUtc` after `startUtc`, slots must not overlap and
+  opening hours use `HH:mm`. Past and reserved slots are reported unavailable.
+- Eligible carbodyshops are filtered by the case insurance via
+  `carbodyshop_insurances`, active status, and the configured maximum **driving**
+  distance (`app_settings.workshop_max_distance_km`, default 20, editable in
+  Settings). Driving distance and duration come from a routing provider, never
+  straight-line distance.
+- Case detail shows a Leaflet map using OpenStreetMap tiles only when at least
+  one eligible carbodyshop is in range, fitted to the customer and in-range
+  shops, alongside a table sorted nearest to farthest. If none are in range, the
+  map is hidden and a localized IT/EN message is shown.
+- Selecting a shop opens a modal with its available slots; confirming stages the
+  shop + slot on the case without reserving it. Wrap-up (end of call) submits the
+  closed case and performs the authoritative exclusivity check in a MySQL
+  transaction: `SELECT ... FOR UPDATE` on the carbodyshop row, a locking overlap
+  query on `carbodyshop_appointments`, then insert protected by unique indexes on
+  `case_id` and `(carbodyshop_id, slot_start_utc, slot_end_utc)`. The losing
+  concurrent operator gets HTTP 409 (`code: slot_overlap`) and the case stays
+  open so they can pick another slot. Closed cases reject all further edits.
+- Map/provider configuration (environment variables, mapped in compose):
+  ```text
+  GEOCODING_PROVIDER=Nominatim          # Nominatim or Disabled
+  GEOCODING_BASE_URL=https://nominatim.openstreetmap.org
+  GEOCODING_USER_AGENT=MyCarSafeCallCenter/1.0
+  GEOCODING_EMAIL=
+  GEOCODING_ACCEPT_LANGUAGE=it
+  GEOCODING_TIMEOUT_SECONDS=10
+
+  ROUTING_PROVIDER=Osrm                 # Osrm, OpenRouteService, Demo or Disabled
+  ROUTING_BASE_URL=https://router.project-osrm.org
+  ROUTING_API_KEY=                      # required for OpenRouteService
+  ROUTING_PROFILE=driving               # ORS: driving-car
+  ROUTING_TIMEOUT_SECONDS=10
+  # Demo = opt-in deterministic offline demo routing (road factor 1.3,
+  # average urban speed 35 km/h). Use only for local demos, never production.
+
+  WORKSHOP_MAX_DISTANCE_KM=20           # initial seed value; editable at runtime
+  ```
+  Public Nominatim usage policy requires a meaningful User-Agent and at most one
+  request per second (the provider throttles serialized requests); public OSRM is
+  a demo service with no SLA. Use private/self-hosted instances or an
+  OpenRouteService key for production load. Geocoding/routing failures are
+  handled gracefully: address saves keep metadata with a failed status, routing
+  failures exclude unrouteable shops and surface a warning instead of falling
+  back to straight-line distances.
+- Seed data creates three demo carbodyshops with future slots and insurance
+  links (Torino for AXA/GENERALI/UNIPOL, Milano for AXA/GENERALI, Bologna for
+  AXA/UNIPOL) and demo case addresses with deterministic coordinates so the map
+  works even if external geocoding is unavailable; routing still needs a working
+  routing provider (or set `ROUTING_PROVIDER=Disabled` to see graceful warnings).
 
 ---
 
@@ -199,6 +285,14 @@ Case detail → POST /api/calls/outbound
 
 The device-specific endpoint was essential: the legacy DN `makecall` produced “call transfer failed”.
 
+Registered devices are tried sequentially in priority order: desktop/Windows first,
+then remaining devices such as the Mobile Client. If `makecall` is rejected, or if no
+call leg appears in `ActiveCalls` within the short per-device fallback grace
+(`PBX_OUTBOUND_DEVICE_FALLBACK_MS`, default 3000 ms), the next device is tried. Once
+a real Ringing/Active leg is seen, no further devices are tried. Set
+`PBX_OUTBOUND_DEVICE` to a device id/user-agent substring (for example `Mobile`) to
+prioritize it.
+
 ## Pause
 
 ```text
@@ -245,6 +339,9 @@ PBX_*           3CX host, OAuth, app DN, DID, fallback, timeouts
 PROMPT_*        /api/prompts token, timeouts, options, fallback queue
 WRAP_UP_SECONDS after-call work window
 CDR_INGESTION_* post-call ingest
+GEOCODING_*     Nominatim/OSM geocoding provider (base URL, user agent, timeout)
+ROUTING_*       OSRM / OpenRouteService driving distance + duration provider
+WORKSHOP_MAX_DISTANCE_KM initial max driving distance (runtime setting afterwards)
 AUTH_* / COGNITO_* authentication
 MYSQL_*         database
 SEED_ENABLED    demo data
@@ -346,4 +443,6 @@ The **shared ActiveCalls cache** is implemented: `ActiveCallsMonitor` makes one 
 7. Test pause/resume and note the queue no-agent behavior.
 8. Test a second call while busy → orange notice.
 9. Call volume no longer multiplies `ActiveCalls` requests; watch the CDR interval and the 3CX host resources instead.
+10. Open an AXA case with a Torino address → verify the map/list of eligible carbodyshops, open a shop card/marker, choose a slot, then wrap up as Channeled; the case closes and the slot becomes occupied for another case.
+11. Edit a case address inline and verify geocoding + stale selection warning; in Configurazione → Carrozzerie add/edit a workshop with `slots` JSON and check the max distance setting.
 

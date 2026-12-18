@@ -1,0 +1,143 @@
+/* --- wrap-up dialog (A6 / 2 / 3) ---------------------------------------- */
+
+.cc-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cc-wrapup {
+  width: min(760px, 100%);
+  max-height: min(90vh, 900px);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.cc-wrapup-head {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.cc-wrapup-head h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+
+.cc-wrapup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 22px;
+  overflow: auto;
+}
+
+.cc-wrapup-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.cc-wrapup input,
+.cc-wrapup select,
+.cc-wrapup textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+
+.cc-wrapup textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.cc-wrapup .cc-field {
+  margin-top: 12px;
+}
+
+.cc-wrapup-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cc-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.cc-choice:hover {
+  border-color: var(--cc-primary);
+}
+
+.cc-choice.is-active {
+  border-color: var(--cc-primary);
+  background: var(--cc-info-bg);
+}
+
+.cc-choice input {
+  width: auto;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--cc-primary);
+}
+
+.cc-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cc-choice strong {
+  font-size: 13px;
+}
+
+.cc-choice span span {
+  font-size: 12px;
+  color: var(--cc-muted);
+}
+
+.cc-wrapup-actions {
+  padding: 10px 12px;
+  border: 1px solid var(--cc-warn-border);
+  border-radius: 8px;
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+  font-size: 12px;
+}
+
+.cc-wrapup-actions ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.cc-wrapup-actions li {
+  margin: 3px 0;
+}
+
+@media (max-width: 620px) {
+  .cc-wrapup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+

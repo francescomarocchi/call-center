@@ -1,0 +1,66 @@
+/* --- realtime / telephony ------------------------------------------------ */
+
+.cc-company-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-company-select select {
+  padding: 4px 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-company-select select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cc-telephony {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-muted);
+}
+
+.cc-telephony.is-on {
+  background: var(--cc-ok-bg);
+  color: var(--cc-ok);
+}
+
+.cc-telephony.is-off {
+  background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+}
+
+.cc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+}
+
+.cc-alert-warn {
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+  border: 1px solid var(--cc-warn-border);
+}
+
+.cc-phone-lg {
+  font-size: 18px;
+  color: var(--cc-link);
+}
+
+

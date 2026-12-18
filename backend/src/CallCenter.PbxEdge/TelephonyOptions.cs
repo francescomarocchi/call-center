@@ -22,6 +22,23 @@ public sealed class TelephonyOptions
     /// <summary>Optional extension used when no operator can be resolved.</summary>
     public string FallbackExtension { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Optional case-insensitive substring matched against a registered device's
+    /// id or user agent to prioritize it (for example "Mobile"). Empty keeps the
+    /// default desktop-first order followed by the remaining devices.
+    /// </summary>
+    public string OutboundDevice { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Per-device grace before falling back to the next registered device when
+    /// makecall was accepted but no call leg appears in ActiveCalls. Clamped to
+    /// 0.5–15 seconds; defaults to 3 seconds.
+    /// </summary>
+    public int OutboundDeviceFallbackMs { get; set; } = 3_000;
+
+    public TimeSpan OutboundDeviceFallbackGrace =>
+        TimeSpan.FromMilliseconds(Math.Clamp(OutboundDeviceFallbackMs, 500, 15_000));
+
     public int RequestTimeoutMs { get; set; } = 15_000;
     public int TokenTimeoutMs { get; set; } = 10_000;
     public int ConnectTimeoutMs { get; set; } = 15_000;

@@ -1,4 +1,5 @@
 using CallCenter.Core.Features.Auth.Domain;
+using CallCenter.Core.Features.Carbodyshops.Domain;
 using CallCenter.Core.Features.Insurances.Domain;
 using CallCenter.Core.Features.Shared.Domain;
 
@@ -71,7 +72,25 @@ public sealed class CaseFile
     public DateOnly? BirthDate { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string? Email { get; set; }
+
+    /// <summary>
+    /// Legacy free-text address. Structured fields below are authoritative for
+    /// new edits, while this column keeps formatting compatibility and existing rows.
+    /// </summary>
     public string? Address { get; set; }
+    public string? AddressStreet { get; set; }
+    public string? AddressHouseNumber { get; set; }
+    public string? AddressCity { get; set; }
+    public string? AddressProvince { get; set; }
+    public string? AddressPostalCode { get; set; }
+    public string? AddressCountry { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? GeocodingProvider { get; set; }
+    public string? GeocodingAccuracy { get; set; }
+    public string? GeocodingStatus { get; set; }
+    public string? GeocodingError { get; set; }
+    public DateTime? GeocodedAtUtc { get; set; }
 
     public CaseStatus Status { get; set; } = CaseStatus.New;
     public CasePriority Priority { get; set; } = CasePriority.Normal;
@@ -95,8 +114,13 @@ public sealed class CaseFile
 
     public DateTime? DueAtUtc { get; set; }
 
+    public int? CarbodyshopId { get; set; }
+    public Carbodyshop? Carbodyshop { get; set; }
     public string? WorkshopName { get; set; }
-    public int? WorkshopDistanceKm { get; set; }
+    public string? WorkshopAddress { get; set; }
+    public double? WorkshopDistanceKm { get; set; }
+    public int? WorkshopDurationMinutes { get; set; }
+    public bool WorkshopSelectionStale { get; set; }
 
     /// <summary>Operator currently holding the case (single-worker lock).</summary>
     public int? LockedByOperatorId { get; set; }
@@ -106,6 +130,9 @@ public sealed class CaseFile
     public CaseOutcome? Outcome { get; set; }
     public string? OutcomeSubstate { get; set; }
     public DateTime? AppointmentAtUtc { get; set; }
+    public DateTime? AppointmentStartUtc { get; set; }
+    public DateTime? AppointmentEndUtc { get; set; }
+    public string? AppointmentSlotKey { get; set; }
 
     public int? AssignedOperatorId { get; set; }
     public Operator? AssignedOperator { get; set; }

@@ -1,5 +1,6 @@
 using CallCenter.Core.Features.Auth.Domain;
 using CallCenter.Core.Features.Auth.Infrastructure;
+using CallCenter.Core.Features.Carbodyshops.Domain;
 using CallCenter.Core.Features.Cases;
 using CallCenter.Core.Features.Cases.Domain;
 using CallCenter.Core.Features.Insurances.Domain;
@@ -55,6 +56,51 @@ public sealed class WrapUpCaseTests
         db.AddRange(insurance, op, caseFile);
         await db.SaveChangesAsync();
         return (db, op, caseFile);
+    }
+
+    private static async Task StageAppointmentAsync(CallCenterDbContext db, CaseFile caseFile)
+    {
+        var start = DateTime.UtcNow.AddDays(1).Date.AddHours(10);
+        var end = start.AddHours(1);
+        var shop = new Carbodyshop
+        {
+            Name = "Carrozzeria Test",
+            Street = "Via Test",
+            City = "Torino",
+            Country = "Italia",
+            Latitude = 45.07,
+            Longitude = 7.68,
+            IsActive = true,
+            GeocodingStatus = GeocodingStatuses.Success,
+            SlotsJson = System.Text.Json.JsonSerializer.Serialize(
+                new
+                {
+                    openingHours = new { },
+                    slots = new[]
+                    {
+                        new { key = "slot-1", startUtc = start, endUtc = end },
+                    },
+                }),
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow,
+        };
+        shop.Insurances.Add(new CarbodyshopInsurance
+        {
+            Carbodyshop = shop,
+            InsuranceId = caseFile.InsuranceId,
+        });
+        db.Carbodyshops.Add(shop);
+        await db.SaveChangesAsync();
+
+        caseFile.CarbodyshopId = shop.Id;
+        caseFile.WorkshopName = shop.Name;
+        caseFile.WorkshopDistanceKm = 4;
+        caseFile.WorkshopDurationMinutes = 12;
+        caseFile.AppointmentStartUtc = start;
+        caseFile.AppointmentEndUtc = end;
+        caseFile.AppointmentSlotKey = "slot-1";
+        caseFile.AppointmentAtUtc = start;
+        await db.SaveChangesAsync();
     }
 
     private static WrapUpRequest Request(
@@ -196,9 +242,10 @@ public sealed class WrapUpCaseTests
     }
 
     [Fact]
-    public async Task Channeled_without_claim_number_stays_in_attesa_sinistro()
+    public async Task Channeled_without_claim_number_closes_in_attesa_sinistro()
     {
         var (db, _, caseFile) = await SeedAsync();
+        await StageAppointmentAsync(db, caseFile);
 
         var result = await WrapUpCase.Handle(
             caseFile.Id,
@@ -213,13 +260,17 @@ public sealed class WrapUpCaseTests
         Assert.Equal("Channeled", dto.Outcome);
         Assert.Equal("In attesa sinistro", dto.OutcomeSubstate);
         Assert.Equal("NotOpen", dto.ClaimStatus);
-        Assert.Equal("InProgress", dto.Status);
+        Assert.Equal("Closed", dto.Status);
+        Assert.NotNull(dto.CarbodyshopId);
+        Assert.Equal("slot-1", dto.AppointmentSlotKey);
+        Assert.Single(await db.CarbodyshopAppointments.ToListAsync());
     }
 
     [Fact]
-    public async Task Channeled_with_claim_number_opens_the_claim()
+    public async Task Channeled_with_claim_number_opens_the_claim_and_closes()
     {
         var (db, _, caseFile) = await SeedAsync();
+        await StageAppointmentAsync(db, caseFile);
 
         var result = await WrapUpCase.Handle(
             caseFile.Id,
@@ -234,6 +285,7 @@ public sealed class WrapUpCaseTests
         Assert.Equal("Open", dto.ClaimStatus);
         Assert.Equal("SN-000123", dto.ClaimNumber);
         Assert.Equal("Sinistro aperto", dto.OutcomeSubstate);
+        Assert.Equal("Closed", dto.Status);
     }
 
     [Fact]

@@ -27,12 +27,21 @@ public static class CreateCaseNote
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var caseExists = await db.Cases
-            .AnyAsync(x => x.Id == id && x.InsuranceId == op.InsuranceId, ct);
+        var caseFile = await db.Cases
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == id && x.InsuranceId == op.InsuranceId, ct);
 
-        if (!caseExists)
+        if (caseFile is null)
         {
             return Results.NotFound();
+        }
+
+        if (caseFile.Status == CaseStatus.Closed || caseFile.Outcome is not null)
+        {
+            return Results.Problem(
+                title: "Case is closed",
+                detail: "A closed case cannot be modified.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         var body = request.Body?.Trim();

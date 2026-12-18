@@ -1,0 +1,335 @@
+.cc-shops-card {
+  max-width: none;
+  padding: 16px 20px;
+  box-shadow: none;
+}
+
+.cc-shops-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.cc-shops-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cc-selected-shop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin: 8px 0 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-selected-shop p {
+  margin: 2px 0;
+}
+
+.cc-selected-shop.is-stale {
+  border-color: var(--cc-danger);
+  background: var(--cc-danger-bg);
+}
+
+.cc-no-shops {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  margin-top: 10px;
+  border: 1px dashed var(--cc-border);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-shops-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 14px;
+  margin-top: 12px;
+  align-items: stretch;
+}
+
+.cc-shops-map-wrap {
+  min-width: 0;
+}
+
+.cc-shop-map {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: 360px;
+  min-height: 280px;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--cc-surface-alt);
+}
+
+.cc-shop-map .leaflet-container,
+.cc-shop-map.leaflet-container {
+  font-family: inherit;
+  background: var(--cc-surface-alt);
+}
+
+.cc-map-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.cc-map-marker.is-selected {
+  outline: 3px solid var(--cc-ok);
+  outline-offset: 1px;
+}
+
+.cc-map-marker.is-unavailable {
+  background: var(--cc-muted);
+}
+
+.cc-map-marker-customer {
+  background: var(--cc-info);
+  color: #fff;
+}
+
+.cc-shops-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+}
+
+.cc-shops-table {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.cc-shop-row {
+  cursor: pointer;
+}
+
+.cc-shop-row:focus-visible {
+  outline: 2px solid var(--cc-primary);
+  outline-offset: -2px;
+}
+
+.cc-shop-row.is-selected td {
+  background: var(--cc-ok-bg);
+}
+
+.cc-shop-row.is-unavailable {
+  opacity: 0.75;
+}
+
+.cc-shop-row td:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-shop-row td small {
+  display: block;
+  width: 100%;
+  color: var(--cc-muted);
+}
+
+.cc-shop-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+  font-family: var(--cc-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.cc-shop-summary-card {
+  max-width: none;
+  padding: 14px 18px;
+  box-shadow: none;
+}
+
+.cc-shop-summary-card p {
+  margin: 4px 0;
+}
+
+.cc-shop-modal {
+  width: min(680px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.cc-wrapup-appointment {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-wrapup-appointment p {
+  margin: 3px 0;
+}
+
+.cc-slot-days {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-slot-day h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.cc-slot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cc-slot-button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 110px;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cc-slot-button > span {
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-slot-button:hover:not(:disabled) {
+  border-color: var(--cc-primary);
+}
+
+.cc-slot-button.is-active {
+  border-color: var(--cc-primary);
+  background: var(--cc-info-bg);
+  box-shadow: 0 0 0 2px var(--cc-focus-shadow);
+}
+
+.cc-slot-button.is-unavailable,
+.cc-slot-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  background: var(--cc-chip-bg);
+}
+
+.cc-slot-button small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--cc-muted);
+}
+
+.cc-shop-form {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  background: var(--cc-surface-alt);
+}
+
+.cc-shop-form h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.cc-shop-form .cc-settings-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cc-shop-form .cc-field {
+  margin-top: 8px;
+}
+
+.cc-shop-active {
+  align-self: end;
+  padding-bottom: 8px;
+}
+
+.cc-shop-insurances {
+  margin-top: 12px;
+}
+
+.cc-shop-insurance-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cc-json-editor {
+  width: 100%;
+  min-height: 170px;
+  padding: 9px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font-family: var(--cc-font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  resize: vertical;
+}
+
+.cc-shop-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+@media (max-width: 1050px) {
+  .cc-shops-layout {
+    grid-template-columns: 1fr;
+  }
+  .cc-shop-map {
+    height: 300px;
+  }
+  .cc-shops-table-wrap {
+    max-height: 320px;
+  }
+}
+
+@media (max-width: 800px) {
+  .cc-shop-form .cc-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

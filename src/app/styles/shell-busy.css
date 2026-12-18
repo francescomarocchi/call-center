@@ -1,0 +1,46 @@
+.cc-busy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cc-pause-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-pause-button:hover {
+  border-color: var(--cc-warn-border);
+}
+
+.cc-pause-button.is-paused {
+  border-color: var(--cc-warn-border);
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+}
+
+.cc-secondary:disabled,
+.cc-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cc-actions button:disabled {
+  pointer-events: none;
+}
+

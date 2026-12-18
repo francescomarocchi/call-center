@@ -1,0 +1,108 @@
+:root,
+[data-theme='darcula'] {
+  --cc-bg: #2b2b2b;
+  --cc-surface: #3c3f41;
+  --cc-surface-alt: #323537;
+  --cc-border: #4e5254;
+  --cc-border-soft: #454749;
+  --cc-text: #a9b7c6;
+  --cc-muted: #7f8c98;
+  --cc-primary: #cc7832;
+  --cc-primary-dark: #e08a3c;
+  --cc-on-primary: #1f1f1f;
+  --cc-danger: #ff6b68;
+  --cc-danger-bg: #4a2f2f;
+  --cc-info: #6897bb;
+  --cc-info-bg: #2f3f4f;
+  --cc-ok: #8fbc8f;
+  --cc-ok-bg: #2f3b2c;
+  --cc-warn-bg: #5a3518;
+  --cc-warn-text: #ffc66d;
+  --cc-warn-border: #a8642a;
+  --cc-input-bg: #313335;
+  --cc-chip-bg: #4a4d4f;
+  --cc-chip-text: #a9b7c6;
+  --cc-link: #ffc66d;
+  --cc-call-bg: #26282a;
+  --cc-focus-shadow: rgba(204, 120, 50, 0.25);
+  --cc-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --cc-radius: 10px;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  /* Palette lifted from the Figma process board ("MyVoice Call Center"). */
+  --cc-bg: #f2f6fa;
+  --cc-surface: #ffffff;
+  --cc-surface-alt: #eef4fa;
+  --cc-border: #e3e6ea;
+  --cc-border-soft: #edf1f5;
+  --cc-text: #1f2a37;
+  --cc-muted: #64748b;
+  --cc-primary: #1f4e79;
+  --cc-primary-dark: #163d5f;
+  --cc-on-primary: #ffffff;
+  --cc-danger: #b2342c;
+  --cc-danger-bg: #f9e9e7;
+  --cc-info: #2a6395;
+  --cc-info-bg: #e4eef7;
+  --cc-ok: #2e7d4f;
+  --cc-ok-bg: #e6f2ea;
+  --cc-warn-bg: #fff2d1;
+  --cc-warn-text: #7a5a00;
+  --cc-warn-border: #d6b656;
+  --cc-input-bg: #ffffff;
+  --cc-chip-bg: #eef3f8;
+  --cc-chip-text: #1f4e79;
+  --cc-link: #1f4e79;
+  --cc-call-bg: #1f4e79;
+  --cc-focus-shadow: rgba(31, 78, 121, 0.16);
+  --cc-card-shadow: 0 12px 32px rgba(31, 78, 121, 0.07);
+  --cc-radius: 10px;
+  color-scheme: light;
+}
+
+:root {
+  --cc-font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font-family: var(--cc-font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.cc-mono {
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-input-mono {
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+

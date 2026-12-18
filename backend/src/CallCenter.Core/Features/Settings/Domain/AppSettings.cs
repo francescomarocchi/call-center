@@ -70,6 +70,9 @@ public sealed class AppSettings
     /// <summary>Maximum number of notes shown for a case.</summary>
     public int CaseNotesLimit { get; set; } = AppDefaults.CaseNotesLimit;
 
+    /// <summary>Maximum driving distance (km) allowed between customer and carbodyshop.</summary>
+    public int WorkshopMaxDistanceKm { get; set; } = AppDefaults.WorkshopMaxDistanceKm;
+
     public DateTime UpdatedAtUtc { get; set; }
     public int? UpdatedByOperatorId { get; set; }
 }

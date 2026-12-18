@@ -1,0 +1,41 @@
+.cc-diary-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(82dvh, 820px);
+  overflow: hidden;
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
+}
+
+.cc-diary-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+}
+
+.cc-diary-dialog-notes {
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--cc-border-soft);
+}
+
+.cc-diary-dialog .cc-note-form textarea {
+  min-height: 84px;
+}
+
+@media (max-width: 720px) {
+  .cc-diary-dialog {
+    max-height: 88dvh;
+  }
+
+  .cc-diary-dialog-body {
+    padding: 12px 14px;
+  }
+}
+

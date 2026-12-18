@@ -1,0 +1,31 @@
+/* --- claim opening / callback reminder (A7, A8, A12) ------------------- */
+
+.cc-claim-card {
+  max-width: none;
+  padding: 16px 20px;
+  box-shadow: none;
+}
+
+.cc-claim-card p {
+  margin: 4px 0;
+}
+
+.cc-claim-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.cc-claim-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+}
+

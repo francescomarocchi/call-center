@@ -1,0 +1,21 @@
+/* --- navigation / detail / calls ---------------------------------------- */
+
+.cc-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 24px;
+}
+
+.cc-nav a {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--cc-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.cc-nav a.is-active {
+  background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
+}
+

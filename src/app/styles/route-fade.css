@@ -1,0 +1,47 @@
+/* --- route/page crossfade transition ------------------------------------ */
+
+@keyframes cc-route-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cc-route-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.cc-route-fade {
+  animation: cc-route-fade-in 280ms ease-out both;
+}
+
+.cc-route-fade.is-leaving {
+  animation: cc-route-fade-out 160ms ease-in forwards;
+  pointer-events: none;
+}
+
+/* The case cockpit relies on its direct child filling the remaining viewport
+   height, so the route wrapper must preserve that flex contract exactly. */
+.cc-main-case > .cc-route-fade {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cc-main:not(.cc-main-case) > .cc-route-fade {
+  min-width: 0;
+}
+
+/* Opacity-only crossfade is kept active even when OS reduce-motion is on:
+   it has no translation/scale/vestibular motion and is an explicit product
+   requirement. */
+

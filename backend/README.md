@@ -80,7 +80,7 @@ Realtime/presence transport prep:
   notification connect/disconnect hooks later), never by a browser heartbeat.
 - Frontend runtime config (`public/runtime-config.js`) supports `apiBaseUrl`,
   `authApiBaseUrl`, `realtimeTransport` and `realtimeUrl`.
-- `src/engine/realtime.ts` exposes `registerRealtimeTransport(name, factory)`;
+- `src/app/realtime/realtime.ts` exposes `registerRealtimeTransport(name, factory)`;
   the default `websocket` transport preserves current behavior.
 
 ## Run with Docker Compose (recommended)
@@ -99,7 +99,9 @@ docker compose up --build
 | MySQL | `localhost:3307`, database `callcenter`, user `callcenter` |
 
 Migrations and seed run automatically on startup (`Seed:Enabled=true`).
-The seed creates three insurances, the dev operator and eight cases.
+The seed creates three insurances, the dev operator, demo cases with structured
+addresses/coordinates and three demo carbodyshops with future slots and
+insurance links.
 
 ### Operator scoping
 
@@ -195,6 +197,8 @@ Configuration (environment variables, mapped in `docker-compose.yml`):
 | `PBX_APP_DN` | DN that receives incoming calls; defaults to the client id (`a21`) |
 | `PBX_INCOMING_DID` | only calls to this DID are routed; empty = all |
 | `PBX_FALLBACK_EXTENSION` | optional extension used when no operator resolves |
+| `PBX_OUTBOUND_DEVICE` | optional substring (device id/user agent) to prioritize a registered outbound device |
+| `PBX_OUTBOUND_DEVICE_FALLBACK_MS` | per-device no-leg grace before trying the next registered device (default `3000`, clamped 500–15000) |
 
 **Only one process may connect to 3CX with the same client id**: 3CX invalidates the
 previous token.
@@ -479,6 +483,16 @@ All endpoints require an authenticated principal.
 | POST | `/api/cases/{id}/assignment` | Assign (`operatorId`) or unassign (`null`) |
 | GET | `/api/cases/{id}/notes` | Case notes, newest first, with author and UTC timestamp |
 | POST | `/api/cases/{id}/notes` | Add a case note (`body`, max 2000 characters) |
+| PUT | `/api/cases/{id}/address` | Save structured residence address, geocode it, refresh staged workshop distance/staleness |
+| GET | `/api/cases/{id}/carbodyshops` | Eligible carbodyshops for the case: insurance link, active, within max driving distance, with driving duration and slot availability |
+| PUT | `/api/cases/{id}/carbodyshop-selection` | Stage `{ carbodyshopId, slotKey }` on the case (no reservation until close) |
+| DELETE | `/api/cases/{id}/carbodyshop-selection` | Clear staged workshop/appointment |
+| GET | `/api/carbodyshops` | List carbodyshops with insurance links and slots JSON |
+| GET | `/api/carbodyshops/{id}` | Carbodyshop detail |
+| POST | `/api/carbodyshops` | Create carbodyshop (validates slots JSON, geocodes address) |
+| PUT | `/api/carbodyshops/{id}` | Update carbodyshop (validates slots JSON, geocodes address on change) |
+| DELETE | `/api/carbodyshops/{id}` | Delete carbodyshop; open staged selections are flagged stale |
+| GET | `/api/carbodyshops/{id}/availability` | Current slot availability for a carbodyshop |
 | GET | `/api/telephony/status` | Connector state (`connected`, `appDn`, `lastError`) |
 | GET | `/api/telephony/resolve?phone=…` | Preview the routing decision for a caller |
 | GET | `/api/telephony/queues` | Live PBX queues with their agents + the extension pick list |
@@ -498,6 +512,40 @@ curl -X POST http://localhost:8080/api/cases/1/assignment \
   -H 'Content-Type: application/json' -d '{"operatorId":1}'
 ```
 
+## Customer address, carbodyshops and appointments
+
+- `PUT /api/cases/{id}/address` stores structured residence fields and keeps
+  `cases.address` as formatted legacy compatibility text. The EF migration
+  backfills street/city from existing free-text rows.
+- Geocoding (`IGeocodingProvider`) and driving routing (`IRoutingProvider`) are
+  server-side behind configurable providers (`Geocoding:*`, `Routing:*`):
+  Nominatim geocoding and OSRM or OpenRouteService driving routes. They are
+  mockable through interfaces in tests. Provider failures are recorded as
+  metadata/warnings and never silently replaced with straight-line distance.
+  `Routing:Provider=Demo` is an explicit local-demo-only deterministic offline
+  routing fallback (great-circle × road factor, average urban speed); it is
+  never the default and must not be used in production.
+- `carbodyshops` stores contacts, structured address, lat/lng + geocoding
+  metadata, active flag, notes and a validated `slots` JSON column:
+  `{ "openingHours": { "monday": { "opensAt": "08:30", "closesAt": "18:00" } },
+  "slots": [{ "key": "...", "startUtc": "...", "endUtc": "..." }] }`.
+  `carbodyshop_insurances` is an explicit many-to-many join table.
+- Selecting a workshop + slot during the call only stages it on `cases`
+  (`carbodyshop_id`, appointment start/end/key, snapshot name/address/distance/
+  duration, `workshop_selection_stale`). Wrap-up `DecisionTaken/Channeled`
+  validates the selection (active, linked insurance, slot exists and is in the
+  future, within max distance, not stale), then closes the case and books it.
+- Booking is exclusive on MySQL: a transaction locks the carbodyshop row with
+  `SELECT ... FOR UPDATE`, runs a locking overlap query on
+  `carbodyshop_appointments`, inserts the reservation, and commits with the case
+  close. Unique indexes on `case_id` and `(carbodyshop_id, slot_start_utc,
+  slot_end_utc)` back it up. Losing concurrent callers receive HTTP 409
+  (`code: slot_overlap`) and the case remains open.
+- Closed cases are immutable in the API (address, selection, wrap-up, notes,
+  callbacks, claim number, assignment, open/release all reject with 409).
+- Runtime setting `workshopMaxDistanceKm` (default 20, range 1-500) is editable
+  in Settings; `WORKSHOP_MAX_DISTANCE_KM` seeds the initial value.
+
 ## Data model (slice 1)
 
 - `insurances` — `id`, `code` (AXA/GENERALI/UNIPOL), `name`, `is_active`
@@ -506,7 +554,9 @@ curl -X POST http://localhost:8080/api/cases/1/assignment \
   (current extension = `valid_to_utc IS NULL`; every change is a new row)
 - `cases` — `id`, `external_ref` (unique), `insurance_id`, citizen data
   (`first_name`, `last_name`, `tax_code`, `birth_date`, `phone`, `email`),
-  `status`, `priority`, `assigned_operator_id`
+  structured address/geocoding fields, staged/confirmed carbodyshop + appointment
+  snapshot fields, `status`, `priority`, `assigned_operator_id`
+- `carbodyshops`, `carbodyshop_insurances`, `carbodyshop_appointments` — see above
 - `case_notes` — `case_id`, `author_operator_id`, `body` (max 2000 characters),
   `created_at_utc`
 - `call_records` — direction, status (`Dialing`/`Ringing`/`Active`/`Held`/`Ended`/`Failed`),

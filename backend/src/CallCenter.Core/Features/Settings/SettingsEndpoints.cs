@@ -29,6 +29,7 @@ public sealed record SettingsResponse(
     int CaseSearchMinChars,
     int CaseSearchLimit,
     int CaseNotesLimit,
+    int WorkshopMaxDistanceKm,
     IReadOnlyList<SettingsInsuranceDto> Insurances,
     DateTime UpdatedAtUtc,
     string? UpdatedByName);
@@ -55,7 +56,8 @@ public sealed record UpdateSettingsRequest(
     int? CaseSearchMinChars = null,
     int? CaseSearchLimit = null,
     int? CaseNotesLimit = null,
-    int? WrapUpSeconds = null);
+    int? WrapUpSeconds = null,
+    int? WorkshopMaxDistanceKm = null);
 
 /// <summary>
 /// Runtime application settings. There is no role model yet, so any
@@ -262,6 +264,14 @@ public static class SettingsEndpoints
                 [$"Notes limit must be between {AppLimits.NotesLimitMinimum} and {AppLimits.NotesLimitMaximum}."];
         }
 
+        var workshopMaxDistanceKm =
+            request.WorkshopMaxDistanceKm ?? settings.WorkshopMaxDistanceKm;
+        if (workshopMaxDistanceKm is < AppLimits.WorkshopMaxDistanceKmMinimum or > AppLimits.WorkshopMaxDistanceKmMaximum)
+        {
+            errors["workshopMaxDistanceKm"] =
+                [$"Workshop max distance must be between {AppLimits.WorkshopMaxDistanceKmMinimum} and {AppLimits.WorkshopMaxDistanceKmMaximum} km."];
+        }
+
         var updates = request.Insurances ?? [];
         var insuranceIds = updates.Select(x => x.Id).Distinct().ToList();
         var insurances = await db.Insurances
@@ -313,6 +323,7 @@ public static class SettingsEndpoints
         settings.CaseSearchMinChars = searchMinChars;
         settings.CaseSearchLimit = searchLimit;
         settings.CaseNotesLimit = notesLimit;
+        settings.WorkshopMaxDistanceKm = workshopMaxDistanceKm;
         settings.UpdatedAtUtc = DateTime.UtcNow;
         settings.UpdatedByOperatorId = op.Id;
 
@@ -374,6 +385,7 @@ public static class SettingsEndpoints
             settings?.CaseSearchMinChars ?? AppDefaults.CaseSearchMinChars,
             settings?.CaseSearchLimit ?? AppDefaults.CaseSearchLimit,
             settings?.CaseNotesLimit ?? AppDefaults.CaseNotesLimit,
+            settings?.WorkshopMaxDistanceKm ?? AppDefaults.WorkshopMaxDistanceKm,
             insurances,
             settings?.UpdatedAtUtc ?? DateTime.UtcNow,
             updatedByName);

@@ -1,0 +1,90 @@
+/* --- cockpit shell ----------------------------------------------------- */
+
+@media (max-width: 1360px) {
+  .cc-cockpit {
+    grid-template-columns: 156px minmax(0, 1fr) 220px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .cc-cockpit {
+    grid-template-columns: 156px minmax(0, 1fr);
+  }
+
+  .cc-dock-right {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cc-topbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .cc-session {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cc-cockpit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cc-dock-left {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--cc-border);
+  }
+
+  .cc-dock-left .cc-dock-heading,
+  .cc-dock-route-card {
+    display: none;
+  }
+
+  .cc-dock-nav {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .cc-dock-nav a {
+    white-space: nowrap;
+    padding: 7px 9px;
+  }
+
+  .cc-dock-nav-index {
+    display: none;
+  }
+
+  .cc-bottombar {
+    padding: 5px 10px;
+    gap: 8px;
+  }
+
+  .cc-bottombar-group:last-child {
+    display: none;
+  }
+
+  .cc-main {
+    padding: 16px 14px 28px;
+  }
+
+  .cc-main-case {
+    padding: 8px 12px 0;
+  }
+
+  .cc-dock-center .cc-notice-layer {
+    top: 8px;
+    width: calc(100% - 20px);
+  }
+}
+

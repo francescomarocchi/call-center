@@ -30,6 +30,7 @@ public static class AppDefaults
     public const int CaseSearchMinChars = 2;
     public const int CaseSearchLimit = 20;
     public const int CaseNotesLimit = 500;
+    public const int WorkshopMaxDistanceKm = 20;
 }
 
 /// <summary>Structural limits that are not user policy.</summary>
@@ -68,6 +69,9 @@ public static class AppLimits
 
     public const int NotesLimitMinimum = 1;
     public const int NotesLimitMaximum = 5_000;
+
+    public const int WorkshopMaxDistanceKmMinimum = 1;
+    public const int WorkshopMaxDistanceKmMaximum = 500;
 
     public const int MaxNoteLength = 2_000;
     public const int MaxClaimNumberLength = 64;

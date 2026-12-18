@@ -389,6 +389,206 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                     b.ToTable("call_segments", (string)null);
                 });
 
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.Carbodyshop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("city");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactName")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("contact_name");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("contact_phone");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("country");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime?>("GeocodedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("geocoded_at_utc");
+
+                    b.Property<string>("GeocodingAccuracy")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("geocoding_accuracy");
+
+                    b.Property<string>("GeocodingError")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)")
+                        .HasColumnName("geocoding_error");
+
+                    b.Property<string>("GeocodingProvider")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("geocoding_provider");
+
+                    b.Property<string>("GeocodingStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("geocoding_status");
+
+                    b.Property<string>("HouseNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("house_number");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double")
+                        .HasColumnName("latitude");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("Province")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("province");
+
+                    b.Property<string>("SlotsJson")
+                        .IsRequired()
+                        .HasColumnType("json")
+                        .HasColumnName("slots");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("street");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_carbodyshops");
+
+                    b.HasIndex("Name")
+                        .HasDatabaseName("ix_carbodyshops_name");
+
+                    b.ToTable("carbodyshops", (string)null);
+                });
+
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.CarbodyshopAppointment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("CarbodyshopId")
+                        .HasColumnType("int")
+                        .HasColumnName("carbodyshop_id");
+
+                    b.Property<int>("CaseId")
+                        .HasColumnType("int")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime>("SlotEndUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("slot_end_utc");
+
+                    b.Property<string>("SlotKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("slot_key");
+
+                    b.Property<DateTime>("SlotStartUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("slot_start_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_carbodyshop_appointments");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_carbodyshop_appointments_case_id");
+
+                    b.HasIndex("CarbodyshopId", "SlotEndUtc", "SlotStartUtc")
+                        .HasDatabaseName("ix_carbodyshop_appointments_carbodyshop_id_slot_end_utc_slot_st");
+
+                    b.HasIndex("CarbodyshopId", "SlotStartUtc", "SlotEndUtc")
+                        .IsUnique()
+                        .HasDatabaseName("ix_carbodyshop_appointments_carbodyshop_id_slot_start_utc_slot_");
+
+                    b.ToTable("carbodyshop_appointments", (string)null);
+                });
+
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.CarbodyshopInsurance", b =>
+                {
+                    b.Property<int>("CarbodyshopId")
+                        .HasColumnType("int")
+                        .HasColumnName("carbodyshop_id");
+
+                    b.Property<int>("InsuranceId")
+                        .HasColumnType("int")
+                        .HasColumnName("insurance_id");
+
+                    b.HasKey("CarbodyshopId", "InsuranceId")
+                        .HasName("pk_carbodyshop_insurances");
+
+                    b.HasIndex("InsuranceId")
+                        .HasDatabaseName("ix_carbodyshop_insurances_insurance_id");
+
+                    b.ToTable("carbodyshop_insurances", (string)null);
+                });
+
             modelBuilder.Entity("CallCenter.Core.Features.Cases.Domain.CaseCallback", b =>
                 {
                     b.Property<long>("Id")
@@ -476,9 +676,52 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(256)")
                         .HasColumnName("address");
 
+                    b.Property<string>("AddressCity")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("address_city");
+
+                    b.Property<string>("AddressCountry")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("address_country");
+
+                    b.Property<string>("AddressHouseNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("address_house_number");
+
+                    b.Property<string>("AddressPostalCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("address_postal_code");
+
+                    b.Property<string>("AddressProvince")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("address_province");
+
+                    b.Property<string>("AddressStreet")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("address_street");
+
                     b.Property<DateTime?>("AppointmentAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("appointment_at_utc");
+
+                    b.Property<DateTime?>("AppointmentEndUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("appointment_end_utc");
+
+                    b.Property<string>("AppointmentSlotKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("appointment_slot_key");
+
+                    b.Property<DateTime?>("AppointmentStartUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("appointment_start_utc");
 
                     b.Property<int?>("AssignedOperatorId")
                         .HasColumnType("int")
@@ -491,6 +734,10 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date")
                         .HasColumnName("birth_date");
+
+                    b.Property<int?>("CarbodyshopId")
+                        .HasColumnType("int")
+                        .HasColumnName("carbodyshop_id");
 
                     b.Property<int>("ClaimLevel")
                         .ValueGeneratedOnAdd()
@@ -540,6 +787,30 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(128)")
                         .HasColumnName("first_name");
 
+                    b.Property<DateTime?>("GeocodedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("geocoded_at_utc");
+
+                    b.Property<string>("GeocodingAccuracy")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("geocoding_accuracy");
+
+                    b.Property<string>("GeocodingError")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)")
+                        .HasColumnName("geocoding_error");
+
+                    b.Property<string>("GeocodingProvider")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("geocoding_provider");
+
+                    b.Property<string>("GeocodingStatus")
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)")
+                        .HasColumnName("geocoding_status");
+
                     b.Property<int>("InsuranceId")
                         .HasColumnType("int")
                         .HasColumnName("insurance_id");
@@ -550,6 +821,10 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(128)")
                         .HasColumnName("last_name");
 
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double")
+                        .HasColumnName("latitude");
+
                     b.Property<DateTime?>("LockedAtUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("locked_at_utc");
@@ -557,6 +832,10 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Property<int?>("LockedByOperatorId")
                         .HasColumnType("int")
                         .HasColumnName("locked_by_operator_id");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double")
+                        .HasColumnName("longitude");
 
                     b.Property<string>("Outcome")
                         .HasMaxLength(24)
@@ -608,20 +887,38 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("updated_at_utc");
 
-                    b.Property<int?>("WorkshopDistanceKm")
-                        .HasColumnType("int")
+                    b.Property<string>("WorkshopAddress")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .HasColumnName("workshop_address");
+
+                    b.Property<double?>("WorkshopDistanceKm")
+                        .HasColumnType("double")
                         .HasColumnName("workshop_distance_km");
+
+                    b.Property<int?>("WorkshopDurationMinutes")
+                        .HasColumnType("int")
+                        .HasColumnName("workshop_duration_minutes");
 
                     b.Property<string>("WorkshopName")
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasColumnName("workshop_name");
 
+                    b.Property<bool>("WorkshopSelectionStale")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("workshop_selection_stale");
+
                     b.HasKey("Id")
                         .HasName("pk_cases");
 
                     b.HasIndex("AssignedOperatorId")
                         .HasDatabaseName("ix_cases_assigned_operator_id");
+
+                    b.HasIndex("CarbodyshopId")
+                        .HasDatabaseName("ix_cases_carbodyshop_id");
 
                     b.HasIndex("DueAtUtc")
                         .HasDatabaseName("ix_cases_due_at_utc");
@@ -851,6 +1148,12 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasColumnName("updated_by_operator_id");
 
+                    b.Property<int>("WorkshopMaxDistanceKm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(20)
+                        .HasColumnName("workshop_max_distance_km");
+
                     b.Property<int>("WrapUpSeconds")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -954,6 +1257,48 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                     b.Navigation("CallRecord");
                 });
 
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.CarbodyshopAppointment", b =>
+                {
+                    b.HasOne("CallCenter.Core.Features.Carbodyshops.Domain.Carbodyshop", "Carbodyshop")
+                        .WithMany("Appointments")
+                        .HasForeignKey("CarbodyshopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_carbodyshop_appointments_carbodyshops_carbodyshop_id");
+
+                    b.HasOne("CallCenter.Core.Features.Cases.Domain.CaseFile", "Case")
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_carbodyshop_appointments_cases_case_id");
+
+                    b.Navigation("Carbodyshop");
+
+                    b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.CarbodyshopInsurance", b =>
+                {
+                    b.HasOne("CallCenter.Core.Features.Carbodyshops.Domain.Carbodyshop", "Carbodyshop")
+                        .WithMany("Insurances")
+                        .HasForeignKey("CarbodyshopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_carbodyshop_insurances_carbodyshops_carbodyshop_id");
+
+                    b.HasOne("CallCenter.Core.Features.Insurances.Domain.Insurance", "Insurance")
+                        .WithMany()
+                        .HasForeignKey("InsuranceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_carbodyshop_insurances_insurances_insurance_id");
+
+                    b.Navigation("Carbodyshop");
+
+                    b.Navigation("Insurance");
+                });
+
             modelBuilder.Entity("CallCenter.Core.Features.Cases.Domain.CaseCallback", b =>
                 {
                     b.HasOne("CallCenter.Core.Features.Calls.Domain.CallRecord", "Call")
@@ -998,6 +1343,12 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_cases_operators_assigned_operator_id");
 
+                    b.HasOne("CallCenter.Core.Features.Carbodyshops.Domain.Carbodyshop", "Carbodyshop")
+                        .WithMany()
+                        .HasForeignKey("CarbodyshopId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_cases_carbodyshops_carbodyshop_id");
+
                     b.HasOne("CallCenter.Core.Features.Insurances.Domain.Insurance", "Insurance")
                         .WithMany("Cases")
                         .HasForeignKey("InsuranceId")
@@ -1012,6 +1363,8 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_cases_operators_locked_by_operator_id");
 
                     b.Navigation("AssignedOperator");
+
+                    b.Navigation("Carbodyshop");
 
                     b.Navigation("Insurance");
 
@@ -1047,6 +1400,13 @@ namespace CallCenter.Core.Features.Shared.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CallCenter.Core.Features.Calls.Domain.CallRecord", b =>
                 {
                     b.Navigation("Segments");
+                });
+
+            modelBuilder.Entity("CallCenter.Core.Features.Carbodyshops.Domain.Carbodyshop", b =>
+                {
+                    b.Navigation("Appointments");
+
+                    b.Navigation("Insurances");
                 });
 
             modelBuilder.Entity("CallCenter.Core.Features.Cases.Domain.CaseFile", b =>

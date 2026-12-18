@@ -1,0 +1,449 @@
+/* --- composed two-column case cockpit ----------------------------------- */
+
+.cc-case-page .cc-case-layout {
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.cc-case-page .cc-rail-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  padding-right: 0;
+}
+
+.cc-case-page .cc-rail-left .cc-context-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 12px;
+}
+
+.cc-case-page .cc-rail-left .cc-activity-card {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+}
+
+.cc-case-page .cc-context-card h2,
+.cc-case-page .cc-activity-card h2 {
+  margin: 0;
+}
+
+.cc-case-page .cc-context-client {
+  margin-bottom: 0;
+}
+
+.cc-case-page .cc-context-claim {
+  margin-bottom: 0;
+}
+
+.cc-case-page .cc-context-recent .cc-rail-label {
+  margin-top: 0;
+}
+
+.cc-case-page .cc-context-documents {
+  margin-top: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--cc-border-soft);
+}
+
+.cc-case-page .cc-context-documents .cc-rail-label {
+  margin-top: 0;
+}
+
+.cc-case-page .cc-context-recent .cc-history-line {
+  margin: 2px 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.3;
+  font-size: 11.5px;
+}
+
+.cc-case-page .cc-context-recent .cc-history-line small {
+  display: block;
+  margin: 0 0 0 14px;
+  font-size: 10px;
+  color: var(--cc-muted);
+}
+
+.cc-case-page .cc-activity-card > p {
+  margin: 0;
+  font-size: 11px;
+}
+
+.cc-case-page .cc-plate-sm {
+  height: 22px;
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.cc-case-page .cc-plate-sm .cc-plate-band {
+  width: 17px;
+  flex-basis: 17px;
+}
+
+.cc-case-page .cc-plate-sm .cc-plate-number {
+  padding: 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.cc-case-workspace {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.cc-workspace-top {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 10px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.cc-workspace-top .cc-action-card,
+.cc-workspace-top .cc-summary-card {
+  min-height: 86px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: none;
+}
+
+.cc-workspace-top .cc-action-stack {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.cc-workspace-top .cc-action-card .cc-call-button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 42px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.cc-workspace-top .cc-action-card .cc-wrapup-button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cc-workspace-top .cc-summary-card .cc-rail-label {
+  margin: 0 0 4px;
+}
+
+.cc-workspace-top .cc-summary-card > p:not(.cc-rail-label) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cc-workspace-middle {
+  flex: 0 0 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-workspace-middle .cc-shops-compact {
+  padding: 10px 12px;
+}
+
+.cc-workspace-middle .cc-shops-compact .cc-shops-head {
+  align-items: center;
+}
+
+.cc-workspace-middle .cc-shops-compact .cc-shops-head .cc-secondary {
+  font-size: 12px;
+  padding: 6px 11px;
+}
+
+.cc-workspace-middle .cc-shop-summary-card,
+.cc-workspace-middle .cc-recall-card,
+.cc-workspace-middle .cc-claim-card {
+  padding: 10px 12px;
+}
+
+.cc-case-page .cc-workspace-diary {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  padding-right: 0;
+}
+
+.cc-case-page .cc-workspace-diary .cc-diary {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  padding: 10px 12px;
+}
+
+.cc-case-page .cc-workspace-diary .cc-diary-notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.cc-case-page .cc-workspace-diary .cc-diary-notes.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.cc-case-page .cc-workspace-diary .cc-diary-notes.is-empty > p {
+  margin: 0;
+  max-width: 280px;
+}
+
+.cc-case-page .cc-workspace-diary .cc-diary-actions {
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--cc-border-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .cc-workspace-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Keep the left context card fitting short desktop viewports without scrolling. */
+.cc-case-page .cc-rail-left .cc-context-card {
+  padding: 10px 12px;
+}
+
+.cc-case-page .cc-context-card dl {
+  grid-template-columns: 96px minmax(0, 1fr);
+  row-gap: 3px;
+}
+
+.cc-case-page .cc-context-card dt {
+  white-space: nowrap;
+}
+
+.cc-case-page .cc-context-recent .cc-history-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
+.cc-case-page .cc-context-recent .cc-history-line small {
+  display: inline;
+  margin: 0;
+  font-size: 10px;
+  color: var(--cc-muted);
+}
+
+.cc-case-page .cc-activity-card {
+  padding: 7px 12px;
+}
+
+.cc-case-page .cc-activity-card h2 {
+  margin-bottom: 3px;
+}
+
+.cc-case-page .cc-activity-card .cc-recent-list {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.cc-address-meta {
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.cc-address-geo {
+  font-size: 10.5px;
+}
+
+.cc-address-coords {
+  font-size: 9.5px;
+}
+
+.cc-address-edit {
+  font-size: 10.5px;
+}
+
+.cc-case-page .cc-activity-card {
+  padding: 6px 12px;
+}
+
+.cc-case-page .cc-activity-card h2 {
+  margin-bottom: 2px;
+}
+
+.cc-case-page .cc-activity-card .cc-recent-list {
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+/* 125% zoom on 1366x768 yields a ~1093x614 CSS viewport: keep the composed
+   two-column case cockpit and two-column carbodyshop dialog instead of the
+   legacy <=1100px single-column fallbacks. Short columns scroll internally. */
+@media (max-width: 1100px) {
+  .cc-main-case {
+    overflow: hidden;
+  }
+
+  .cc-case-page .cc-case-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .cc-case-page .cc-rail-left {
+    overflow: hidden;
+  }
+
+  .cc-shops-dialog-body {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    overflow: hidden;
+  }
+
+  .cc-shops-dialog-main {
+    min-height: 0;
+  }
+
+  .cc-shops-dialog-side {
+    min-height: 0;
+  }
+}
+
+/* Prevent the narrow left dock at zoomed desktop widths from showing a
+   horizontal scrollbar because of long nav labels. */
+@media (max-width: 1360px) {
+  .cc-dock {
+    overflow-x: hidden;
+  }
+
+  .cc-dock-nav a {
+    gap: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+/* Denser context rows so the left tile fits comfortably, including at 125% zoom. */
+.cc-case-page .cc-context-card dl {
+  row-gap: 2px;
+}
+
+.cc-case-page .cc-context-card dt {
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.cc-case-page .cc-context-card dd {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.cc-case-page .cc-context-documents {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.cc-case-page .cc-context-documents .cc-rail-label,
+.cc-case-page .cc-context-documents p {
+  margin: 0;
+}
+
+.cc-address-value {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+@media (max-height: 700px) {
+  /* At very short CSS viewports (e.g. 1366x768 @125% = 1093x614) the
+     secondary activity tile yields the left rail to the full context card. */
+  .cc-case-page .cc-activity-card {
+    display: none;
+  }
+
+  .cc-case-page .cc-rail-left .cc-context-card {
+    padding: 8px 12px;
+  }
+
+  .cc-case-page .cc-address-coords {
+    display: none;
+  }
+
+  .cc-case-page .cc-address-meta {
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cc-case-page .cc-address-edit {
+    font-size: 10px;
+  }
+
+  .cc-case-page .cc-context-card dl {
+    row-gap: 1px;
+  }
+
+  .cc-case-page .cc-context-card dt {
+    font-size: 10px;
+  }
+
+  .cc-case-page .cc-context-card dd {
+    font-size: 12px;
+  }
+
+  .cc-case-page .cc-context-recent .cc-history-line {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .cc-case-page .cc-context-recent .cc-history-line small {
+    font-size: 9.5px;
+  }
+
+  .cc-case-page .cc-context-documents {
+    padding-top: 5px;
+  }
+
+  .cc-case-page .cc-context-client {
+    gap: 1px;
+  }
+}
+

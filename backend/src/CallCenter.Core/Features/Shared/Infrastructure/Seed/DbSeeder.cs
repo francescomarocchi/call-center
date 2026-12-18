@@ -1,4 +1,6 @@
+using System.Text.Json;
 using CallCenter.Core.Features.Auth.Domain;
+using CallCenter.Core.Features.Carbodyshops.Domain;
 using CallCenter.Core.Features.Cases.Domain;
 using CallCenter.Core.Features.Insurances.Domain;
 using CallCenter.Core.Features.Settings.Domain;
@@ -63,6 +65,8 @@ public static class DbSeeder
                 CaseSearchMinChars = AppDefaults.CaseSearchMinChars,
                 CaseSearchLimit = AppDefaults.CaseSearchLimit,
                 CaseNotesLimit = AppDefaults.CaseNotesLimit,
+                WorkshopMaxDistanceKm = configuration.GetValue(
+                    "Workshop:MaxDistanceKm", AppDefaults.WorkshopMaxDistanceKm),
                 UpdatedAtUtc = DateTime.UtcNow,
             });
             await db.SaveChangesAsync();
@@ -71,6 +75,8 @@ public static class DbSeeder
         var axa = await db.Insurances.SingleAsync(x => x.Code == "AXA");
         var generali = await db.Insurances.SingleAsync(x => x.Code == "GENERALI");
         var unipol = await db.Insurances.SingleAsync(x => x.Code == "UNIPOL");
+
+        await SeedCarbodyshopsAsync(db, axa, generali, unipol);
 
         var devSub = configuration["Auth:DevUser:Sub"] ?? "dev-operator";
         var devOperator = await db.Operators
@@ -123,20 +129,20 @@ public static class DbSeeder
             await db.SaveChangesAsync();
         }
 
-        var demoAddresses = new Dictionary<string, string>
+        var demoAddresses = new Dictionary<string, DemoAddress>
         {
-            ["AXA-2026-0101"] = "Via Esempio 1, Torino",
-            ["AXA-2026-0102"] = "Via Roma 12, Milano",
-            ["AXA-2026-0103"] = "Corso Francia 40, Torino",
-            ["AXA-2026-0104"] = "Via Prova 8, Milano",
-            ["AXA-2026-0105"] = "Via Garibaldi 5, Bologna",
-            ["AXA-2026-0106"] = "Via Dante 22, Firenze",
-            ["AXA-2026-0107"] = "Via Verdi 3, Napoli",
-            ["AXA-2026-0108"] = "Via Manzoni 9, Roma",
-            ["GEN-2026-0201"] = "Piazza Duomo 1, Milano",
-            ["GEN-2026-0202"] = "Via Po 18, Torino",
-            ["UNI-2026-0301"] = "Via Toledo 100, Napoli",
-            ["UNI-2026-0302"] = "Via Etnea 4, Catania",
+            ["AXA-2026-0101"] = new("Via Esempio", "1", "Torino", "TO", "10121", 45.0703, 7.6869),
+            ["AXA-2026-0102"] = new("Via Roma", "12", "Milano", "MI", "20121", 45.4642, 9.1900),
+            ["AXA-2026-0103"] = new("Corso Francia", "40", "Torino", "TO", "10138", 45.0740, 7.6350),
+            ["AXA-2026-0104"] = new("Via Prova", "8", "Milano", "MI", "20122", 45.4620, 9.1950),
+            ["AXA-2026-0105"] = new("Via Garibaldi", "5", "Bologna", "BO", "40121", 44.4949, 11.3426),
+            ["AXA-2026-0106"] = new("Via Dante", "22", "Firenze", "FI", "50122", 43.7696, 11.2558),
+            ["AXA-2026-0107"] = new("Via Verdi", "3", "Napoli", "NA", "80134", 40.8518, 14.2681),
+            ["AXA-2026-0108"] = new("Via Manzoni", "9", "Roma", "RM", "00185", 41.9028, 12.4964),
+            ["GEN-2026-0201"] = new("Piazza Duomo", "1", "Milano", "MI", "20122", 45.4642, 9.1900),
+            ["GEN-2026-0202"] = new("Via Po", "18", "Torino", "TO", "10123", 45.0667, 7.6900),
+            ["UNI-2026-0301"] = new("Via Toledo", "100", "Napoli", "NA", "80134", 40.8437, 14.2494),
+            ["UNI-2026-0302"] = new("Via Etnea", "4", "Catania", "CT", "95124", 37.5079, 15.0830),
         };
 
         // Idempotent: adds the wireframe demo cases even when older seed rows
@@ -266,14 +272,14 @@ public static class DbSeeder
                 if (item.ExternalRef is not null &&
                     demoAddresses.TryGetValue(item.ExternalRef, out var address))
                 {
-                    item.Address = address;
+                    ApplyDemoAddress(item, address, now);
                 }
             }
 
             db.Cases.AddRange(cases);
         }
 
-        // Backfill addresses for demo rows created before this field existed.
+        // Backfill legacy/demo rows created before structured addresses existed.
         var withoutAddress = await db.Cases
             .Where(x => x.Address == null)
             .ToListAsync();
@@ -282,12 +288,196 @@ public static class DbSeeder
             if (item.ExternalRef is not null &&
                 demoAddresses.TryGetValue(item.ExternalRef, out var address))
             {
-                item.Address = address;
+                ApplyDemoAddress(item, address, DateTime.UtcNow);
+            }
+        }
+
+        // Existing demo rows migrated from free-text addresses get structured
+        // fields and deterministic seed coordinates (useful for offline demos).
+        var withoutStructured = await db.Cases
+            .Where(x => x.GeocodingStatus == null && x.ExternalRef != null)
+            .ToListAsync();
+        foreach (var item in withoutStructured)
+        {
+            if (item.ExternalRef is not null &&
+                demoAddresses.TryGetValue(item.ExternalRef, out var address))
+            {
+                ApplyDemoAddress(item, address, DateTime.UtcNow);
             }
         }
 
         await db.SaveChangesAsync();
     }
+
+    private static void ApplyDemoAddress(CaseFile item, DemoAddress address, DateTime now)
+    {
+        item.AddressStreet = address.Street;
+        item.AddressHouseNumber = address.HouseNumber;
+        item.AddressCity = address.City;
+        item.AddressProvince = address.Province;
+        item.AddressPostalCode = address.PostalCode;
+        item.AddressCountry = "Italia";
+        item.Address = new PostalAddress(
+            address.Street,
+            address.HouseNumber,
+            address.City,
+            address.Province,
+            address.PostalCode,
+            "Italia").Format();
+        item.Latitude = address.Latitude;
+        item.Longitude = address.Longitude;
+        item.GeocodingProvider = "Seed";
+        item.GeocodingAccuracy = "Approximate";
+        item.GeocodingStatus = GeocodingStatuses.Success;
+        item.GeocodingError = null;
+        item.GeocodedAtUtc = now;
+    }
+
+    private static async Task SeedCarbodyshopsAsync(
+        CallCenterDbContext db,
+        Insurance axa,
+        Insurance generali,
+        Insurance unipol)
+    {
+        if (await db.Carbodyshops.AnyAsync())
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var slotsJson = BuildDemoSlotsJson(now);
+
+        var torino = new Carbodyshop
+        {
+            Name = "Carrozzeria Carsafe Torino",
+            ContactName = "Luca Bianco",
+            ContactPhone = "+390111234567",
+            ContactEmail = "torino@carsafe.example",
+            Street = "Via Prova",
+            HouseNumber = "10",
+            City = "Torino",
+            Province = "TO",
+            PostalCode = "10121",
+            Country = "Italia",
+            Latitude = 45.0710,
+            Longitude = 7.6860,
+            GeocodingProvider = "Seed",
+            GeocodingAccuracy = "Approximate",
+            GeocodingStatus = GeocodingStatuses.Success,
+            GeocodedAtUtc = now,
+            IsActive = true,
+            Notes = "Officina demo con appuntamenti disponibili.",
+            SlotsJson = slotsJson,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+        torino.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = torino, Insurance = axa, InsuranceId = axa.Id });
+        torino.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = torino, Insurance = generali, InsuranceId = generali.Id });
+        torino.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = torino, Insurance = unipol, InsuranceId = unipol.Id });
+
+        var milano = new Carbodyshop
+        {
+            Name = "Carrozzeria Demo Milano",
+            ContactName = "Elena Verdi",
+            ContactPhone = "+390211234567",
+            ContactEmail = "milano@carsafe.example",
+            Street = "Via Roma",
+            HouseNumber = "20",
+            City = "Milano",
+            Province = "MI",
+            PostalCode = "20121",
+            Country = "Italia",
+            Latitude = 45.4642,
+            Longitude = 9.1900,
+            GeocodingProvider = "Seed",
+            GeocodingAccuracy = "Approximate",
+            GeocodingStatus = GeocodingStatuses.Success,
+            GeocodedAtUtc = now,
+            IsActive = true,
+            Notes = "Officina demo Milano.",
+            SlotsJson = slotsJson,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+        milano.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = milano, Insurance = axa, InsuranceId = axa.Id });
+        milano.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = milano, Insurance = generali, InsuranceId = generali.Id });
+
+        var bologna = new Carbodyshop
+        {
+            Name = "Carrozzeria Demo Bologna",
+            ContactName = "Marco Neri",
+            ContactPhone = "+390511234567",
+            ContactEmail = "bologna@carsafe.example",
+            Street = "Via Garibaldi",
+            HouseNumber = "10",
+            City = "Bologna",
+            Province = "BO",
+            PostalCode = "40121",
+            Country = "Italia",
+            Latitude = 44.4949,
+            Longitude = 11.3426,
+            GeocodingProvider = "Seed",
+            GeocodingAccuracy = "Approximate",
+            GeocodingStatus = GeocodingStatuses.Success,
+            GeocodedAtUtc = now,
+            IsActive = true,
+            Notes = "Officina demo Bologna.",
+            SlotsJson = slotsJson,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+        bologna.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = bologna, Insurance = axa, InsuranceId = axa.Id });
+        bologna.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = bologna, Insurance = unipol, InsuranceId = unipol.Id });
+
+        db.Carbodyshops.AddRange(torino, milano, bologna);
+        await db.SaveChangesAsync();
+    }
+
+    private static string BuildDemoSlotsJson(DateTime now)
+    {
+        var day = now.Date;
+        var slots = new List<CarbodyshopSlotDefinition>();
+        foreach (var offset in new[] { 1, 2, 3 })
+        {
+            var date = day.AddDays(offset);
+            foreach (var hour in new[] { 9, 11, 15 })
+            {
+                var start = DateTime.SpecifyKind(date.AddHours(hour), DateTimeKind.Utc);
+                var end = start.AddHours(1);
+                slots.Add(new CarbodyshopSlotDefinition
+                {
+                    Key = $"{start:yyyy-MM-dd}-{hour:00}00",
+                    StartUtc = start,
+                    EndUtc = end,
+                });
+            }
+        }
+
+        var document = new CarbodyshopSlotsDocument
+        {
+            OpeningHours = new Dictionary<string, CarbodyshopOpeningHours>
+            {
+                ["monday"] = new() { OpensAt = "08:30", ClosesAt = "18:00" },
+                ["tuesday"] = new() { OpensAt = "08:30", ClosesAt = "18:00" },
+                ["wednesday"] = new() { OpensAt = "08:30", ClosesAt = "18:00" },
+                ["thursday"] = new() { OpensAt = "08:30", ClosesAt = "18:00" },
+                ["friday"] = new() { OpensAt = "08:30", ClosesAt = "18:00" },
+                ["saturday"] = new() { OpensAt = "09:00", ClosesAt = "12:00" },
+            },
+            Slots = slots,
+        };
+
+        return JsonSerializer.Serialize(document, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    }
+
+    private sealed record DemoAddress(
+        string Street,
+        string HouseNumber,
+        string City,
+        string Province,
+        string PostalCode,
+        double Latitude,
+        double Longitude);
 
     private static CaseFile NewCase(
         string externalRef,

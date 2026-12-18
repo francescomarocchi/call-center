@@ -1,0 +1,113 @@
+/* --- cockpit quick actions (bottom bar) -------------------------------- */
+
+.cc-bottombar-actions {
+  gap: 8px;
+}
+
+.cc-cockpit-action-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cc-cockpit-action-slot:empty {
+  display: none;
+}
+
+.cc-cockpit-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cc-cockpit-action:hover {
+  border-color: var(--cc-primary);
+  color: var(--cc-primary);
+}
+
+.cc-cockpit-action svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.cc-cockpit-action.is-empty {
+  color: var(--cc-muted);
+}
+
+.cc-cockpit-action.is-calm {
+  background: var(--cc-ok-bg);
+  border-color: var(--cc-ok);
+  color: var(--cc-ok);
+}
+
+.cc-cockpit-action.is-soon {
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn-border);
+  color: var(--cc-warn-text);
+}
+
+.cc-cockpit-action.is-urgent,
+.cc-cockpit-action.is-overdue {
+  background: var(--cc-danger-bg);
+  border-color: var(--cc-danger);
+  color: var(--cc-danger);
+}
+
+.cc-cockpit-action.is-overdue {
+  animation: cc-agenda-shake 3s ease-in-out infinite;
+}
+
+.cc-cockpit-action-badge,
+.cc-cockpit-action-alert {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cc-cockpit-action-badge {
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+  font-family: var(--cc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-cockpit-action-alert {
+  background: var(--cc-danger);
+  color: #fff;
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .cc-bottombar {
+    flex-wrap: wrap;
+  }
+
+  .cc-cockpit-action-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-cockpit-action.is-overdue {
+    animation: none;
+  }
+}
+

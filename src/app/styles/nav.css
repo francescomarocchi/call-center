@@ -1,0 +1,120 @@
+/* --- collapsible workspace navigation ----------------------------------- */
+
+.cc-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 2px 0 8px;
+}
+
+.cc-dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-dock-toggle:hover {
+  background: var(--cc-surface-alt);
+  border-color: var(--cc-border-soft);
+  color: var(--cc-text);
+}
+
+.cc-dock-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+
+.cc-dock-nav-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cc-dock-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cc-cockpit.is-nav-collapsed {
+  grid-template-columns: 48px minmax(0, 1fr) 244px;
+}
+
+.cc-dock-left.is-collapsed {
+  padding: 10px 6px;
+  gap: 10px;
+}
+
+.cc-dock-left.is-collapsed .cc-dock-head {
+  justify-content: center;
+  padding: 0;
+}
+
+.cc-dock-left.is-collapsed .cc-dock-heading {
+  display: none;
+}
+
+.cc-dock-left.is-collapsed .cc-dock-nav {
+  gap: 6px;
+}
+
+.cc-dock-left.is-collapsed .cc-dock-nav a {
+  justify-content: center;
+  gap: 0;
+  padding: 9px 0;
+}
+
+.cc-dock-left.is-collapsed .cc-dock-nav-label {
+  display: none;
+}
+
+@media (max-width: 1360px) {
+  .cc-cockpit.is-nav-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr) 220px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .cc-cockpit.is-nav-collapsed {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .cc-cockpit.is-nav-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-dock-head {
+    padding: 0;
+  }
+
+  .cc-dock-left.is-collapsed {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 10px;
+  }
+
+  .cc-dock-left.is-collapsed .cc-dock-nav {
+    flex-direction: row;
+  }
+
+  .cc-dock-left.is-collapsed .cc-dock-nav a {
+    padding: 7px 9px;
+  }
+}
+

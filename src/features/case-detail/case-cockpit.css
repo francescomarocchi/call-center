@@ -1,0 +1,166 @@
+/* --- compact case cockpit + large carbodyshops dialog ------------------- */
+
+.cc-case-page {
+  padding-bottom: 8px;
+  overflow: hidden;
+}
+
+.cc-case-page .cc-detail-head {
+  flex: 0 0 auto;
+}
+
+.cc-case-page .cc-detail-head h1 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+
+.cc-case-page .cc-case-layout {
+  margin: 8px 0;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.cc-case-page .cc-rail,
+.cc-case-page .cc-case-center {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.cc-case-page .cc-rail {
+  gap: 10px;
+}
+
+.cc-case-page .cc-rail-card {
+  padding: 10px 12px;
+}
+
+.cc-case-page .cc-rail-card h2 {
+  margin-bottom: 6px;
+}
+
+.cc-case-page .cc-context-client {
+  margin-bottom: 6px;
+}
+
+.cc-case-page .cc-context-client strong {
+  font-size: 15px;
+}
+
+.cc-case-page .cc-context-claim {
+  margin-bottom: 8px;
+}
+
+.cc-case-page .cc-context-card dl {
+  row-gap: 3px;
+}
+
+.cc-case-page .cc-context-card dd {
+  font-size: 13px;
+}
+
+.cc-case-page .cc-rail-label {
+  margin: 6px 0 3px;
+}
+
+.cc-case-page .cc-context-documents {
+  margin-top: 8px;
+}
+
+.cc-case-page .cc-activity-card {
+  padding: 10px 12px;
+}
+
+.cc-case-page .cc-diary {
+  gap: 6px;
+}
+
+.cc-case-page .cc-case-center {
+  gap: 10px;
+}
+
+.cc-case-page .cc-action-card {
+  padding: 10px 14px;
+}
+
+.cc-case-page .cc-action-stack {
+  gap: 8px;
+  max-width: none;
+}
+
+.cc-case-page .cc-action-card .cc-call-button {
+  min-height: 46px;
+  font-size: 18px;
+}
+
+.cc-case-page .cc-action-card .cc-wrapup-button {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.cc-case-page .cc-summary-card {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+}
+
+.cc-case-page .cc-summary-card > p:not(.cc-rail-label) {
+  font-size: 13px;
+}
+
+.cc-case-page .cc-claim-card,
+.cc-case-page .cc-recall-card {
+  padding: 10px 14px;
+}
+
+.cc-case-page .cc-recall-note {
+  padding: 6px 8px;
+}
+
+.cc-case-page .cc-shops-compact {
+  padding: 10px 14px;
+}
+
+.cc-shops-compact .cc-shops-head {
+  align-items: center;
+  margin-bottom: 2px;
+  gap: 8px;
+}
+
+.cc-shops-compact .cc-shops-head h2 {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cc-muted);
+}
+
+.cc-shops-compact .cc-selected-shop {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-shops-compact .cc-selected-shop p {
+  margin: 1px 0;
+  font-size: 13px;
+}
+
+.cc-shops-compact .cc-selected-shop .cc-link {
+  white-space: nowrap;
+}
+
+.cc-shops-compact > p {
+  margin: 2px 0 0;
+}
+
+.cc-shops-compact .cc-alert {
+  margin-top: 6px;
+}
+
+.cc-shop-summary-card {
+  padding: 10px 14px;
+}
+

@@ -40,7 +40,7 @@ public sealed class OutboundCallService(
     ILogger<OutboundCallService> logger) : IOutboundCallService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan NoLegGrace = TimeSpan.FromSeconds(45);
+    private const int MakeCallTimeoutSeconds = 60;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(30);
 
     public async Task<OutboundCallStartResult> StartAsync(
@@ -76,21 +76,49 @@ public sealed class OutboundCallService(
             }
         }
 
+        var attempts = new List<OutboundDevice?>();
+        var acceptedAttempt = -1;
+
         try
         {
             // 3CX's legacy "/callcontrol/{dn}/makecall" can return
             // "call transfer failed" after ringing the operator. The
             // device-specific endpoint is the reliable form, and doing it
             // over HTTP lets us inspect 3CX's actual response.
-            const int makeCallTimeoutSeconds = 60;
-            var device = await ResolveOutboundDeviceAsync(request.Extension, recordId, ct);
-            await SendMakeCallAsync(
-                request.Extension,
-                device?.Id,
-                request.Phone,
-                recordId,
-                makeCallTimeoutSeconds,
-                ct);
+            var devices = await ResolveOutboundDevicesAsync(request.Extension, recordId, ct);
+            if (devices.Count > 0)
+            {
+                attempts.AddRange(devices.Select(device => (OutboundDevice?)device));
+            }
+            else
+            {
+                // Preserve the legacy DN fallback when 3CX returns no device list.
+                attempts.Add(null);
+            }
+
+            Exception? lastMakeCallError = null;
+            for (var attempt = 0; attempt < attempts.Count; attempt++)
+            {
+                lastMakeCallError = await TrySendMakeCallAsync(
+                    request.Extension,
+                    attempts[attempt],
+                    request.Phone,
+                    recordId,
+                    attempt + 1,
+                    attempts.Count,
+                    ct);
+                if (lastMakeCallError is null)
+                {
+                    acceptedAttempt = attempt;
+                    break;
+                }
+            }
+
+            if (acceptedAttempt < 0)
+            {
+                throw lastMakeCallError
+                    ?? new ThreeCxException("No registered device accepted the outbound call.");
+            }
         }
         catch (Exception ex)
         {
@@ -126,6 +154,8 @@ public sealed class OutboundCallService(
                 request.OperatorId,
                 request.Extension,
                 request.Phone,
+                attempts,
+                acceptedAttempt,
                 CancellationToken.None),
             CancellationToken.None);
         return new OutboundCallStartResult(
@@ -142,6 +172,8 @@ public sealed class OutboundCallService(
         int operatorId,
         string extension,
         string phone,
+        IReadOnlyList<OutboundDevice?> attempts,
+        int acceptedAttempt,
         CancellationToken appStopping)
     {
         using var lease = activeCalls.Subscribe();
@@ -149,12 +181,47 @@ public sealed class OutboundCallService(
         timeout.CancelAfter(MaxDuration);
 
         var runTask = connection.RunAsync(_ => ValueTask.CompletedTask, timeout.Token);
+        var fallbackGrace = options.Value.OutboundDeviceFallbackGrace;
         var seenLegs = false;
         var answeredAt = (DateTime?)null;
         var lastStatus = CallLifecycle.Dialing;
-        var noLegSince = DateTime.UtcNow;
+        var attemptIndex = acceptedAttempt;
+        var attemptStartedAt = DateTime.UtcNow;
         long? callId = null;
         var failed = false;
+        var failureReason = "Call did not connect.";
+
+        async Task<bool> TryFallbackAsync()
+        {
+            logger.LogWarning(
+                "Outbound {RecordId}: no call leg appeared for device attempt {Attempt}/{Total} via {Device} within {GraceMs} ms (device likely declined or unreachable).",
+                recordId,
+                attemptIndex + 1,
+                attempts.Count,
+                DescribeDevice(attempts[attemptIndex]),
+                (int)fallbackGrace.TotalMilliseconds);
+
+            var nextAttempt = await TryNextDeviceAsync(
+                extension,
+                phone,
+                recordId,
+                attempts,
+                attemptIndex,
+                timeout.Token);
+            if (nextAttempt >= attempts.Count)
+            {
+                logger.LogWarning(
+                    "Outbound {RecordId}: all {Total} device attempt(s) exhausted with no call leg; failing call.",
+                    recordId,
+                    attempts.Count);
+                failureReason = "No call leg appeared after trying all registered devices.";
+                return false;
+            }
+
+            attemptIndex = nextAttempt;
+            attemptStartedAt = DateTime.UtcNow;
+            return true;
+        }
 
         try
         {
@@ -179,7 +246,16 @@ public sealed class OutboundCallService(
                             break;
                         }
 
-                        if (DateTime.UtcNow - noLegSince > NoLegGrace)
+                        if (!ShouldFallbackToNextDevice(
+                                seenLegs,
+                                attemptStartedAt,
+                                DateTime.UtcNow,
+                                fallbackGrace))
+                        {
+                            continue;
+                        }
+
+                        if (!await TryFallbackAsync())
                         {
                             failed = true;
                             break;
@@ -188,7 +264,18 @@ public sealed class OutboundCallService(
                         continue;
                     }
 
-                    seenLegs = true;
+                    if (!seenLegs)
+                    {
+                        seenLegs = true;
+                        logger.LogInformation(
+                            "Outbound {RecordId}: call leg detected on device attempt {Attempt}/{Total} via {Device} (status {RawStatus}); stopping device fallback.",
+                            recordId,
+                            attemptIndex + 1,
+                            attempts.Count,
+                            DescribeDevice(attempts[attemptIndex]),
+                            activeMatch.Status ?? "?");
+                    }
+
                     callId ??= activeMatch.Id;
 
                     var activeStatus = MapActiveStatus(activeMatch.Status);
@@ -249,7 +336,16 @@ public sealed class OutboundCallService(
                         break;
                     }
 
-                    if (DateTime.UtcNow - noLegSince > NoLegGrace)
+                    if (!ShouldFallbackToNextDevice(
+                            seenLegs,
+                            attemptStartedAt,
+                            DateTime.UtcNow,
+                            fallbackGrace))
+                    {
+                        continue;
+                    }
+
+                    if (!await TryFallbackAsync())
                     {
                         failed = true;
                         break;
@@ -258,7 +354,17 @@ public sealed class OutboundCallService(
                     continue;
                 }
 
-                seenLegs = true;
+                if (!seenLegs)
+                {
+                    seenLegs = true;
+                    logger.LogInformation(
+                        "Outbound {RecordId}: call leg detected on device attempt {Attempt}/{Total} via {Device} (Call Control); stopping device fallback.",
+                        recordId,
+                        attemptIndex + 1,
+                        attempts.Count,
+                        DescribeDevice(attempts[attemptIndex]));
+                }
+
                 callId ??= participants.Select(x => x.CallId).FirstOrDefault(x => x.HasValue);
 
                 var status = MapStatus(participants);
@@ -311,7 +417,7 @@ public sealed class OutboundCallService(
                 endedAt,
                 duration,
                 callId,
-                failed ? "Call did not connect." : null,
+                failed ? failureReason : null,
                 CancellationToken.None);
 
             await realtime.SendToOperatorAsync(
@@ -349,7 +455,7 @@ public sealed class OutboundCallService(
         }
     }
 
-    private async Task<OutboundDevice?> ResolveOutboundDeviceAsync(
+    private async Task<List<OutboundDevice>> ResolveOutboundDevicesAsync(
         string extension,
         long recordId,
         CancellationToken ct)
@@ -374,59 +480,31 @@ public sealed class OutboundCallService(
                     extension,
                     (int)response.StatusCode,
                     body.Length > 300 ? body[..300] : body);
-                return null;
+                return [];
             }
 
             using var document = JsonDocument.Parse(body);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("value", out var value))
-            {
-                root = value;
-            }
-
-            if (root.ValueKind != JsonValueKind.Array)
-            {
-                return null;
-            }
-
-            var devices = new List<OutboundDevice>();
-            foreach (var device in root.EnumerateArray())
-            {
-                if (device.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                if (device.TryGetProperty("device_id", out var idElement)
-                    && idElement.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrWhiteSpace(idElement.GetString()))
-                {
-                    devices.Add(new OutboundDevice(
-                        idElement.GetString()!,
-                        ReadString(device, "user_agent")));
-                }
-            }
+            var devices = ParseOutboundDevices(document.RootElement);
+            var preferred = options.Value.OutboundDevice;
+            var ordered = OrderOutboundDevices(devices, preferred);
 
             logger.LogInformation(
-                "Outbound {RecordId}: {Count} device(s) on {Extension}: {Devices}",
+                "Outbound {RecordId}: {Count} device(s) on {Extension} in priority order: {Devices}",
                 recordId,
-                devices.Count,
+                ordered.Count,
                 extension,
-                string.Join("; ", devices.Select(x => $"{x.Id} ({x.UserAgent ?? "?"})")));
+                string.Join("; ", ordered.Select(DescribeDevice)));
 
-            var selected = devices.FirstOrDefault(IsDesktopDevice)
-                ?? devices.FirstOrDefault();
-            if (selected is not null)
+            if (!string.IsNullOrWhiteSpace(preferred)
+                && !ordered.Any(device => MatchesDevice(device, preferred.Trim())))
             {
-                logger.LogInformation(
-                    "Outbound {RecordId}: selected device {DeviceId} ({UserAgent}).",
+                logger.LogWarning(
+                    "Outbound {RecordId}: configured OutboundDevice preference '{Preference}' matched no registered device; using default priority order.",
                     recordId,
-                    selected.Id,
-                    selected.UserAgent ?? "?");
+                    preferred);
             }
 
-            return selected;
+            return ordered;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -435,9 +513,76 @@ public sealed class OutboundCallService(
                 "Outbound {RecordId}: could not read devices for {Extension}.",
                 recordId,
                 extension);
-            return null;
+            return [];
         }
     }
+
+    internal static List<OutboundDevice> ParseOutboundDevices(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("value", out var value))
+        {
+            root = value;
+        }
+
+        var devices = new List<OutboundDevice>();
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return devices;
+        }
+
+        foreach (var device in root.EnumerateArray())
+        {
+            if (device.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (device.TryGetProperty("device_id", out var idElement)
+                && idElement.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(idElement.GetString()))
+            {
+                devices.Add(new OutboundDevice(
+                    idElement.GetString()!,
+                    ReadString(device, "user_agent")));
+            }
+        }
+
+        return devices;
+    }
+
+    internal static List<OutboundDevice> OrderOutboundDevices(
+        IReadOnlyList<OutboundDevice> devices,
+        string? preferredSubstring)
+    {
+        if (devices.Count == 0)
+        {
+            return [];
+        }
+
+        var preference = preferredSubstring?.Trim();
+        if (!string.IsNullOrWhiteSpace(preference))
+        {
+            var preferred = devices
+                .Where(device => MatchesDevice(device, preference))
+                .ToList();
+            if (preferred.Count > 0)
+            {
+                var rest = devices
+                    .Where(device => !preferred.Contains(device))
+                    .OrderByDescending(IsDesktopDevice)
+                    .ToList();
+                return preferred.Concat(rest).ToList();
+            }
+        }
+
+        return devices.OrderByDescending(IsDesktopDevice).ToList();
+    }
+
+    private static bool MatchesDevice(OutboundDevice device, string preference) =>
+        device.Id.Contains(preference, StringComparison.OrdinalIgnoreCase)
+        || (!string.IsNullOrWhiteSpace(device.UserAgent)
+            && device.UserAgent.Contains(preference, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsDesktopDevice(OutboundDevice device)
     {
@@ -464,17 +609,99 @@ public sealed class OutboundCallService(
             || userAgent.Contains("3CXPhone", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static string DescribeDevice(OutboundDevice? device) =>
+        device is null
+            ? "legacy DN"
+            : $"{device.Id} ({device.UserAgent ?? "unknown"})";
+
+    private async Task<Exception?> TrySendMakeCallAsync(
+        string extension,
+        OutboundDevice? device,
+        string destination,
+        long recordId,
+        int attemptNumber,
+        int totalAttempts,
+        CancellationToken ct)
+    {
+        try
+        {
+            await SendMakeCallAsync(
+                extension,
+                device,
+                destination,
+                recordId,
+                MakeCallTimeoutSeconds,
+                attemptNumber,
+                totalAttempts,
+                ct);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Outbound {RecordId}: makecall attempt {Attempt}/{Total} via {Device} was rejected: {Error}.",
+                recordId,
+                attemptNumber,
+                totalAttempts,
+                DescribeDevice(device),
+                ErrorText(ex));
+            return ex;
+        }
+    }
+
+    private async Task<int> TryNextDeviceAsync(
+        string extension,
+        string phone,
+        long recordId,
+        IReadOnlyList<OutboundDevice?> attempts,
+        int currentAttemptIndex,
+        CancellationToken ct)
+    {
+        for (var next = currentAttemptIndex + 1; next < attempts.Count; next++)
+        {
+            logger.LogInformation(
+                "Outbound {RecordId}: trying next registered device attempt {Attempt}/{Total} via {Device}.",
+                recordId,
+                next + 1,
+                attempts.Count,
+                DescribeDevice(attempts[next]));
+
+            var error = await TrySendMakeCallAsync(
+                extension,
+                attempts[next],
+                phone,
+                recordId,
+                next + 1,
+                attempts.Count,
+                ct);
+            if (error is null)
+            {
+                return next;
+            }
+        }
+
+        return attempts.Count;
+    }
+
     private async Task SendMakeCallAsync(
         string extension,
-        string? deviceId,
+        OutboundDevice? device,
         string destination,
         long recordId,
         int timeoutSeconds,
+        int attemptNumber,
+        int totalAttempts,
         CancellationToken ct)
     {
         var token = await tokens.GetAsync(forceRefresh: false, ct);
         using var client = httpClientFactory.CreateClient("threecx");
 
+        var deviceId = device?.Id;
         var path = deviceId is null
             ? $"https://{options.Value.NormalizedHost}/callcontrol/{Uri.EscapeDataString(extension)}/makecall"
             : $"https://{options.Value.NormalizedHost}/callcontrol/{Uri.EscapeDataString(extension)}/devices/{Uri.EscapeDataString(deviceId)}/makecall";
@@ -504,10 +731,12 @@ public sealed class OutboundCallService(
         }
 
         logger.LogInformation(
-            "Outbound {RecordId}: makecall accepted from {Extension} via {Target} to {Phone} ({Status}): {Body}",
+            "Outbound {RecordId}: makecall attempt {Attempt}/{Total} accepted from {Extension} via {Device} to {Phone} ({Status}): {Body}",
             recordId,
+            attemptNumber,
+            totalAttempts,
             extension,
-            deviceId ?? "legacy DN",
+            DescribeDevice(device),
             destination,
             (int)response.StatusCode,
             body.Length > 300 ? body[..300] : body);
@@ -581,6 +810,13 @@ public sealed class OutboundCallService(
         return result;
     }
 
+    internal static bool ShouldFallbackToNextDevice(
+        bool seenLegs,
+        DateTime attemptStartedAt,
+        DateTime now,
+        TimeSpan fallbackGrace) =>
+        !seenLegs && now - attemptStartedAt > fallbackGrace;
+
     internal static CallLifecycle MapActiveStatus(string? status) =>
         status?.ToLowerInvariant() switch
         {
@@ -641,5 +877,5 @@ public sealed class OutboundCallService(
 
     internal sealed record OutboundParticipant(int? Id, long? CallId, string? Status);
 
-    private sealed record OutboundDevice(string Id, string? UserAgent);
+    internal sealed record OutboundDevice(string Id, string? UserAgent);
 }

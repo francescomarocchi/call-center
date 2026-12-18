@@ -1,10 +1,14 @@
 using CallCenter.Core.Features.Auth.Infrastructure;
 using CallCenter.Core.Features.Calls.Domain;
+using CallCenter.Core.Features.Carbodyshops;
+using CallCenter.Core.Features.Carbodyshops.Domain;
+using CallCenter.Core.Features.Carbodyshops.Infrastructure;
 using CallCenter.Core.Features.Cases.Domain;
 using CallCenter.Core.Features.Shared.Domain;
 using CallCenter.Core.Features.Shared.Infrastructure.Persistence;
 using CallCenter.Core.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CallCenter.Core.Features.Cases;
 
@@ -27,6 +31,8 @@ public sealed record WrapUpRequest(
 /// - Non raggiunto: open, ToCallBack, optional personal callback, attempt++;
 ///   at the last attempt it becomes Non canalizzato automatically.
 /// - Decisione presa: Canalizzato / Non canalizzato / Non canalizzabile.
+/// Channeled closes the case with the staged carbodyshop + appointment slot;
+/// appointment exclusivity is checked and reserved in a DB transaction.
 /// </summary>
 public static class WrapUpCase
 {
@@ -134,6 +140,14 @@ public static class WrapUpCase
                 [$"Substate cannot exceed {AppLimits.MaxSubstateLength} characters."];
         }
 
+        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var maxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts;
+        var maxDistanceKm =
+            settings?.WorkshopMaxDistanceKm ?? AppDefaults.WorkshopMaxDistanceKm;
+
+        NormalizedSlot? selectedSlot = null;
+        Carbodyshop? selectedShop = null;
+
         switch (summary)
         {
             case CallSummary.CallbackAgreed:
@@ -182,6 +196,76 @@ public static class WrapUpCase
                 {
                     errors["callbackAtUtc"] = ["A decision cannot also schedule a callback."];
                 }
+
+                if (outcome == CaseOutcome.Channeled)
+                {
+                    if (entity.CarbodyshopId is null ||
+                        entity.AppointmentStartUtc is null ||
+                        entity.AppointmentEndUtc is null ||
+                        string.IsNullOrWhiteSpace(entity.AppointmentSlotKey))
+                    {
+                        errors["carbodyshop"] =
+                            ["Select a carbodyshop and an appointment slot before closing the case."];
+                    }
+                    else if (entity.WorkshopSelectionStale)
+                    {
+                        errors["appointmentSlot"] =
+                            ["The selected carbodyshop or slot is no longer valid. Select it again."];
+                    }
+                    else
+                    {
+                        selectedShop = await db.Carbodyshops
+                            .Include(x => x.Insurances)
+                            .SingleOrDefaultAsync(x => x.Id == entity.CarbodyshopId.Value, ct);
+
+                        if (selectedShop is null || !selectedShop.IsActive)
+                        {
+                            errors["carbodyshop"] =
+                                ["The selected carbodyshop no longer exists or is inactive."];
+                        }
+                        else if (selectedShop.Insurances.All(x => x.InsuranceId != entity.InsuranceId))
+                        {
+                            errors["carbodyshop"] =
+                                ["The selected carbodyshop no longer works with this insurance company."];
+                        }
+                        else if (!CarbodyshopSlots.TryParse(
+                                     selectedShop.SlotsJson,
+                                     out var slotsDefinition,
+                                     out _) ||
+                                 slotsDefinition is null)
+                        {
+                            errors["appointmentSlot"] =
+                                ["The selected carbodyshop has no valid appointment slots."];
+                        }
+                        else
+                        {
+                            var stagedStart = CarbodyshopSlots.NormalizeUtc(entity.AppointmentStartUtc.Value);
+                            var stagedEnd = CarbodyshopSlots.NormalizeUtc(entity.AppointmentEndUtc.Value);
+                            selectedSlot = slotsDefinition.Slots.FirstOrDefault(
+                                x =>
+                                    x.Key == entity.AppointmentSlotKey &&
+                                    x.StartUtc == stagedStart &&
+                                    x.EndUtc == stagedEnd);
+
+                            if (selectedSlot is null)
+                            {
+                                errors["appointmentSlot"] =
+                                    ["The selected appointment slot is no longer available. Choose another slot."];
+                            }
+                            else if (selectedSlot.StartUtc <= now)
+                            {
+                                errors["appointmentSlot"] =
+                                    ["The selected appointment slot is in the past. Choose another slot."];
+                            }
+                            else if (entity.WorkshopDistanceKm is null ||
+                                     entity.WorkshopDistanceKm > maxDistanceKm)
+                            {
+                                errors["carbodyshop"] =
+                                    [$"The selected carbodyshop is outside the {maxDistanceKm} km limit."];
+                            }
+                        }
+                    }
+                }
                 break;
         }
 
@@ -204,100 +288,172 @@ public static class WrapUpCase
             .OrderByDescending(x => x.StartedAtUtc)
             .FirstOrDefaultAsync(ct);
 
-        if (call is not null)
+        var bookingChanneled = summary == CallSummary.DecisionTaken && outcome == CaseOutcome.Channeled;
+        IDbContextTransaction? transaction = null;
+        if (db.Database.IsRelational())
         {
-            call.Summary = summary;
-            call.SummaryReason = reason;
-            call.SummaryNote = note;
+            transaction = await db.Database.BeginTransactionAsync(ct);
         }
-        else
+
+        try
         {
-            var reasonText = reason is not null ? $" · {ReasonLabels[reason.Value]}" : string.Empty;
-            var body = $"Riepilogo chiamata: {SummaryLabels[summary]}{reasonText}";
-            if (!string.IsNullOrWhiteSpace(note))
+            if (bookingChanneled)
             {
-                body += $". {note}";
+                var booked = await AppointmentBooking.TryBookAsync(
+                    db,
+                    entity.CarbodyshopId!.Value,
+                    entity.Id,
+                    entity.AppointmentSlotKey!,
+                    entity.AppointmentStartUtc!.Value,
+                    entity.AppointmentEndUtc!.Value,
+                    now,
+                    ct);
+
+                if (!booked)
+                {
+                    if (transaction is not null)
+                    {
+                        await transaction.RollbackAsync(ct);
+                    }
+                    return SlotConflict();
+                }
             }
 
-            db.CaseNotes.Add(new CaseNote
+            if (call is not null)
             {
-                CaseId = id,
-                AuthorOperatorId = op.Id,
-                Body = body,
-                Visibility = CaseNoteVisibility.Internal,
-                CreatedAtUtc = now,
-            });
-        }
-
-        var settings = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-        var maxAttempts = settings?.DefaultMaxAttempts ?? AppDefaults.MaxAttempts;
-
-        entity.AttemptCount = Math.Min(entity.AttemptCount + 1, maxAttempts);
-        entity.UpdatedAtUtc = now;
-
-        // Every wrap-up replaces whatever callback was previously active. The
-        // old row is kept as history instead of being overwritten.
-        await SupersedeActiveCallbacksAsync(db, id, now, ct);
-
-        switch (summary)
-        {
-            case CallSummary.CallbackAgreed:
-                entity.State = CaseState.ToCallBack;
-                AddCallback(db, id, call, op.Id, CallbackKind.Agreed, callbackAt!.Value, callbackNote, now);
-                entity.Outcome = null;
-                break;
-
-            case CallSummary.NotReached:
-                entity.State = CaseState.ToCallBack;
-
-                // "Dopo l'ultimo tentativo il sistema imposta l'esito a Non canalizzato".
-                if (entity.AttemptCount >= maxAttempts)
+                call.Summary = summary;
+                call.SummaryReason = reason;
+                call.SummaryNote = note;
+            }
+            else
+            {
+                var reasonText = reason is not null ? $" · {ReasonLabels[reason.Value]}" : string.Empty;
+                var body = $"Riepilogo chiamata: {SummaryLabels[summary]}{reasonText}";
+                if (!string.IsNullOrWhiteSpace(note))
                 {
-                    entity.State = CaseState.NotChanneled;
-                    entity.Outcome = CaseOutcome.NotChanneled;
-                    entity.OutcomeSubstate = "Tentativi esauriti";
-                    entity.Status = CaseStatus.Closed;
+                    body += $". {note}";
                 }
-                else if (callbackAt is not null)
-                {
-                    AddCallback(db, id, call, op.Id, CallbackKind.Mine, callbackAt.Value, callbackNote, now);
-                }
-                break;
 
-            case CallSummary.DecisionTaken:
-                entity.Outcome = outcome;
-                entity.OutcomeSubstate = outcome == CaseOutcome.Channeled
-                    ? (entity.ClaimStatus == ClaimStatus.Open ? "Sinistro aperto" : "In attesa sinistro")
-                    : substate;
-
-                if (outcome == CaseOutcome.Channeled)
+                db.CaseNotes.Add(new CaseNote
                 {
-                    entity.State = CaseState.Channeled;
-                    entity.AppointmentAtUtc = appointmentAt;
-                    if (!string.IsNullOrWhiteSpace(claimNumber))
+                    CaseId = id,
+                    AuthorOperatorId = op.Id,
+                    Body = body,
+                    Visibility = CaseNoteVisibility.Internal,
+                    CreatedAtUtc = now,
+                });
+            }
+
+            entity.AttemptCount = Math.Min(entity.AttemptCount + 1, maxAttempts);
+            entity.UpdatedAtUtc = now;
+
+            // Every wrap-up replaces whatever callback was previously active. The
+            // old row is kept as history instead of being overwritten.
+            await SupersedeActiveCallbacksAsync(db, id, now, ct);
+
+            switch (summary)
+            {
+                case CallSummary.CallbackAgreed:
+                    entity.State = CaseState.ToCallBack;
+                    AddCallback(db, id, call, op.Id, CallbackKind.Agreed, callbackAt!.Value, callbackNote, now);
+                    entity.Outcome = null;
+                    break;
+
+                case CallSummary.NotReached:
+                    entity.State = CaseState.ToCallBack;
+
+                    // "Dopo l'ultimo tentativo il sistema imposta l'esito a Non canalizzato".
+                    if (entity.AttemptCount >= maxAttempts)
                     {
-                        entity.ClaimNumber = claimNumber;
-                        entity.ClaimStatus = ClaimStatus.Open;
-                        entity.OutcomeSubstate = "Sinistro aperto";
+                        entity.State = CaseState.NotChanneled;
+                        entity.Outcome = CaseOutcome.NotChanneled;
+                        entity.OutcomeSubstate = "Tentativi esauriti";
+                        entity.Status = CaseStatus.Closed;
+                        ClearStagedSelection(entity);
                     }
-                    // The case stays open until MyCarSafe completes, but the
-                    // operator no longer holds the call-center lock.
-                    entity.Status = CaseStatus.InProgress;
-                }
-                else
-                {
-                    entity.State = outcome == CaseOutcome.NotChanneled
-                        ? CaseState.NotChanneled
-                        : CaseState.NotChannelable;
-                    entity.Status = CaseStatus.Closed;
-                }
-                break;
+                    else if (callbackAt is not null)
+                    {
+                        AddCallback(db, id, call, op.Id, CallbackKind.Mine, callbackAt.Value, callbackNote, now);
+                    }
+                    break;
+
+                case CallSummary.DecisionTaken:
+                    entity.Outcome = outcome;
+                    entity.OutcomeSubstate = outcome == CaseOutcome.Channeled
+                        ? (entity.ClaimStatus == ClaimStatus.Open ? "Sinistro aperto" : "In attesa sinistro")
+                        : substate;
+
+                    if (outcome == CaseOutcome.Channeled)
+                    {
+                        entity.State = CaseState.Channeled;
+                        entity.AppointmentAtUtc = selectedSlot!.StartUtc;
+                        entity.AppointmentStartUtc = selectedSlot.StartUtc;
+                        entity.AppointmentEndUtc = selectedSlot.EndUtc;
+                        entity.AppointmentSlotKey = selectedSlot.Key;
+                        if (!string.IsNullOrWhiteSpace(claimNumber))
+                        {
+                            entity.ClaimNumber = claimNumber;
+                            entity.ClaimStatus = ClaimStatus.Open;
+                            entity.OutcomeSubstate = "Sinistro aperto";
+                        }
+                        // The selected appointment means the case is closed and can
+                        // flow to the carbodyshop. Closed cases are immutable.
+                        entity.Status = CaseStatus.Closed;
+                    }
+                    else
+                    {
+                        entity.State = outcome == CaseOutcome.NotChanneled
+                            ? CaseState.NotChanneled
+                            : CaseState.NotChannelable;
+                        entity.Status = CaseStatus.Closed;
+                        ClearStagedSelection(entity);
+                    }
+                    break;
+            }
+
+            entity.LockedByOperatorId = null;
+            entity.LockedAtUtc = null;
+
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+        }
+        catch (AppointmentSlotConflictException)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+            }
+            return SlotConflict();
+        }
+        catch (DbUpdateException ex) when (bookingChanneled && IsDuplicateKey(ex))
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+            }
+            DetachPendingAppointments(db);
+            await db.Entry(entity).ReloadAsync(ct);
+            return SlotConflict();
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(ct);
+            }
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
         }
 
-        entity.LockedByOperatorId = null;
-        entity.LockedAtUtc = null;
-
-        await db.SaveChangesAsync(ct);
         await workState.EndWrapUpAsync(op.Id, ct);
 
         var dto = await db.Cases
@@ -307,6 +463,46 @@ public static class WrapUpCase
             .SingleAsync(ct);
 
         return Results.Ok(dto);
+    }
+
+    private static IResult SlotConflict() =>
+        Results.Problem(
+            title: "Appointment slot conflict",
+            detail: "The selected appointment slot overlaps an existing booking. Choose another slot.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "slot_overlap" });
+
+    private static void DetachPendingAppointments(CallCenterDbContext db)
+    {
+        foreach (var entry in db.ChangeTracker
+                     .Entries<CarbodyshopAppointment>()
+                     .Where(x => x.State == EntityState.Added)
+                     .ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+    }
+
+    private static bool IsDuplicateKey(DbUpdateException ex)
+    {
+        var text = ex.InnerException?.Message ?? ex.Message;
+        return text.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("1062", StringComparison.Ordinal) ||
+               text.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ClearStagedSelection(CaseFile entity)
+    {
+        entity.CarbodyshopId = null;
+        entity.WorkshopName = null;
+        entity.WorkshopAddress = null;
+        entity.WorkshopDistanceKm = null;
+        entity.WorkshopDurationMinutes = null;
+        entity.AppointmentAtUtc = null;
+        entity.AppointmentStartUtc = null;
+        entity.AppointmentEndUtc = null;
+        entity.AppointmentSlotKey = null;
+        entity.WorkshopSelectionStale = false;
     }
 
     private static async Task SupersedeActiveCallbacksAsync(

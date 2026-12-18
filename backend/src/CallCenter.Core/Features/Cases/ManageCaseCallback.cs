@@ -37,6 +37,14 @@ public static class ManageCaseCallback
             return Results.NotFound();
         }
 
+        if (callback.Case.Status == CaseStatus.Closed || callback.Case.Outcome is not null)
+        {
+            return Results.Problem(
+                title: "Case is closed",
+                detail: "A closed case cannot be modified.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         var errors = new Dictionary<string, string[]>();
 
         if (!TryParseKind(request.Kind, out var kind))
@@ -102,6 +110,14 @@ public static class ManageCaseCallback
         if (callback is null)
         {
             return Results.NotFound();
+        }
+
+        if (callback.Case.Status == CaseStatus.Closed || callback.Case.Outcome is not null)
+        {
+            return Results.Problem(
+                title: "Case is closed",
+                detail: "A closed case cannot be modified.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         callback.DeletedAtUtc = DateTime.UtcNow;

@@ -1,0 +1,124 @@
+/* --- PBX prompt -------------------------------------------------------- */
+
+.cc-prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.cc-prompt {
+  width: min(760px, 100%);
+  max-height: min(86vh, 820px);
+  overflow: auto;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-primary);
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cc-prompt-cases {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 44vh;
+  overflow: auto;
+  padding: 2px;
+}
+
+.cc-prompt-case {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+  cursor: pointer;
+}
+
+.cc-prompt-case:hover:not(:disabled) {
+  border-color: var(--cc-primary);
+}
+
+.cc-prompt-case:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cc-prompt-case-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-prompt-case-action {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cc-primary);
+}
+
+.cc-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cc-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cc-muted);
+}
+
+.cc-prompt-title {
+  font-size: 17px;
+  margin-top: 2px;
+}
+
+.cc-prompt-question {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.cc-prompt-custom {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cc-prompt-custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 8px;
+  background: var(--cc-input-bg);
+  color: var(--cc-text);
+}
+
+.cc-prompt-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+
+

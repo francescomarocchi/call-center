@@ -1,4 +1,6 @@
 using CallCenter.Core.Features.Auth;
+using CallCenter.Core.Features.Carbodyshops;
+using CallCenter.Core.Features.Carbodyshops.Infrastructure;
 using CallCenter.Core.Features.Cases;
 using CallCenter.Core.Features.Calls;
 using CallCenter.Core.Features.Insurances;
@@ -51,6 +53,72 @@ builder.Services.Configure<PromptOptions>(
     builder.Configuration.GetSection(PromptOptions.SectionName));
 builder.Services.Configure<CdrIngestionOptions>(
     builder.Configuration.GetSection(CdrIngestionOptions.SectionName));
+builder.Services.Configure<GeocodingOptions>(
+    builder.Configuration.GetSection(GeocodingOptions.SectionName));
+builder.Services.Configure<RoutingOptions>(
+    builder.Configuration.GetSection(RoutingOptions.SectionName));
+
+var geocodingOptions = builder.Configuration
+    .GetSection(GeocodingOptions.SectionName)
+    .Get<GeocodingOptions>() ?? new GeocodingOptions();
+if (geocodingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
+    geocodingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IGeocodingProvider, DisabledGeocodingProvider>();
+}
+else if (geocodingOptions.Provider.Equals("Nominatim", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<NominatimGeocodingProvider>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(geocodingOptions.TimeoutSeconds, 1, 60));
+    });
+    builder.Services.AddTransient<IGeocodingProvider>(
+        sp => sp.GetRequiredService<NominatimGeocodingProvider>());
+}
+else
+{
+    throw new InvalidOperationException(
+        $"Unsupported Geocoding:Provider '{geocodingOptions.Provider}'. Use Nominatim or Disabled.");
+}
+
+var routingOptions = builder.Configuration
+    .GetSection(RoutingOptions.SectionName)
+    .Get<RoutingOptions>() ?? new RoutingOptions();
+if (routingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
+    routingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IRoutingProvider, DisabledRoutingProvider>();
+}
+else if (routingOptions.Provider.Equals("Demo", StringComparison.OrdinalIgnoreCase) ||
+         routingOptions.Provider.Equals("Synthetic", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IRoutingProvider, DemoRoutingProvider>();
+}
+else if (routingOptions.Provider.Equals("Osrm", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<OsrmRoutingProvider>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(routingOptions.TimeoutSeconds, 1, 60));
+    });
+    builder.Services.AddTransient<IRoutingProvider>(
+        sp => sp.GetRequiredService<OsrmRoutingProvider>());
+}
+else if (routingOptions.Provider.Equals("OpenRouteService", StringComparison.OrdinalIgnoreCase) ||
+         routingOptions.Provider.Equals("ORS", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<OpenRouteServiceRoutingProvider>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(Math.Clamp(routingOptions.TimeoutSeconds, 1, 60));
+    });
+    builder.Services.AddTransient<IRoutingProvider>(
+        sp => sp.GetRequiredService<OpenRouteServiceRoutingProvider>());
+}
+else
+{
+    throw new InvalidOperationException(
+        $"Unsupported Routing:Provider '{routingOptions.Provider}'. Use Osrm, OpenRouteService, Demo or Disabled.");
+}
+
 builder.Services.AddHttpClient("threecx");
 builder.Services.AddSingleton<ThreeCxTokenProvider>();
 builder.Services.AddSingleton<IQueueStatusService, QueueStatusService>();
@@ -231,6 +299,17 @@ api.MapDelete("/cases/{id:int}/callbacks/{callbackId:long}", ManageCaseCallback.
 api.MapPost("/cases/{id:int}/claim-number", SetClaimNumber.Handle);
 api.MapGet("/cases/{id:int}/notes", ListCaseNotes.Handle);
 api.MapPost("/cases/{id:int}/notes", CreateCaseNote.Handle);
+api.MapPut("/cases/{id:int}/address", UpdateCaseAddress.Handle);
+api.MapGet("/cases/{id:int}/carbodyshops", ListCaseCarbodyshops.Handle);
+api.MapPut("/cases/{id:int}/carbodyshop-selection", StageCaseCarbodyshop.Stage);
+api.MapDelete("/cases/{id:int}/carbodyshop-selection", StageCaseCarbodyshop.Clear);
+
+api.MapGet("/carbodyshops", ManageCarbodyshops.List);
+api.MapGet("/carbodyshops/{id:int}", ManageCarbodyshops.Get);
+api.MapPost("/carbodyshops", ManageCarbodyshops.Create);
+api.MapPut("/carbodyshops/{id:int}", ManageCarbodyshops.Update);
+api.MapDelete("/carbodyshops/{id:int}", ManageCarbodyshops.Delete);
+api.MapGet("/carbodyshops/{id:int}/availability", ManageCarbodyshops.Availability);
 
 api.MapGet("/telephony/status", GetTelephonyStatus.Handle);
 api.MapGet("/telephony/resolve", ResolveRouting.Handle);

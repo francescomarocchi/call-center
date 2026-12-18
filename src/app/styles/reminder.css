@@ -1,0 +1,75 @@
+.cc-reminder {
+  position: fixed;
+  right: 24px;
+  bottom: calc(var(--cc-bottombar-height, 32px) + 16px);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 520px;
+  padding: 14px 16px;
+  border: 1px solid var(--cc-border);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  box-shadow: var(--cc-card-shadow);
+}
+
+.cc-reminder.is-calm {
+  background: var(--cc-ok-bg);
+  border-color: var(--cc-ok);
+  color: var(--cc-ok);
+}
+
+.cc-reminder.is-soon {
+  background: var(--cc-warn-bg);
+  border-color: var(--cc-warn-border);
+  color: var(--cc-warn-text);
+}
+
+.cc-reminder.is-urgent,
+.cc-reminder.is-overdue {
+  background: var(--cc-danger-bg);
+  border-color: var(--cc-danger);
+  color: var(--cc-danger);
+}
+
+.cc-reminder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cc-reminder-main strong {
+  font-size: 13px;
+}
+
+.cc-reminder-main span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.cc-reminder-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.cc-reminder-actions .cc-primary {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 620px) {
+  .cc-reminder {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    max-width: none;
+  }
+}
+
+

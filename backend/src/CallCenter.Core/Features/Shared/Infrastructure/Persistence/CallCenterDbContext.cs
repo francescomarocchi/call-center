@@ -1,4 +1,5 @@
 using CallCenter.Core.Features.Auth.Domain;
+using CallCenter.Core.Features.Carbodyshops.Domain;
 using CallCenter.Core.Features.Cases.Domain;
 using CallCenter.Core.Features.Calls.Domain;
 using CallCenter.Core.Features.Insurances.Domain;
@@ -17,6 +18,9 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
     public DbSet<CaseFile> Cases => Set<CaseFile>();
     public DbSet<CaseNote> CaseNotes => Set<CaseNote>();
     public DbSet<CaseCallback> CaseCallbacks => Set<CaseCallback>();
+    public DbSet<Carbodyshop> Carbodyshops => Set<Carbodyshop>();
+    public DbSet<CarbodyshopInsurance> CarbodyshopInsurances => Set<CarbodyshopInsurance>();
+    public DbSet<CarbodyshopAppointment> CarbodyshopAppointments => Set<CarbodyshopAppointment>();
     public DbSet<CallRecord> CallRecords => Set<CallRecord>();
     public DbSet<CallSegment> CallSegments => Set<CallSegment>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
@@ -71,6 +75,8 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.CaseSearchMinChars).HasDefaultValue(AppDefaults.CaseSearchMinChars);
             entity.Property(x => x.CaseSearchLimit).HasDefaultValue(AppDefaults.CaseSearchLimit);
             entity.Property(x => x.CaseNotesLimit).HasDefaultValue(AppDefaults.CaseNotesLimit);
+            entity.Property(x => x.WorkshopMaxDistanceKm)
+                .HasDefaultValue(AppDefaults.WorkshopMaxDistanceKm);
         });
 
         modelBuilder.Entity<Operator>(entity =>
@@ -111,6 +117,16 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.Phone).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(256);
             entity.Property(x => x.Address).HasMaxLength(256);
+            entity.Property(x => x.AddressStreet).HasMaxLength(256);
+            entity.Property(x => x.AddressHouseNumber).HasMaxLength(32);
+            entity.Property(x => x.AddressCity).HasMaxLength(128);
+            entity.Property(x => x.AddressProvince).HasMaxLength(64);
+            entity.Property(x => x.AddressPostalCode).HasMaxLength(16);
+            entity.Property(x => x.AddressCountry).HasMaxLength(64);
+            entity.Property(x => x.GeocodingProvider).HasMaxLength(32);
+            entity.Property(x => x.GeocodingAccuracy).HasMaxLength(64);
+            entity.Property(x => x.GeocodingStatus).HasMaxLength(24);
+            entity.Property(x => x.GeocodingError).HasMaxLength(300);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.Priority).HasConversion<string>().HasMaxLength(16);
             entity.Property(x => x.State).HasConversion<string>().HasMaxLength(24)
@@ -123,6 +139,9 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
             entity.Property(x => x.ClaimType).HasMaxLength(AppLimits.MaxClaimNumberLength);
             entity.Property(x => x.Plate).HasMaxLength(16);
             entity.Property(x => x.WorkshopName).HasMaxLength(128);
+            entity.Property(x => x.WorkshopAddress).HasMaxLength(256);
+            entity.Property(x => x.AppointmentSlotKey).HasMaxLength(64);
+            entity.Property(x => x.WorkshopSelectionStale).HasDefaultValue(false);
             entity.Property(x => x.OutcomeSubstate).HasMaxLength(AppLimits.MaxSubstateLength);
             entity.HasIndex(x => x.ExternalRef).IsUnique();
             entity.HasIndex(x => new { x.InsuranceId, x.Status });
@@ -142,6 +161,71 @@ public sealed class CallCenterDbContext(DbContextOptions<CallCenterDbContext> op
                 .WithMany()
                 .HasForeignKey(x => x.LockedByOperatorId)
                 .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => x.CarbodyshopId);
+            entity.HasOne(x => x.Carbodyshop)
+                .WithMany()
+                .HasForeignKey(x => x.CarbodyshopId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Carbodyshop>(entity =>
+        {
+            entity.ToTable("carbodyshops");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.ContactName).HasMaxLength(128);
+            entity.Property(x => x.ContactPhone).HasMaxLength(AppLimits.MaxPhoneLength);
+            entity.Property(x => x.ContactEmail).HasMaxLength(256);
+            entity.Property(x => x.Street).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.HouseNumber).HasMaxLength(32);
+            entity.Property(x => x.City).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.Province).HasMaxLength(64);
+            entity.Property(x => x.PostalCode).HasMaxLength(16);
+            entity.Property(x => x.Country).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.GeocodingProvider).HasMaxLength(32);
+            entity.Property(x => x.GeocodingAccuracy).HasMaxLength(64);
+            entity.Property(x => x.GeocodingStatus).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.GeocodingError).HasMaxLength(300);
+            entity.Property(x => x.Notes).HasMaxLength(AppLimits.MaxNoteLength);
+            entity.Property(x => x.SlotsJson)
+                .HasColumnName("slots")
+                .HasColumnType("json")
+                .IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Name);
+        });
+
+        modelBuilder.Entity<CarbodyshopInsurance>(entity =>
+        {
+            entity.ToTable("carbodyshop_insurances");
+            entity.HasKey(x => new { x.CarbodyshopId, x.InsuranceId });
+            entity.HasIndex(x => x.InsuranceId);
+            entity.HasOne(x => x.Carbodyshop)
+                .WithMany(x => x.Insurances)
+                .HasForeignKey(x => x.CarbodyshopId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Insurance)
+                .WithMany()
+                .HasForeignKey(x => x.InsuranceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CarbodyshopAppointment>(entity =>
+        {
+            entity.ToTable("carbodyshop_appointments");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SlotKey).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.CaseId).IsUnique();
+            entity.HasIndex(x => new { x.CarbodyshopId, x.SlotStartUtc, x.SlotEndUtc }).IsUnique();
+            entity.HasIndex(x => new { x.CarbodyshopId, x.SlotEndUtc, x.SlotStartUtc });
+            entity.HasOne(x => x.Carbodyshop)
+                .WithMany(x => x.Appointments)
+                .HasForeignKey(x => x.CarbodyshopId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Case)
+                .WithMany()
+                .HasForeignKey(x => x.CaseId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CaseNote>(entity =>

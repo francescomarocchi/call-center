@@ -35,6 +35,14 @@ public static class ReleaseCase
             return Results.NotFound();
         }
 
+        if (entity.Status == CaseStatus.Closed || entity.Outcome is not null)
+        {
+            return Results.Problem(
+                title: "Case is closed",
+                detail: "A closed case cannot be modified.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         if (entity.LockedByOperatorId == op.Id)
         {
             var hasLiveCall = await db.CallRecords.AnyAsync(

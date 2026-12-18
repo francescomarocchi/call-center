@@ -1,0 +1,13 @@
+
+@media (max-width: 900px) {
+  .cc-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cc-nav {
+    margin-left: 0;
+  }
+}
+
+
+

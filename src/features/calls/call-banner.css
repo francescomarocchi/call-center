@@ -1,0 +1,201 @@
+/* --- active call banner (incoming/outgoing) ----------------------------- */
+
+.cc-call-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--cc-info);
+  border-radius: var(--cc-radius);
+  background: var(--cc-info-bg);
+  color: var(--cc-info);
+}
+
+.cc-call-banner.is-outbound {
+  border-color: var(--cc-primary);
+  background: var(--cc-chip-bg);
+  color: var(--cc-text);
+}
+
+/* Demo hero: an incoming call has to be impossible to miss. */
+.cc-call-banner.is-incoming {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 26px;
+  min-height: 260px;
+  padding: 32px 34px;
+  border-width: 2px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 10% 15%, color-mix(in srgb, var(--cc-info) 24%, transparent), transparent 42%),
+    var(--cc-info-bg);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+  animation: cc-incoming-glow 2.2s ease-in-out infinite;
+}
+
+.cc-call-banner.is-incoming .cc-dot {
+  width: 18px;
+  height: 18px;
+  animation: cc-incoming-pulse 1.5s ease-out infinite;
+}
+
+.cc-call-banner.is-incoming .cc-call-banner-main {
+  gap: 8px;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-headline {
+  font-size: clamp(30px, 4.6vw, 58px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  opacity: 1;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-subtitle {
+  font-size: clamp(18px, 2.2vw, 28px);
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-details {
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-actions {
+  margin-left: 0;
+  align-self: center;
+}
+
+.cc-call-banner.is-incoming .cc-incoming-actions .cc-primary {
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.cc-call-banner.is-waiting {
+  padding: 12px 16px;
+  border-color: var(--cc-warn-border);
+  background: var(--cc-warn-bg);
+  color: var(--cc-warn-text);
+}
+
+.cc-call-banner.is-waiting .cc-dot {
+  background: var(--cc-warn-text);
+}
+
+.cc-call-banner.is-waiting .cc-call-banner-main strong {
+  font-size: 15px;
+}
+
+.cc-call-banner.is-waiting .cc-call-banner-main span {
+  font-size: 12px;
+}
+
+@keyframes cc-incoming-pulse {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  70% {
+    box-shadow: 0 0 0 16px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes cc-incoming-glow {
+  0%,
+  100% {
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+  }
+  50% {
+    box-shadow: 0 18px 62px rgba(0, 0, 0, 0.34);
+  }
+}
+
+@media (max-width: 720px) {
+  .cc-call-banner.is-incoming {
+    grid-template-columns: auto minmax(0, 1fr);
+    min-height: 0;
+    padding: 22px 20px;
+    gap: 16px;
+  }
+
+  .cc-call-banner.is-incoming .cc-incoming-headline {
+    font-size: clamp(26px, 8vw, 42px);
+  }
+
+  .cc-call-banner.is-incoming .cc-incoming-subtitle {
+    font-size: 18px;
+  }
+
+  .cc-call-banner.is-incoming .cc-incoming-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .cc-call-banner.is-incoming .cc-incoming-actions .cc-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.cc-call-banner .cc-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+}
+
+.cc-call-banner-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cc-call-banner-main span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.cc-call-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: 12px;
+}
+
+.cc-call-status strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-call-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.cc-call-banner-actions .cc-primary {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+

@@ -1,0 +1,44 @@
+/* --- company selector in the bottom bar --------------------------------- */
+
+.cc-bottombar-company-group {
+  gap: 8px;
+}
+
+.cc-bottombar-company {
+  gap: 4px;
+}
+
+.cc-bottombar-company .cc-pill {
+  font-size: 9.5px;
+}
+
+.cc-bottombar-company select {
+  height: 20px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+.cc-bottombar-operator {
+  font-size: 10.5px;
+}
+
+@media (max-width: 720px) {
+  .cc-bottombar {
+    flex-wrap: wrap;
+  }
+
+  .cc-bottombar-group:last-child {
+    display: flex;
+  }
+
+  .cc-bottombar-operator {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-bottombar-group:first-child .cc-bottombar-status:not(:last-child) {
+    display: none;
+  }
+}
+

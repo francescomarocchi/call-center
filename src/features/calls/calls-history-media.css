@@ -1,0 +1,20 @@
+@media (max-width: 720px) {
+  .cc-history-fab {
+    left: 14px;
+    bottom: 14px;
+    padding: 0 12px;
+  }
+
+  .cc-history-label {
+    display: none;
+  }
+
+  .cc-history-dialog {
+    max-height: 88dvh;
+  }
+
+  .cc-history-head,
+  .cc-history-body {
+    padding: 12px 14px;
+  }
+}

@@ -171,6 +171,43 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public async Task Update_saves_workshop_max_distance()
+    {
+        var db = await SeedAsync();
+
+        var result = await SettingsEndpoints.Update(
+            new UpdateSettingsRequest(
+                true, 9, 20, "Europe/Rome", null, null, null,
+                WorkshopMaxDistanceKm: 35),
+            db,
+            new TestUser("dev-operator"),
+            new RuntimeSettings(new InMemorySharedStateStore()),
+            CancellationToken.None);
+
+        var dto = Result(result);
+        Assert.Equal(35, dto.WorkshopMaxDistanceKm);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(501)]
+    public async Task Update_rejects_workshop_max_distance_out_of_range(int value)
+    {
+        var db = await SeedAsync();
+
+        var result = await SettingsEndpoints.Update(
+            new UpdateSettingsRequest(
+                true, 9, 20, "Europe/Rome", null, null, null,
+                WorkshopMaxDistanceKm: value),
+            db,
+            new TestUser("dev-operator"),
+            new RuntimeSettings(new InMemorySharedStateStore()),
+            CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Fact]
     public async Task Update_rejects_an_unknown_time_zone()
     {
         var db = await SeedAsync();
