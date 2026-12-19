@@ -74,6 +74,7 @@ export function Shell({ children }: Props) {
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupDismissedKey, setLookupDismissedKey] = useState<string | null>(null);
   const [acceptedIncomingKey, setAcceptedIncomingKey] = useState<string | null>(null);
+  const [pausePending, setPausePending] = useState(false);
   const dismissedReminders = useRef<Set<string>>(new Set());
   const reminderRefreshMs =
     Math.max(
@@ -258,6 +259,18 @@ export function Shell({ children }: Props) {
     navigate({ name: 'cases' });
   }
 
+  async function handlePauseToggle() {
+    if (!me || pausePending) {
+      return;
+    }
+    setPausePending(true);
+    try {
+      await setPaused(!me.isPaused);
+    } finally {
+      setPausePending(false);
+    }
+  }
+
   return (
     <div className="cc-app">
       <header className="cc-topbar">
@@ -274,16 +287,26 @@ export function Shell({ children }: Props) {
         <div className="cc-session">
           <button
             type="button"
-            className={`cc-pause-button${me.isPaused ? ' is-paused' : ''}`}
+            className={`cc-pause-button${me.isPaused ? ' is-paused' : ''}${
+              pausePending ? ' is-pending' : ''
+            }`}
             aria-pressed={me.isPaused}
+            aria-busy={pausePending}
+            disabled={pausePending}
             title={
-              me.isPaused
-                ? t('shell.pause.resumeHint')
-                : t('shell.pause.pauseHint')
+              pausePending
+                ? t('shell.pause.updating')
+                : me.isPaused
+                  ? t('shell.pause.resumeHint')
+                  : t('shell.pause.pauseHint')
             }
-            onClick={() => void setPaused(!me.isPaused)}
+            onClick={() => void handlePauseToggle()}
           >
-            <span className="cc-dot" aria-hidden="true" />
+            {pausePending ? (
+              <span className="cc-pause-spinner" aria-hidden="true" />
+            ) : (
+              <span className="cc-dot" aria-hidden="true" />
+            )}
             {me.isPaused ? t('shell.pause.resume') : t('shell.pause.pause')}
           </button>
           {busy ? (

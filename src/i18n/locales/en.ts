@@ -105,6 +105,7 @@ const en: Translation = {
       pause: 'Pause',
       resume: 'Resume',
       pauseHint: 'Pause: new calls go to the queue',
+      updating: 'Updating status…',
       resumeHint: 'Become available for calls again',
     },
     extension: {

@@ -103,6 +103,7 @@ const it = {
       pause: 'Pausa',
       resume: 'Riprendi',
       pauseHint: 'Metti in pausa: le nuove chiamate vanno in coda',
+      updating: 'Aggiornamento stato…',
       resumeHint: 'Torna disponibile per le chiamate',
     },
     extension: {
