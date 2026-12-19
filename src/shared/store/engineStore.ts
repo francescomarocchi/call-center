@@ -270,14 +270,25 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
     },
 
     loadCases: async (filters) => {
-      set({ loadingCases: true, error: null });
+      // Keep cached rows on screen while refreshing (stale-while-revalidate);
+      // the full loading state is only for a truly empty queue.
+      const loadingStarted = get().cases.length === 0;
+      if (loadingStarted) {
+        set({ loadingCases: true, error: null });
+      } else if (get().error !== null) {
+        set({ error: null });
+      }
       try {
-        const cases = await api.listCases(filters);
-        set({ cases });
+        const nextCases = await api.listCases(filters);
+        if (JSON.stringify(get().cases) !== JSON.stringify(nextCases)) {
+          set({ cases: nextCases });
+        }
       } catch (error) {
         set({ error: errorMessage(error) });
       } finally {
-        set({ loadingCases: false });
+        if (loadingStarted) {
+          set({ loadingCases: false });
+        }
       }
     },
 

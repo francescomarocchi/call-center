@@ -51,10 +51,11 @@ These rules apply to every frontend/backend change in this repo. Follow them unl
 - Effect dependency arrays must use primitive values (`hasMe`, ids, primitive settings) rather than unstable object identities that resubscribe/re-fetch on every realtime message.
 - Realtime start/stop must be StrictMode-safe (defer teardown so the second setup can cancel it); verify only one app WebSocket is created.
 
-## Route transitions
+## Route transitions and motion
 - Keep the keyed route crossfade wrapper (`.cc-route-fade`) on shell routes; preserve the flex contract on `.cc-main-case > .cc-route-fade` so case detail height is unaffected.
-- Route transitions must be opacity-only (no layout shifts), support hash navigation and browser back/forward, and stay active even with `prefers-reduced-motion: reduce` (explicit product requirement; no transform/scale/vestibular motion). Do not re-add a hard reduced-motion disable or the fade will disappear for users with OS reduce-motion enabled.
-- Do not remount the Shell on route changes.
+- Route transitions must be opacity-only (no layout shifts), support hash navigation and browser back/forward, and stay within 100ms fade-out + 160ms fade-in (~260ms maximum). Do not remount the Shell on route changes.
+- Rail collapse/expand motion must stay <= 180ms (ease-out) with icon entry <= 140ms; avoid bounce/overshoot and never delay input or controls.
+- Motion is controlled by the persisted `callcenter.animations` UI preference (default on) applied as `html[data-animations='on'|'off']`. When off, skip route-fade timers and disable transitions/animations; expose the checkbox in Settings → Operations → Interface. Do not make motion depend solely on `prefers-reduced-motion`; the explicit operator preference is authoritative.
 
 ## Internationalization
 - Every user-visible string must exist in both `src/i18n/locales/it.ts` and `src/i18n/locales/en.ts`. Keep key structures identical.
@@ -69,7 +70,7 @@ These rules apply to every frontend/backend change in this repo. Follow them unl
 - Keep body and data text readable at 11–14px (compact metadata no smaller than 10px), and preserve the one-screen case detail/no-scroll contract and responsive queue table/cards at 125% zoom when changing typography.
 
 ## Client-side UI preferences
-- Persist pure UI/operator preferences in `localStorage` under namespaced `callcenter.*` keys with safe `try/catch` access, validated parsing, and explicit defaults (for example: `callcenter.theme`, `callcenter.language`, `callcenter.workspaceNavCollapsed`, `callcenter.settingsTab`, `callcenter.callsDirection`, `callcenter.queueFilter`).
+- Persist pure UI/operator preferences in `localStorage` under namespaced `callcenter.*` keys with safe `try/catch` access, validated parsing, and explicit defaults (for example: `callcenter.theme`, `callcenter.language`, `callcenter.workspaceNavCollapsed`, `callcenter.cockpitCollapsed`, `callcenter.animations`, `callcenter.settingsTab`, `callcenter.callsDirection`, `callcenter.queueFilter`).
 - Preferences must survive reload and navigation but fall back safely when storage is unavailable, malformed, or contains an unknown value.
 - Never persist sensitive or operational data as UI preferences (auth tokens/secrets, customer/case data, search queries, form drafts, API responses). Auth/session storage stays separate from visual preferences.
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CLOCK_TICK_MS } from '../../shared/lib/constants';
 import { formatDue } from '../../shared/lib/labels';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -34,15 +35,19 @@ type TooltipPosition = {
 
 type Props = {
   value: string | null;
-  now: number;
 };
 
 /**
  * Compact due indicator for the dense desktop queue table. The full localized
  * due text stays available through title, aria-label and a portal tooltip so it
  * is never clipped by the table wrapper.
+ *
+ * The tone clock is local to this tiny indicator and only re-renders when the
+ * overdue/soon bucket actually changes, so the queue table does not re-render
+ * on a timer.
  */
-export function QueueDueIndicator({ value, now }: Props) {
+export function QueueDueIndicator({ value }: Props) {
+  const [now, setNow] = useState(() => Date.now());
   const label = formatDue(value);
   const tone = dueTone(value, now);
   const [open, setOpen] = useState(false);
@@ -50,7 +55,17 @@ export function QueueDueIndicator({ value, now }: Props) {
   const anchorRef = useRef<HTMLTimeElement | null>(null);
   const tooltipId = useId();
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow((current) =>
+        dueTone(value, current) === dueTone(value, Date.now()) ? current : Date.now(),
+      );
+    }, CLOCK_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [value]);
+
   function show() {
+    setNow(Date.now());
     const anchor = anchorRef.current;
     if (!anchor) {
       return;

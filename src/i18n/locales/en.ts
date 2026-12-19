@@ -479,6 +479,11 @@ const en: Translation = {
       companies: 'Companies',
       carbodyshops: 'Carbodyshops',
     },
+    appearance: {
+      title: 'Interface',
+      animations: 'Interface animations',
+      hint: 'Short page and panel transitions. Turn off for a fully static interface; the preference is saved locally.',
+    },
     validation: {
       endHour: 'The end time must be later than the start time.',
       attempts: 'Attempts must be between 1 and 20.',

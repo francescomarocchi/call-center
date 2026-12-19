@@ -149,7 +149,25 @@ export function Shell({ children }: Props) {
             new Date(a.callbackAtUtc!).getTime() - new Date(b.callbackAtUtc!).getTime(),
         )[0];
 
-      setReminder(due ?? null);
+      setReminder((current) => {
+        const next = due ?? null;
+        if (current === next) {
+          return current;
+        }
+        if (
+          current &&
+          next &&
+          current.id === next.id &&
+          current.lastName === next.lastName &&
+          current.firstName === next.firstName &&
+          current.callbackAtUtc === next.callbackAtUtc &&
+          current.callbackKind === next.callbackKind &&
+          current.callbackNote === next.callbackNote
+        ) {
+          return current;
+        }
+        return next;
+      });
     }, reminderRefreshMs);
   }, [hasMe, reminderRefreshMs, reminderToastLeadMinutes]);
 

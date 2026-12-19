@@ -2,14 +2,14 @@
 
 /* Slide/resize the cockpit rails instead of snapping between widths. */
 .cc-cockpit {
-  transition: grid-template-columns 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: grid-template-columns 180ms ease-out;
 }
 
 .cc-dock {
   overflow-x: hidden;
   transition:
-    padding 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    gap 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    padding 180ms ease-out,
+    gap 180ms ease-out;
 }
 
 @keyframes cc-rail-icon-in {
@@ -24,12 +24,12 @@
 }
 
 .cc-dock-left.is-collapsed .cc-dock-nav-icon {
-  animation: cc-rail-icon-in 180ms ease-out both;
+  animation: cc-rail-icon-in 140ms ease-out both;
 }
 
 .cc-dock-right.is-collapsed .cc-dock-card-icon,
 .cc-dock-right.is-collapsed .cc-agenda-summary-slot {
-  animation: cc-rail-icon-in 180ms ease-out both;
+  animation: cc-rail-icon-in 140ms ease-out both;
 }
 
 .cc-dock-right .cc-cockpit-content {

@@ -19,11 +19,11 @@
 }
 
 .cc-route-fade {
-  animation: cc-route-fade-in 280ms ease-out both;
+  animation: cc-route-fade-in 160ms ease-out;
 }
 
 .cc-route-fade.is-leaving {
-  animation: cc-route-fade-out 160ms ease-in forwards;
+  animation: cc-route-fade-out 100ms ease-in forwards;
   pointer-events: none;
 }
 
@@ -41,7 +41,14 @@
   min-width: 0;
 }
 
-/* Opacity-only crossfade is kept active even when OS reduce-motion is on:
-   it has no translation/scale/vestibular motion and is an explicit product
-   requirement. */
+/* Opacity-only crossfade is kept active unless the operator explicitly turns
+   off interface animations in Settings (`callcenter.animations=false`). */
+html[data-animations='off'] *,
+html[data-animations='off'] *::before,
+html[data-animations='off'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
 

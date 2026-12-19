@@ -4,31 +4,17 @@ import { errorMessage } from '../../shared/api';
 import { nextCase } from './api';
 import type { CaseQueue } from './api';
 import { CaseQueueCard } from './CaseQueueCard';
+import { QueueCallbacksBanner } from './QueueCallbacksBanner';
 import { QueueDueIndicator } from './QueueDueIndicator';
 import { useElementWidth } from '../../shared/hooks/useElementWidth';
 import {
-  callbackUrgency,
-  nearestCallbacks,
-  subscribeCallbacks,
-  thresholdsFromMe,
-} from '../agenda';
-import {
-  CLOCK_TICK_MS,
-  DEFAULT_CALLBACK_REFRESH_SECONDS,
   DEFAULT_MAX_ATTEMPTS,
-  MIN_REFRESH_SECONDS,
   SEARCH_DEBOUNCE_MS,
 } from '../../shared/lib/constants';
-import {
-  callbackHint,
-  caseStateLabel,
-  formatTime,
-  priorityLabel,
-} from '../../shared/lib/labels';
+import { caseStateLabel, priorityLabel } from '../../shared/lib/labels';
 import { readStringPreference, writePreference } from '../../shared/lib/preferences';
 import { navigate } from '../../shared/lib/routing';
 import { useEngineStore } from '../../shared/store';
-import type { CaseItem } from '../../shared/types';
 
 const FILTERS: Array<{ id: CaseQueue; labelKey: string; hintKey: string; archive?: boolean }> = [
   { id: 'all', labelKey: 'queue.filters.all', hintKey: 'queue.filters.allHint' },
@@ -91,8 +77,10 @@ function stateTone(state: string): string {
 
 export function CasesScreen() {
   const { t } = useTranslation();
-  const me = useEngineStore((s) => s.me);
-  const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const meId = useEngineStore((s) => s.me?.id ?? null);
+  const maxAttempts = useEngineStore(
+    (s) => s.me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+  );
   const cases = useEngineStore((s) => s.cases);
   const loadingCases = useEngineStore((s) => s.loadingCases);
   const loadCases = useEngineStore((s) => s.loadCases);
@@ -103,20 +91,11 @@ export function CasesScreen() {
     readStringPreference('queueFilter', QUEUE_FILTER_IDS, 'all'),
   );
   const [search, setSearch] = useState('');
-  const [callbacks, setCallbacks] = useState<CaseItem[]>([]);
   const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [queueListRef, queueListWidth] = useElementWidth<HTMLDivElement>();
   const showQueueTable =
     queueListWidth !== null && queueListWidth >= QUEUE_TABLE_MIN_CONTAINER_WIDTH;
-
-  const thresholds = useMemo(() => thresholdsFromMe(me), [me]);
-  const bannerRefreshMs =
-    Math.max(
-      MIN_REFRESH_SECONDS,
-      me?.callbackBannerRefreshSeconds ?? DEFAULT_CALLBACK_REFRESH_SECONDS,
-    ) * 1000;
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -126,32 +105,12 @@ export function CasesScreen() {
     return () => window.clearTimeout(timer);
   }, [queue, search, loadCases, companyRevision]);
 
-  useEffect(() => {
-    return subscribeCallbacks((items) => {
-      setCallbacks(items);
-      setNow(Date.now());
-    }, bannerRefreshMs);
-  }, [companyRevision, bannerRefreshMs]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const topCallbacks = useMemo(
-    () =>
-      nearestCallbacks(callbacks).filter(
-        (item) => callbackUrgency(item.callbackAtUtc, now, thresholds) !== 'calm',
-      ),
-    [callbacks, now, thresholds],
-  );
-
   const mineCount = useMemo(
-    () => cases.filter((item) => item.assignedOperatorId === me?.id).length,
-    [cases, me?.id],
+    () => cases.filter((item) => item.assignedOperatorId === meId).length,
+    [cases, meId],
   );
 
-  if (!me) {
+  if (meId === null) {
     return null;
   }
 
@@ -208,62 +167,7 @@ export function CasesScreen() {
         </div>
       ) : null}
 
-      {topCallbacks.length > 0 ? (
-        <div className="cc-callbacks">
-          {topCallbacks.map((item) => {
-            const agreed = item.callbackKind === 'Agreed';
-            const urgency = callbackUrgency(item.callbackAtUtc, now, thresholds);
-            return (
-              <article
-                key={item.id}
-                className={`cc-callback ${agreed ? 'is-agreed' : 'is-mine'}`}
-              >
-                <div className="cc-callback-main">
-                  <strong>
-                    {t(
-                      agreed ? 'queue.callback.agreed' : 'queue.callback.mine',
-                      { time: formatTime(item.callbackAtUtc) },
-                    )}
-                  </strong>
-                  <span className="cc-callback-sub">
-                    {item.lastName} {item.firstName} ·{' '}
-                    <span className="cc-mono">{callbackHint(item.callbackAtUtc)}</span>
-                    {item.externalRef ? (
-                      <>
-                        {' · '}
-                        <span className="cc-mono">{item.externalRef}</span>
-                      </>
-                    ) : null}
-                    {item.callbackNote ? ` · ${item.callbackNote}` : ''}
-                  </span>
-                  <span className={`cc-callback-urgency is-${urgency}`}>
-                    <span className="cc-callback-urgency-dot" aria-hidden="true" />
-                    {urgency === 'overdue' ? '! ' : ''}
-                    {t(
-                      urgency === 'overdue'
-                        ? 'queue.callback.overdue'
-                        : urgency === 'urgent'
-                          ? 'queue.callback.urgent'
-                          : urgency === 'soon'
-                            ? 'queue.callback.soon'
-                            : 'queue.callback.onTime',
-                      {
-                        minutes:
-                          urgency === 'urgent'
-                            ? thresholds.urgentMinutes
-                            : thresholds.warningMinutes,
-                      },
-                    )}
-                  </span>
-                </div>
-                <a className="cc-secondary cc-small" href={`#/cases/${item.id}`}>
-                  {t('common.open')}
-                </a>
-              </article>
-            );
-          })}
-        </div>
-      ) : null}
+      <QueueCallbacksBanner />
 
       <div className="cc-queue-tools">
         <div
@@ -338,7 +242,7 @@ export function CasesScreen() {
             </tr>
           </thead>
           <tbody>
-            {loadingCases ? (
+            {loadingCases && cases.length === 0 ? (
               <tr>
                 <td colSpan={QUEUE_COLUMNS} className="cc-empty">
                   {t('common.loading')}
@@ -359,9 +263,9 @@ export function CasesScreen() {
               </tr>
             ) : (
               cases.map((item) => {
-                const lockedByMe = item.lockedByOperatorId === me.id;
+                const lockedByMe = item.lockedByOperatorId === meId;
                 const lockedByOther =
-                  item.lockedByOperatorId !== null && item.lockedByOperatorId !== me.id;
+                  item.lockedByOperatorId !== null && item.lockedByOperatorId !== meId;
                 return (
                   <tr key={item.id} id={`case-${item.id}`}>
                     <td>
@@ -416,7 +320,7 @@ export function CasesScreen() {
                         : t('queue.distance', { distance: item.workshopDistanceKm })}
                     </td>
                     <td className="cc-queue-due">
-                      <QueueDueIndicator value={item.dueAtUtc} now={now} />
+                      <QueueDueIndicator value={item.dueAtUtc} />
                     </td>
                     <td className="cc-queue-lock">
                       {lockedByMe ? (
@@ -445,7 +349,7 @@ export function CasesScreen() {
           </tbody>
         </table>
       </div>
-      ) : loadingCases ? (
+      ) : loadingCases && cases.length === 0 ? (
         <div className="cc-queue-cards-empty cc-card" role="status">
           {t('common.loading')}
         </div>
@@ -466,7 +370,7 @@ export function CasesScreen() {
             <CaseQueueCard
               key={item.id}
               item={item}
-              meId={me.id}
+              meId={meId}
               queue={queue}
               maxAttempts={maxAttempts}
             />

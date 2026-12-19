@@ -90,7 +90,7 @@ function EngineAppContent() {
   );
 }
 
-const ROUTE_FADE_OUT_MS = 160;
+const ROUTE_FADE_OUT_MS = 100;
 
 function renderRoute(route: Route) {
   return route.name === 'case' ? (
@@ -117,6 +117,12 @@ function RouteFadeContent({ route }: { route: Route }) {
 
   useEffect(() => {
     if (targetKey === displayedKey) {
+      setLeaving(false);
+      return;
+    }
+
+    if (document.documentElement.dataset.animations === 'off') {
+      setDisplayedRoute(route);
       setLeaving(false);
       return;
     }

@@ -7,7 +7,11 @@ import type { AppSettings, UpdateSettingsPayload } from './api';
 import { currentHourInTimeZone } from '../../shared/lib/callWindow';
 import { MAX_PHONE_LENGTH, SETTINGS_LIMITS } from '../../shared/lib/constants';
 import { formatDateTime } from '../../shared/lib/labels';
-import { readStringPreference, writePreference } from '../../shared/lib/preferences';
+import {
+  readBooleanPreference,
+  readStringPreference,
+  writePreference,
+} from '../../shared/lib/preferences';
 import { CarbodyshopsSettingsSection } from '../carbodyshops';
 import { QueueSettingsSection } from './QueueSettingsSection';
 import { useEngineStore } from '../../shared/store';
@@ -49,6 +53,9 @@ export function SettingsScreen() {
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
     readStringPreference('settingsTab', SETTINGS_TABS, 'operations'),
+  );
+  const [animationsEnabled, setAnimationsEnabled] = useState(() =>
+    readBooleanPreference('animations', true),
   );
 
   useEffect(() => {
@@ -331,6 +338,24 @@ export function SettingsScreen() {
         >
           {activeTab === 'operations' ? (
             <>
+        <section className="cc-card cc-settings-card">
+          <h2>{t('settings.appearance.title')}</h2>
+          <label className="cc-settings-switch">
+            <input
+              type="checkbox"
+              checked={animationsEnabled}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAnimationsEnabled(enabled);
+                writePreference('animations', enabled);
+                document.documentElement.dataset.animations = enabled ? 'on' : 'off';
+              }}
+            />
+            {t('settings.appearance.animations')}
+          </label>
+          <p className="cc-muted cc-small-text">{t('settings.appearance.hint')}</p>
+        </section>
+
         <section className="cc-card cc-settings-card">
           <h2>{t('settings.callWindow.title')}</h2>
           <label className="cc-settings-switch">

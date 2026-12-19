@@ -481,6 +481,11 @@ const it = {
       companies: 'Compagnie',
       carbodyshops: 'Carrozzerie',
     },
+    appearance: {
+      title: 'Interfaccia',
+      animations: 'Animazioni interfaccia',
+      hint: 'Transizioni brevi di pagina e pannelli. Disattivale per un’interfaccia completamente statica; la preferenza viene salvata localmente.',
+    },
     validation: {
       endHour: 'L’ora di fine deve essere successiva all’ora di inizio.',
       attempts: 'I tentativi devono essere tra 1 e 20.',
