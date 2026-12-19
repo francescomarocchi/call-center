@@ -47,6 +47,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--cc-chip-bg);
   color: var(--cc-muted);
@@ -57,23 +58,31 @@
 }
 
 .cc-agenda-summary-count.is-warn {
+  border-color: var(--cc-warn-border);
   background: var(--cc-warn-bg);
   color: var(--cc-warn-text);
 }
 
 .cc-agenda-summary-count.is-overdue {
-  background: var(--cc-danger);
-  color: #fff;
-}
-
-.cc-agenda-summary.is-overdue {
   border-color: var(--cc-danger);
   background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+}
+
+.cc-agenda-summary.is-calm {
+  border-color: var(--cc-ok);
+  background: var(--cc-chip-bg);
 }
 
 .cc-agenda-summary.is-soon {
   border-color: var(--cc-warn-border);
   background: var(--cc-warn-bg);
+}
+
+.cc-agenda-summary.is-urgent,
+.cc-agenda-summary.is-overdue {
+  border-color: var(--cc-danger);
+  background: var(--cc-danger-bg);
 }
 
 .cc-agenda-summary-client,
@@ -323,17 +332,17 @@
 }
 
 .cc-agenda-item.is-calm {
-  border-left-color: var(--cc-ok);
+  border-color: var(--cc-ok);
 }
 
 .cc-agenda-item.is-soon {
-  border-left-color: var(--cc-warn-border);
+  border-color: var(--cc-warn-border);
   background: var(--cc-warn-bg);
 }
 
 .cc-agenda-item.is-urgent,
 .cc-agenda-item.is-overdue {
-  border-left-color: var(--cc-danger);
+  border-color: var(--cc-danger);
   background: var(--cc-danger-bg);
 }
 

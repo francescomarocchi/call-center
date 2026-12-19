@@ -79,6 +79,7 @@ services:
       Routing__BaseUrl: ${ROUTING_BASE_URL:-https://router.project-osrm.org}
       Routing__ApiKey: ${ROUTING_API_KEY:-}
       Routing__Profile: ${ROUTING_PROFILE:-driving}
+      Routing__UserAgent: ${ROUTING_USER_AGENT:-MyCarSafeCallCenter/1.0}
       Routing__TimeoutSeconds: ${ROUTING_TIMEOUT_SECONDS:-10}
       Routing__DemoRoadFactor: ${ROUTING_DEMO_ROAD_FACTOR:-1.3}
       Routing__DemoAverageSpeedKmh: ${ROUTING_DEMO_AVERAGE_SPEED_KMH:-35}

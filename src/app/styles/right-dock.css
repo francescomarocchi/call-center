@@ -156,11 +156,17 @@
   border-color: var(--cc-primary);
 }
 
+.cc-dock-right.is-collapsed .cc-agenda-summary.is-calm {
+  border-color: var(--cc-ok);
+  background: var(--cc-chip-bg);
+}
+
 .cc-dock-right.is-collapsed .cc-agenda-summary.is-soon {
   border-color: var(--cc-warn-border);
   background: var(--cc-warn-bg);
 }
 
+.cc-dock-right.is-collapsed .cc-agenda-summary.is-urgent,
 .cc-dock-right.is-collapsed .cc-agenda-summary.is-overdue {
   border-color: var(--cc-danger);
   background: var(--cc-danger-bg);

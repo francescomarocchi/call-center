@@ -33,3 +33,17 @@ export async function linkCallCase(recordId: number, caseId: number): Promise<Ca
   const { data } = await http.put<CallRecord>(`/calls/${recordId}/case`, { caseId });
   return data;
 }
+
+export type HangupResult = {
+  ok: boolean;
+  dropped: number;
+  warning: string | null;
+};
+
+export async function hangupCall(
+  kind: 'outbound' | 'inbound',
+  id: string,
+): Promise<HangupResult> {
+  const { data } = await http.post<HangupResult>('/calls/hangup', { kind, id });
+  return data;
+}

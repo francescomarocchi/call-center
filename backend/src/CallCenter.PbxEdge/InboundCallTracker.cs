@@ -1,25 +1,21 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using CallCenter.Contracts;
+using CallCenter.Contracts.Messaging;
+using CallCenter.Contracts.Pbx;
 
 namespace CallCenter.PbxEdge;
 
 /// <summary>
-/// After a consent is accepted, watches the shared ActiveCalls snapshot for the
-/// operator's extension until the call disappears, updating the call ledger
-/// (Ringing/Active/Held/Ended), the busy state and the UI. This is what makes
-/// inbound consent calls appear in the "Chiamate" page.
+/// PBX-edge inbound call tracker: follows a routed call in the shared
+/// ActiveCalls snapshot until it disappears, publishing state/end events to
+/// the core. It never touches the database, shared state or realtime sockets.
 /// </summary>
 public sealed class InboundCallTracker(
-    IPbxCallStore store,
     ITelephonyGateway gateway,
     ActiveCallsMonitor activeCalls,
-    IRealtimePublisher realtime,
-    IncomingCallRegistry registry,
-    OperatorWorkState workState,
-    IPbxRuntimeSettings runtime,
+    IPbxEventPublisher events,
     IHostApplicationLifetime lifetime,
-    ILogger<InboundCallTracker> logger) : IInboundCallTracker
+    ILogger<InboundCallTracker> logger)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan AppearanceGrace = TimeSpan.FromSeconds(20);
@@ -27,24 +23,18 @@ public sealed class InboundCallTracker(
 
     private readonly ConcurrentDictionary<Guid, Tracker> _trackers = new();
 
-    public void Start(
-        Guid interactionId,
-        long recordId,
-        int operatorId,
-        string extension,
-        string phone,
-        int? caseId)
+    public void Start(PbxStartInboundTrackingCommand command)
     {
         var tracker = new Tracker(
-            interactionId,
-            recordId,
-            operatorId,
-            extension,
-            phone,
-            caseId,
+            command.InteractionId,
+            command.RecordId,
+            command.OperatorId,
+            command.Extension,
+            command.Phone,
+            command.CaseId,
             DateTime.UtcNow);
 
-        if (!_trackers.TryAdd(interactionId, tracker))
+        if (!_trackers.TryAdd(command.InteractionId, tracker))
         {
             return;
         }
@@ -55,7 +45,7 @@ public sealed class InboundCallTracker(
 
     /// <summary>
     /// Keeps the tracker in sync when the operator links an in-progress call to
-    /// a case, so the final `call-ended` event carries the updated reference.
+    /// a case, so the final <c>call-ended</c> event carries the updated reference.
     /// </summary>
     public void SetCase(long recordId, int caseId)
     {
@@ -123,26 +113,24 @@ public sealed class InboundCallTracker(
                 if (status.ToString() != lastStatus)
                 {
                     lastStatus = status.ToString();
-                    await UpdateRecordAsync(
-                        tracker.RecordId,
-                        status,
-                        answeredAt,
-                        null,
-                        null,
-                        callId,
-                        null,
-                        ct);
-
-                    await realtime.SendToOperatorAsync(
-                        tracker.OperatorId,
-                        new
-                        {
-                            type = "call-state",
-                            interactionId = tracker.InteractionId,
-                            recordId = tracker.RecordId,
-                            status = lastStatus,
-                            rawStatus = call.RawStatus
-                        },
+                    await events.PublishAsync(
+                        PbxMessageSerializer.Event(
+                            PbxEventTypes.CallStateChanged,
+                            new PbxCallStatePayload(
+                                CallDirection.Inbound,
+                                tracker.RecordId,
+                                tracker.OperatorId,
+                                tracker.Extension,
+                                tracker.Phone,
+                                callId,
+                                lastStatus,
+                                call.RawStatus,
+                                answeredAt,
+                                tracker.InteractionId,
+                                tracker.CaseId),
+                            operatorId: tracker.OperatorId,
+                            callId: callId,
+                            correlationId: tracker.InteractionId.ToString("N")),
                         ct);
                 }
             }
@@ -163,46 +151,30 @@ public sealed class InboundCallTracker(
                 ? 0
                 : (int)Math.Max(0, (endedAt - answeredAt.Value).TotalSeconds);
 
-            await UpdateRecordAsync(
-                tracker.RecordId,
-                failed ? CallLifecycle.Failed : CallLifecycle.Ended,
-                answeredAt,
-                endedAt,
-                duration,
-                callId,
-                failed ? "La chiamata non è comparsa sull'interno dell'operatore." : null,
-                CancellationToken.None);
-
-            await registry.RemoveByInteractionAsync(tracker.InteractionId, CancellationToken.None);
-
-            await realtime.SendToOperatorAsync(
-                tracker.OperatorId,
-                new
-                {
-                    type = "call-ended",
-                    interactionId = tracker.InteractionId,
-                    recordId = tracker.RecordId,
-                    caseId = tracker.CaseId,
-                    durationSeconds = duration,
-                    direction = nameof(CallDirection.Inbound)
-                },
-                CancellationToken.None);
-
-            await realtime.SendToOperatorAsync(
-                tracker.OperatorId,
-                new { type = "call-dismissed", interactionId = tracker.InteractionId },
+            await events.PublishAsync(
+                PbxMessageSerializer.Event(
+                    PbxEventTypes.CallEnded,
+                    new PbxCallEndedPayload(
+                        CallDirection.Inbound,
+                        tracker.RecordId,
+                        tracker.OperatorId,
+                        tracker.Extension,
+                        tracker.Phone,
+                        callId,
+                        tracker.InteractionId,
+                        tracker.CaseId,
+                        null,
+                        duration,
+                        endedAt,
+                        answeredAt,
+                        failed,
+                        failed ? "La chiamata non è comparsa sull'interno dell'operatore." : null),
+                    operatorId: tracker.OperatorId,
+                    callId: callId,
+                    correlationId: tracker.InteractionId.ToString("N")),
                 CancellationToken.None);
 
             _trackers.TryRemove(tracker.InteractionId, out _);
-
-            if (!failed && !ct.IsCancellationRequested && tracker.CaseId is not null)
-            {
-                var wrapUpSeconds = await runtime.GetWrapUpSecondsAsync(CancellationToken.None);
-                await workState.BeginWrapUpAsync(
-                    tracker.OperatorId,
-                    TimeSpan.FromSeconds(wrapUpSeconds),
-                    CancellationToken.None);
-            }
 
             logger.LogInformation(
                 "Inbound interaction {InteractionId} on {Extension}: {Status}, duration {Duration}s.",
@@ -285,29 +257,6 @@ public sealed class InboundCallTracker(
                 participant.CallId,
                 null),
             $"callcontrol id={participant.Id} status={participant.Status} caller={participant.CallerId}");
-    }
-
-    private async Task UpdateRecordAsync(
-        long recordId,
-        CallLifecycle status,
-        DateTime? answeredAt,
-        DateTime? endedAt,
-        int? duration,
-        long? callId,
-        string? error,
-        CancellationToken ct)
-    {
-        try
-        {
-            await store.UpdateCallRecordAsync(
-                recordId,
-                new CallRecordUpdate(status, answeredAt, endedAt, duration, callId, error),
-                ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not update inbound call record {RecordId}.", recordId);
-        }
     }
 
     private static Participant? FindParticipant(

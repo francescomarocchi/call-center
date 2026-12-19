@@ -9,4 +9,5 @@ public static class ContractVersions
     public const int RealtimeEnvelope = 1;
     public const int PbxEventEnvelope = 1;
     public const int PbxCommandEnvelope = 1;
+    public const int PbxQueryEnvelope = 1;
 }

@@ -242,13 +242,14 @@ public sealed class PostPrompt
 
         if (recordId is long savedRecordId)
         {
-            inboundTracker.Start(
+            await inboundTracker.StartAsync(
                 interactionId,
                 savedRecordId,
                 operatorTarget.Id,
                 extension,
                 caller,
-                autoCase?.Id);
+                autoCase?.Id,
+                CancellationToken.None);
         }
 
         var view = new IncomingCallView(

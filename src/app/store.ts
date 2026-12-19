@@ -16,6 +16,7 @@ export const engineStore = createEngineStore({
     listCases: queueApi.listCases,
     assignCase: queueApi.assignCase,
     startOutbound: callsApi.startOutbound,
+    hangupCall: callsApi.hangupCall,
     linkCallCase: callsApi.linkCallCase,
     dismissCallWaiting: promptsApi.dismissCallWaiting,
     answerPrompt: promptsApi.answerPrompt,

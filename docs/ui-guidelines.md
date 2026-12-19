@@ -15,7 +15,8 @@ screen as a defect, not as a fallback.
   Never let the whole page grow because of a history/list.
 - Transient alerts and call banners on the case detail are rendered in the
   `cc-notice-layer` overlay. They must never take height from the cockpit; the
-  incoming-call banner is compact while the case page is open.
+  call waiting banner stays compact while the case page is open. Incoming and
+  outbound calls use the right-rail live-call panel instead of top banners.
 
 ## Case detail layout
 

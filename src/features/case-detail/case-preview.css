@@ -384,12 +384,18 @@
   border-left: 1px solid var(--cc-border);
 }
 
+.cc-recall-card.is-calm {
+  border-color: var(--cc-ok);
+}
+
 .cc-recall-card.is-soon {
+  border-color: var(--cc-warn-border);
   background: var(--cc-warn-bg);
 }
 
 .cc-recall-card.is-urgent,
 .cc-recall-card.is-overdue {
+  border-color: var(--cc-danger);
   background: var(--cc-danger-bg);
 }
 

@@ -58,6 +58,20 @@ public sealed class ActiveCallsMonitor(
     }
 
     /// <summary>
+    /// Returns the fresh monitor snapshot when available; otherwise performs a
+    /// direct XAPI ActiveCalls read for callers that can wait for one.
+    /// </summary>
+    public async Task<JsonElement?> GetActiveCallsAsync(CancellationToken ct)
+    {
+        if (TryGetFresh(out var cached) && cached is { } fresh)
+        {
+            return fresh;
+        }
+
+        return await activeCalls.GetActiveCallsAsync(ct);
+    }
+
+    /// <summary>
     /// Asks the monitor to poll on the next loop instead of waiting for the
     /// interval. Safe to call from any thread and before the service starts.
     /// </summary>

@@ -85,26 +85,17 @@ export function agendaUrgency(
   return urgencyForTime(times[0], now, thresholds);
 }
 
-/** Nearest callback for each kind, at most two banners. */
-export function nearestCallbacks(items: CaseItem[]): CaseItem[] {
-  const nearest = new Map<string, CaseItem>();
-  for (const item of items) {
-    const kind = item.callbackKind === 'Agreed' ? 'Agreed' : 'Mine';
-    const current = nearest.get(kind);
-    if (current === undefined) {
-      nearest.set(kind, item);
-      continue;
-    }
-    const at = callbackTime(item) ?? Number.MAX_SAFE_INTEGER;
-    const currentAt = callbackTime(current) ?? Number.MAX_SAFE_INTEGER;
-    if (at < currentAt) {
-      nearest.set(kind, item);
-    }
+/** Badge tone class for callback urgency: calm=green, soon=yellow, urgent/overdue=red. */
+export function callbackBadgeTone(urgency: CallbackUrgency | null | undefined): string {
+  switch (urgency) {
+    case 'calm':
+      return 'cc-badge-ok';
+    case 'soon':
+      return 'cc-badge-warn';
+    case 'urgent':
+    case 'overdue':
+      return 'cc-badge-danger';
+    default:
+      return 'cc-badge-warn';
   }
-
-  return [...nearest.values()].sort((a, b) => {
-    const left = callbackTime(a) ?? Number.MAX_SAFE_INTEGER;
-    const right = callbackTime(b) ?? Number.MAX_SAFE_INTEGER;
-    return left - right;
-  });
 }

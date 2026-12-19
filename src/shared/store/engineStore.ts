@@ -24,6 +24,7 @@ type RealtimeMessage = {
   me?: Me;
   status?: unknown;
   rawStatus?: unknown;
+  answeredAtUtc?: string | null;
   call?: unknown;
   participantId?: number;
   interactionId?: string;
@@ -65,6 +66,7 @@ export type EngineState = {
   telephony: TelephonyStatus | null;
   incomingCall: IncomingCall | null;
   outboundCall: OutboundCall | null;
+  hangingUp: boolean;
   callWaiting: CallWaitingNotice[];
   routingAlert: RoutingAlert | null;
   pendingWrapUp: PendingWrapUp | null;
@@ -87,6 +89,7 @@ export type EngineState = {
   loadCases: (filters: CaseFilters) => Promise<void>;
   assign: (caseId: number, operatorId: number | null) => Promise<void>;
   startOutbound: (caseItem: CaseItem) => Promise<void>;
+  hangupCurrentCall: () => Promise<void>;
   linkCallCase: (caseId: number) => Promise<void>;
   clearError: () => void;
   clearPendingWrapUp: () => void;
@@ -108,6 +111,10 @@ export type EngineApi = {
   listCases: (filters: CaseFilters) => Promise<CaseItem[]>;
   assignCase: (caseId: number, operatorId: number | null) => Promise<CaseItem>;
   startOutbound: (caseId: number) => Promise<{ id: number; phone: string; extension: string }>;
+  hangupCall: (
+    kind: 'outbound' | 'inbound',
+    id: string,
+  ) => Promise<{ ok: boolean; dropped: number; warning: string | null }>;
   linkCallCase: (recordId: number, caseId: number) => Promise<CallRecord>;
   dismissCallWaiting: (id: string) => Promise<{ id: string; closed: boolean }>;
   answerPrompt: (
@@ -140,6 +147,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
     telephony: null,
     incomingCall: null,
     outboundCall: null,
+    hangingUp: false,
     callWaiting: [],
     routingAlert: null,
     pendingWrapUp: null,
@@ -211,6 +219,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
         telephony: null,
         incomingCall: null,
         outboundCall: null,
+        hangingUp: false,
         callWaiting: [],
         routingAlert: null,
         pendingWrapUp: null,
@@ -318,10 +327,52 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
             status: 'Dialing',
             startedAtUtc: new Date().toISOString(),
           },
+          hangingUp: false,
           callsRevision: get().callsRevision + 1,
         });
       } catch (error) {
         set({ error: errorMessage(error) });
+      }
+    },
+
+    hangupCurrentCall: async () => {
+      if (get().hangingUp) {
+        return;
+      }
+
+      const incoming = get().incomingCall;
+      const outbound = get().outboundCall;
+      let kind: 'inbound' | 'outbound';
+      let id: string;
+
+      if (incoming) {
+        if (!incoming.interactionId) {
+          set({ error: i18n.t('errors.noActiveCall') });
+          return;
+        }
+        kind = 'inbound';
+        id = incoming.interactionId;
+      } else if (outbound) {
+        kind = 'outbound';
+        id = String(outbound.recordId);
+      } else {
+        return;
+      }
+
+      set({ error: null, hangingUp: true });
+      try {
+        const result = await api.hangupCall(kind, id);
+        const stillActive =
+          kind === 'inbound'
+            ? get().incomingCall?.interactionId === id
+            : get().outboundCall?.recordId === Number(id);
+        if (result.warning && stillActive) {
+          set({ error: result.warning });
+        }
+      } catch (error) {
+        set({ error: errorMessage(error) });
+      } finally {
+        set({ hangingUp: false });
       }
     },
 
@@ -378,6 +429,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
           set({
             incomingCall: null,
             outboundCall: null,
+            hangingUp: false,
             callWaiting: [],
             prompt: null,
             promptBusy: false,
@@ -427,6 +479,9 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
                 ...incoming,
                 status: callStatus,
                 ...(rawStatus ? { rawStatus } : {}),
+                ...(message.answeredAtUtc !== undefined
+                  ? { answeredAtUtc: message.answeredAtUtc }
+                  : {}),
               },
             });
             break;
@@ -440,6 +495,9 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
                   ...outbound,
                   status: callStatus,
                   ...(rawStatus ? { rawStatus } : {}),
+                  ...(message.answeredAtUtc !== undefined
+                    ? { answeredAtUtc: message.answeredAtUtc }
+                    : {}),
                 },
               });
             }
@@ -450,6 +508,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
           if (message.call && typeof message.call === 'object') {
             set({
               incomingCall: message.call as IncomingCall,
+              hangingUp: false,
               routingAlert: null,
               callsRevision: get().callsRevision + 1,
             });
@@ -548,6 +607,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
               };
             }
             next.incomingCall = null;
+            next.hangingUp = false;
           }
 
           if (matchesOutbound && outbound) {
@@ -562,6 +622,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
               };
             }
             next.outboundCall = null;
+            next.hangingUp = false;
           }
 
           if (eventKeys.length > 0) {
@@ -590,7 +651,7 @@ export function createEngineStore({ api, getTheme, applyTheme }: EngineStoreDeps
               (message.participantId !== undefined && current.participantId === message.participantId));
 
           if (matches) {
-            set({ incomingCall: null });
+            set({ incomingCall: null, hangingUp: false });
           }
           break;
         }

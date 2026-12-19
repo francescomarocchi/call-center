@@ -6,26 +6,12 @@ using Microsoft.Extensions.Options;
 
 namespace CallCenter.PbxEdge;
 
-/// <summary>
-/// Fetches raw CDR report rows from 3CX. In-process now; a remote edge adapter
-/// can serve the same contract from the PBX network when the ingest job runs
-/// serverless.
-/// </summary>
-public interface ICdrReportSource
-{
-    Task<IReadOnlyList<JsonElement>> FetchRowsAsync(
-        DateTime fromUtc,
-        DateTime toUtc,
-        int pageSize,
-        int maxPages,
-        CancellationToken ct);
-}
-
+/// <summary>Fetches raw CDR report rows from 3CX on the PBX edge.</summary>
 public sealed class ThreeCxCdrReportSource(
     ThreeCxTokenProvider tokens,
     IHttpClientFactory httpClientFactory,
     IOptions<TelephonyOptions> telephony,
-    ILogger<ThreeCxCdrReportSource> logger) : ICdrReportSource
+    ILogger<ThreeCxCdrReportSource> logger)
 {
     public async Task<IReadOnlyList<JsonElement>> FetchRowsAsync(
         DateTime fromUtc,

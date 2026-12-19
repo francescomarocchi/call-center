@@ -1,4 +1,6 @@
 using System.Threading.Channels;
+using CallCenter.Contracts.Messaging;
+using CallCenter.Contracts.Pbx;
 using Microsoft.Extensions.Options;
 
 namespace CallCenter.PbxEdge;
@@ -7,12 +9,12 @@ namespace CallCenter.PbxEdge;
 /// Owns the single active Call Control connection: token, socket, reconnect
 /// and the event queue. 3CX invalidates older tokens for the same client, so
 /// there must be exactly one instance of this service. Events leave the edge
-/// through <see cref="IPbxEventSink"/>.
+/// through <see cref="IPbxEventPublisher"/>.
 /// </summary>
 public sealed class ThreeCxConnector(
     TelephonyGateway gateway,
     ThreeCxTokenProvider tokens,
-    IPbxEventSink events,
+    IPbxEventPublisher events,
     ActiveCallsMonitor activeCalls,
     IOptions<TelephonyOptions> options,
     ILogger<ThreeCxConnector> logger) : BackgroundService
@@ -129,11 +131,23 @@ public sealed class ThreeCxConnector(
             {
                 try
                 {
-                    await events.OnParticipantEventAsync(participantEvent, ct);
+                    var type = participantEvent.Upserted
+                        ? PbxEventTypes.ParticipantUpserted
+                        : PbxEventTypes.ParticipantRemoved;
+                    await events.PublishAsync(
+                        PbxMessageSerializer.Event(
+                            type,
+                            new PbxParticipantEventPayload(
+                                participantEvent.Dn,
+                                participantEvent.ParticipantId,
+                                participantEvent.Upserted),
+                            participantId: participantEvent.ParticipantId,
+                            correlationId: participantEvent.Dn),
+                        ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger.LogError(ex, "Error while handling a 3CX participant event.");
+                    logger.LogError(ex, "Error while publishing a 3CX participant event.");
                 }
             }
         }
@@ -147,9 +161,17 @@ public sealed class ThreeCxConnector(
     {
         try
         {
-            await events.OnTelephonyStatusAsync(
-                gateway.Status,
-                options.Value.IsConfigured,
+            var status = gateway.Status;
+            await events.PublishAsync(
+                PbxMessageSerializer.Event(
+                    PbxEventTypes.TelephonyStatus,
+                    new PbxTelephonyStatusPayload(
+                        options.Value.IsConfigured,
+                        status.Connected,
+                        status.AppDn,
+                        status.Extension,
+                        status.LastError,
+                        status.UpdatedAtUtc)),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -16,6 +16,7 @@ export type IncomingCall = {
   status: string;
   rawStatus?: string | null;
   atUtc: string;
+  answeredAtUtc?: string | null;
   caseId: number | null;
   externalRef: string | null;
   firstName: string | null;
@@ -95,6 +96,7 @@ export type OutboundCall = {
   status: string;
   rawStatus?: string | null;
   startedAtUtc: string;
+  answeredAtUtc?: string | null;
 };
 
 export type SocketStatus = 'connecting' | 'open' | 'closed';

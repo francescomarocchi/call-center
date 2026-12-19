@@ -14,7 +14,7 @@ public interface ITelephonyGateway
 /// without depending on the hosted service. Also owns the status snapshot.
 /// </summary>
 public sealed class TelephonyGateway(IOptions<TelephonyOptions> options)
-    : ITelephonyGateway, ITelephonyStatusSource
+    : ITelephonyGateway
 {
     private readonly object _gate = new();
     private CallControlConnection? _connection;
@@ -83,10 +83,3 @@ public sealed class TelephonyGateway(IOptions<TelephonyOptions> options)
 }
 
 public sealed class TelephonyUnavailableException(string message) : Exception(message);
-
-public sealed class ThreeCxException(string message, int? statusCode = null, object? payload = null)
-    : Exception(message)
-{
-    public int? StatusCode { get; } = statusCode;
-    public object? Payload { get; } = payload;
-}

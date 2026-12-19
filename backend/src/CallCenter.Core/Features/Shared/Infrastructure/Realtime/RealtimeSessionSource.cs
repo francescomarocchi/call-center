@@ -86,6 +86,7 @@ public sealed class RealtimeSessionSource(
                 x.Extension,
                 x.Status,
                 x.StartedAtUtc,
+                x.AnsweredAtUtc,
                 ExternalRef = x.Case != null ? x.Case.ExternalRef : null,
                 FirstName = x.Case != null ? x.Case.FirstName : null,
                 LastName = x.Case != null ? x.Case.LastName : null
@@ -107,7 +108,8 @@ public sealed class RealtimeSessionSource(
                     phone = activeOutbound.Phone,
                     extension = activeOutbound.Extension,
                     status = activeOutbound.Status.ToString(),
-                    startedAtUtc = activeOutbound.StartedAtUtc
+                    startedAtUtc = activeOutbound.StartedAtUtc,
+                    answeredAtUtc = activeOutbound.AnsweredAtUtc
                 }
             });
         }

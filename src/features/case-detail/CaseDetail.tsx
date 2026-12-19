@@ -19,7 +19,7 @@ import {
   setClaimNumber,
 } from './api';
 import { callWindowLabel, isCallWindowOpen } from '../../shared/lib/callWindow';
-import { callbackUrgency, thresholdsFromMe } from '../agenda';
+import { callbackBadgeTone, callbackUrgency, thresholdsFromMe } from '../agenda';
 import {
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_PAGE_SIZE,
@@ -60,7 +60,9 @@ export function CaseDetail({ id }: Props) {
   const me = useEngineStore((s) => s.me);
   const maxAttempts = me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
+  const hangingUp = useEngineStore((s) => s.hangingUp);
   const startOutbound = useEngineStore((s) => s.startOutbound);
+  const hangupCurrentCall = useEngineStore((s) => s.hangupCurrentCall);
   const linkCallCase = useEngineStore((s) => s.linkCallCase);
   const incomingCall = useEngineStore((s) => s.incomingCall);
   const outboundCall = useEngineStore((s) => s.outboundCall);
@@ -293,6 +295,16 @@ export function CaseDetail({ id }: Props) {
                 })
               : null;
   const canCall = callBlockedReason === null;
+  const incomingRinging =
+    incomingCall !== null &&
+    incomingCall.status !== 'Active' &&
+    incomingCall.status !== 'Held';
+  const hangUpLabel = incomingRinging
+    ? t('caseDetail.actions.rejectCall')
+    : t('caseDetail.actions.endCall');
+  const hangUpHint = incomingRinging
+    ? t('caseDetail.actions.rejectCallHint')
+    : t('caseDetail.actions.endCallHint');
 
   const liveLink =
     incomingCall &&
@@ -422,7 +434,14 @@ export function CaseDetail({ id }: Props) {
             >
               {priorityLabel(item.priority)}
             </span>{' '}
-            <span className={`cc-badge ${stateTone(item.state)}`}>
+            <span
+              className={`cc-badge ${stateTone(
+                item.state,
+                callbackBadgeTone(
+                  item.state === 'ToCallBack' ? recallUrgency : null,
+                ),
+              )}`}
+            >
               {caseStateLabel(item.state)}
             </span>
             {readOnly && !closed ? (
@@ -644,20 +663,36 @@ export function CaseDetail({ id }: Props) {
           <div className="cc-workspace-top">
           <section className="cc-card cc-action-card">
             <div className="cc-action-stack">
-              <button
-                type="button"
-                className="cc-primary cc-call-button"
-                onClick={() => void startOutbound(item)}
-                disabled={!canCall}
-                title={callBlockedReason ?? undefined}
-              >
-                {busy
-                  ? t('caseDetail.actions.inCall')
-                  : t('caseDetail.actions.callCustomer', {
-                      name: `${item.firstName} ${item.lastName}`,
-                      phone: item.phone,
-                    })}
-              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  className="cc-call-button cc-hangup-button"
+                  onClick={() => void hangupCurrentCall()}
+                  disabled={hangingUp}
+                  aria-busy={hangingUp}
+                  title={hangUpHint}
+                >
+                  <PhoneOffIcon />
+                  <span>
+                    {hangingUp
+                      ? t('caseDetail.actions.endingCall')
+                      : hangUpLabel}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="cc-primary cc-call-button"
+                  onClick={() => void startOutbound(item)}
+                  disabled={!canCall}
+                  title={callBlockedReason ?? undefined}
+                >
+                  {t('caseDetail.actions.callCustomer', {
+                    name: `${item.firstName} ${item.lastName}`,
+                    phone: item.phone,
+                  })}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -931,10 +966,10 @@ export function CaseDetail({ id }: Props) {
   );
 }
 
-function stateTone(state: string): string {
+function stateTone(state: string, callbackTone: string): string {
   switch (state) {
     case 'ToCallBack':
-      return 'cc-badge-warn';
+      return callbackTone;
     case 'Channeled':
       return 'cc-badge-ok';
     case 'NotChanneled':
@@ -964,6 +999,25 @@ function formatAppointment(startIso: string, endIso: string | null): string {
   return endIso
     ? `${day}, ${time.format(start)}–${time.format(new Date(endIso))}`
     : `${day}, ${time.format(start)}`;
+}
+
+function PhoneOffIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.33 1.85.56 2.81.69A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+      <line x1="2" x2="22" y1="2" y2="22" />
+    </svg>
+  );
 }
 
 function CallHistoryIcon() {

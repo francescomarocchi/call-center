@@ -134,7 +134,7 @@ public static class DbSeeder
             ["AXA-2026-0101"] = new("Via Esempio", "1", "Torino", "TO", "10121", 45.0703, 7.6869),
             ["AXA-2026-0102"] = new("Via Roma", "12", "Milano", "MI", "20121", 45.4642, 9.1900),
             ["AXA-2026-0103"] = new("Corso Francia", "40", "Torino", "TO", "10138", 45.0740, 7.6350),
-            ["AXA-2026-0104"] = new("Via Prova", "8", "Milano", "MI", "20122", 45.4620, 9.1950),
+            ["AXA-2026-0104"] = new("Via Torino", "10", "Milano", "MI", "20123", 45.4618, 9.1857),
             ["AXA-2026-0105"] = new("Via Garibaldi", "5", "Bologna", "BO", "40121", 44.4949, 11.3426),
             ["AXA-2026-0106"] = new("Via Dante", "22", "Firenze", "FI", "50122", 43.7696, 11.2558),
             ["AXA-2026-0107"] = new("Via Verdi", "3", "Napoli", "NA", "80134", 40.8518, 14.2681),
@@ -429,8 +429,120 @@ public static class DbSeeder
         bologna.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = bologna, Insurance = axa, InsuranceId = axa.Id });
         bologna.Insurances.Add(new CarbodyshopInsurance { Carbodyshop = bologna, Insurance = unipol, InsuranceId = unipol.Id });
 
-        db.Carbodyshops.AddRange(torino, milano, bologna);
+        var portaRomana = NewDemoCarbodyshop(
+            "Carrozzeria Demo Porta Romana",
+            "Stefano Conti",
+            "+390255501201",
+            "portaromana@carsafe.example",
+            "Corso Lodi",
+            "12",
+            "Milano",
+            "MI",
+            "20135",
+            45.4502012,
+            9.2051678,
+            "Officina demo zona Porta Romana, vicino a Via Torino.",
+            slotsJson,
+            now,
+            axa,
+            generali,
+            unipol);
+
+        var cittaStudi = NewDemoCarbodyshop(
+            "Carrozzeria Demo Città Studi",
+            "Laura Rinaldi",
+            "+390255501202",
+            "cittastudi@carsafe.example",
+            "Via Antonio Grossich",
+            "15",
+            "Milano",
+            "MI",
+            "20131",
+            45.4819999,
+            9.2341673,
+            "Officina demo zona Città Studi.",
+            slotsJson,
+            now,
+            axa,
+            generali,
+            unipol);
+
+        var sempione = NewDemoCarbodyshop(
+            "Carrozzeria Demo Sempione",
+            "Davide Ferri",
+            "+390255501203",
+            "sempione@carsafe.example",
+            "Corso Sempione",
+            "40",
+            "Milano",
+            "MI",
+            "20154",
+            45.4817804,
+            9.1652235,
+            "Officina demo zona Sempione.",
+            slotsJson,
+            now,
+            axa,
+            generali,
+            unipol);
+
+        db.Carbodyshops.AddRange(torino, milano, bologna, portaRomana, cittaStudi, sempione);
         await db.SaveChangesAsync();
+    }
+
+    private static Carbodyshop NewDemoCarbodyshop(
+        string name,
+        string contactName,
+        string contactPhone,
+        string contactEmail,
+        string street,
+        string houseNumber,
+        string city,
+        string province,
+        string postalCode,
+        double latitude,
+        double longitude,
+        string notes,
+        string slotsJson,
+        DateTime now,
+        params Insurance[] insurances)
+    {
+        var shop = new Carbodyshop
+        {
+            Name = name,
+            ContactName = contactName,
+            ContactPhone = contactPhone,
+            ContactEmail = contactEmail,
+            Street = street,
+            HouseNumber = houseNumber,
+            City = city,
+            Province = province,
+            PostalCode = postalCode,
+            Country = "Italia",
+            Latitude = latitude,
+            Longitude = longitude,
+            GeocodingProvider = "Seed",
+            GeocodingAccuracy = "Approximate",
+            GeocodingStatus = GeocodingStatuses.Success,
+            GeocodedAtUtc = now,
+            IsActive = true,
+            Notes = notes,
+            SlotsJson = slotsJson,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        };
+
+        foreach (var insurance in insurances)
+        {
+            shop.Insurances.Add(new CarbodyshopInsurance
+            {
+                Carbodyshop = shop,
+                Insurance = insurance,
+                InsuranceId = insurance.Id,
+            });
+        }
+
+        return shop;
     }
 
     private static string BuildDemoSlotsJson(DateTime now)

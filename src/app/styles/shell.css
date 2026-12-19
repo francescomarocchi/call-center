@@ -367,32 +367,3 @@
   width: min(680px, calc(100% - 32px));
 }
 
-/* The full incoming-call hero is meant for the queue, not for the case
-   cockpit: overlaid there it would hide the case the operator is working. */
-.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming {
-  min-height: 0;
-  padding: 12px 16px;
-  gap: 14px;
-  border-width: 1px;
-  border-radius: var(--cc-radius);
-  box-shadow: none;
-  animation: none;
-}
-
-.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-kicker {
-  font-size: 10px;
-}
-
-.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-headline {
-  font-size: 20px;
-  letter-spacing: 0;
-}
-
-.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-subtitle {
-  font-size: 13px;
-}
-
-.cc-dock-center.is-case .cc-notice-layer .cc-call-banner.is-incoming .cc-incoming-details {
-  font-size: 12px;
-}
-

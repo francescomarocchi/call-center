@@ -121,7 +121,7 @@ public static class LinkCallCase
 
         await db.SaveChangesAsync(ct);
 
-        inboundTracker.SetCase(record.Id, caseRow.Id);
+        await inboundTracker.SetCaseAsync(record.Id, caseRow.Id, ct);
 
         await realtime.SendToOperatorAsync(
             op.Id,

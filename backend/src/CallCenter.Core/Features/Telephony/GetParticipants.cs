@@ -9,43 +9,43 @@ public static class GetParticipants
     public static async Task<IResult> Handle(
         string? extension,
         bool? all,
-        ITelephonyGateway gateway,
-        CancellationToken ct)
+        IPbxEdgeGateway edge,
+        CancellationToken ct
+    )
     {
         if (string.IsNullOrWhiteSpace(extension))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["extension"] = ["extension is required."]
-            });
+            return Results.ValidationProblem(
+                new Dictionary<string, string[]> { ["extension"] = ["extension is required."] }
+            );
         }
 
         try
         {
-            var filtered = await gateway.RequestAsync(
-                $"/callcontrol/{extension}/participants",
-                null,
-                ct);
+            var result = await edge.GetParticipantsAsync(
+                new PbxGetParticipantsQuery(extension, all == true),
+                ct
+            );
 
-            JsonElement? everything = null;
-            if (all == true)
-            {
-                everything = await gateway.RequestAsync("/callcontrol", null, ct);
-            }
+            JsonElement? filtered = result.ExtensionParticipants;
+            JsonElement? everything = result.AllParticipants;
 
-            return Results.Ok(new
-            {
-                extension,
-                participants = filtered,
-                all = everything
-            });
+            return Results.Ok(
+                new
+                {
+                    extension,
+                    participants = filtered,
+                    all = everything,
+                }
+            );
         }
         catch (Exception ex)
         {
             return Results.Problem(
                 title: "Telephony query failed",
                 detail: ex.Message,
-                statusCode: StatusCodes.Status502BadGateway);
+                statusCode: StatusCodes.Status502BadGateway
+            );
         }
     }
 }

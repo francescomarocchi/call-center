@@ -5,11 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace CallCenter.PbxEdge;
 
-public interface IQueueStatusService
-{
-    Task<bool> SetQueueStatusAsync(string extension, bool loggedIn, CancellationToken ct);
-}
-
 /// <summary>
 /// Logs an extension in or out of its 3CX queues through XAPI. This is what
 /// stops 3CX from delivering queue calls while the operator is paused; the
@@ -19,7 +14,7 @@ public sealed class QueueStatusService(
     ThreeCxTokenProvider tokens,
     IHttpClientFactory httpClientFactory,
     IOptions<TelephonyOptions> options,
-    ILogger<QueueStatusService> logger) : IQueueStatusService
+    ILogger<QueueStatusService> logger)
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
 

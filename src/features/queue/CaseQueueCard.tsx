@@ -8,6 +8,7 @@ import {
   priorityLabel,
 } from '../../shared/lib/labels';
 import type { CaseItem } from '../../shared/types';
+import type { QueueAttentionContent } from './queueAttention';
 
 const PRIORITY_SYMBOL: Record<string, string> = {
   High: '▲',
@@ -15,10 +16,10 @@ const PRIORITY_SYMBOL: Record<string, string> = {
   Low: '●',
 };
 
-function stateTone(state: string): string {
+function stateTone(state: string, callbackTone: string): string {
   switch (state) {
     case 'ToCallBack':
-      return 'cc-badge cc-badge-warn';
+      return `cc-badge ${callbackTone}`;
     case 'Channeled':
       return 'cc-badge cc-badge-ok';
     case 'NotChanneled':
@@ -35,9 +36,20 @@ type Props = {
   meId: number;
   queue: CaseQueue;
   maxAttempts: number;
+  callbackTone: string;
+  callbackHint?: string;
+  attention?: QueueAttentionContent;
 };
 
-export function CaseQueueCard({ item, meId, queue, maxAttempts }: Props) {
+export function CaseQueueCard({
+  item,
+  meId,
+  queue,
+  maxAttempts,
+  callbackTone,
+  callbackHint,
+  attention,
+}: Props) {
   const { t } = useTranslation();
   const lockedByMe = item.lockedByOperatorId === meId;
   const lockedByOther =
@@ -59,7 +71,11 @@ export function CaseQueueCard({ item, meId, queue, maxAttempts }: Props) {
   );
 
   return (
-    <li className="cc-queue-card" id={`case-${item.id}`}>
+    <li
+      className={`cc-queue-card${attention ? ` is-attention is-${attention.tone}` : ''}`}
+      id={`case-${item.id}`}
+      title={attention?.label}
+    >
       <header className="cc-queue-card-head">
         <div className="cc-queue-card-title">
           <a className="cc-link" href={`#/cases/${item.id}`}>
@@ -77,7 +93,17 @@ export function CaseQueueCard({ item, meId, queue, maxAttempts }: Props) {
 
       <div className="cc-queue-card-badges">
         <span className="cc-badge">{item.insuranceCode}</span>
-        <span className={stateTone(item.state)}>{caseStateLabel(item.state)}</span>
+        <span
+          className={stateTone(item.state, callbackTone)}
+          title={callbackHint}
+          aria-label={
+            callbackHint
+              ? `${caseStateLabel(item.state)} — ${callbackHint}`
+              : undefined
+          }
+        >
+          {caseStateLabel(item.state)}
+        </span>
         {item.claimStatus === 'Open' ? (
           <span className="cc-badge cc-badge-ok">
             ● {item.claimNumber ? (

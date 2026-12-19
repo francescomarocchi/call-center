@@ -119,8 +119,6 @@ const it = {
     },
     incoming: {
       title: 'Chiamata in ingresso',
-      heroTitle: 'Chiamata in arrivo da {{phone}}',
-      heroSubtitle: 'Rispondi al telefono',
       caseRef: 'Pratica {{ref}}',
       unknownNumber: 'Numero non riconosciuto',
       openCase: 'Apri pratica',
@@ -129,7 +127,14 @@ const it = {
     },
     callBanner: {
       outgoing: 'Chiamata in uscita',
-      status: 'Stato',
+    },
+    incomingPopup: {
+      acceptAndOpen: 'Accetta e apri pratica',
+      noCase: 'Nessuna pratica collegata',
+      answerHint: 'Rispondi sul telefono o sull’app 3CX',
+      inCall: 'Chiamata in corso',
+      talkTime: 'Durata chiamata',
+      onExtension: 'Sul tuo interno {{extension}}',
     },
     callWaiting: {
       headlineQueued: 'Chiamata in arrivo da {{phone}}, spostata nella coda {{code}}',
@@ -268,6 +273,11 @@ const it = {
       call: 'Chiama cliente',
       callCustomer: 'Chiama {{name}} al {{phone}}',
       inCall: 'In chiamata',
+      endCall: 'Termina chiamata',
+      rejectCall: 'Rifiuta chiamata',
+      endingCall: 'Chiusura…',
+      endCallHint: 'Termina la chiamata in corso',
+      rejectCallHint: 'Rifiuta la chiamata in ingresso',
       wrapUp: 'Imposta stato',
       outcomeRecorded: 'Esito già registrato',
       linked: 'Chiamata collegata',
@@ -881,6 +891,7 @@ const it = {
   },
   errors: {
     noCallToLink: 'Nessuna chiamata in corso da collegare.',
+    noActiveCall: 'Nessuna chiamata attiva da terminare.',
     invalidPromptResponse: 'Risposta non valida.',
     socketClosed: 'WebSocket non connesso.',
     pauseQueueStatus:

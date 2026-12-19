@@ -29,6 +29,7 @@ public sealed class RoutingOptions
     public string BaseUrl { get; set; } = "https://router.project-osrm.org";
     public string ApiKey { get; set; } = string.Empty;
     public string Profile { get; set; } = "driving";
+    public string UserAgent { get; set; } = "MyCarSafeCallCenter/1.0";
     public int TimeoutSeconds { get; set; } = 10;
 
     /// <summary>
@@ -279,6 +280,11 @@ public sealed class OsrmRoutingProvider : IRoutingProvider
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Accept.ParseAdd("application/json");
+            // Public OSRM rejects requests without a User-Agent (HTTP 403).
+            var userAgent = string.IsNullOrWhiteSpace(_options.UserAgent)
+                ? "MyCarSafeCallCenter/1.0"
+                : _options.UserAgent.Trim();
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
             using var response = await _http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);
             if (!response.IsSuccessStatusCode)
@@ -399,6 +405,10 @@ public sealed class OpenRouteServiceRoutingProvider : IRoutingProvider
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
             request.Headers.Accept.ParseAdd("application/json");
+            var userAgent = string.IsNullOrWhiteSpace(_options.UserAgent)
+                ? "MyCarSafeCallCenter/1.0"
+                : _options.UserAgent.Trim();
+            request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
 
             using var response = await _http.SendAsync(request, ct);
             var body = await response.Content.ReadAsStringAsync(ct);

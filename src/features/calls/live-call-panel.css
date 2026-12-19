@@ -1,0 +1,301 @@
+/* --- live call panel (cockpit right rail, pinned at bottom) ------------ */
+
+.cc-live-call {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  margin-top: auto;
+  padding: 12px;
+  border: 2px solid var(--cc-primary);
+  border-radius: 14px;
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--cc-primary) 18%, var(--cc-surface)),
+      var(--cc-surface)
+    );
+  box-shadow:
+    0 0 0 3px var(--cc-focus-shadow),
+    var(--cc-card-shadow);
+  flex: 0 0 auto;
+}
+
+.cc-live-call::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--cc-primary) 55%, transparent);
+  animation: cc-live-call-ring 1.8s ease-out infinite;
+}
+
+.cc-live-call.is-talking {
+  border-color: var(--cc-ok);
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--cc-ok) 16%, var(--cc-surface)),
+      var(--cc-surface)
+    );
+}
+
+.cc-live-call.is-talking::after {
+  animation: none;
+  box-shadow: none;
+}
+
+.cc-live-call.is-talking .cc-live-call-kicker {
+  color: var(--cc-ok);
+}
+
+.cc-live-call.is-talking .cc-live-call-dot {
+  background: var(--cc-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-ok) 22%, transparent);
+  animation: none;
+}
+
+.cc-live-call-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cc-live-call-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cc-primary);
+}
+
+.cc-live-call-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--cc-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-primary) 22%, transparent);
+  animation: cc-live-call-dot 1.4s ease-in-out infinite;
+}
+
+.cc-live-call-status {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cc-live-call-name {
+  font-size: 15px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.cc-live-call-phone {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--cc-link);
+}
+
+.cc-live-call-timer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--cc-border-soft);
+  border-radius: 9px;
+  background: var(--cc-surface);
+}
+
+.cc-live-call-timer-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cc-muted);
+}
+
+.cc-live-call-timer-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-live-call-case {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cc-live-call-accept {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cc-primary);
+  color: var(--cc-on-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cc-live-call-accept:hover {
+  background: var(--cc-primary-dark);
+}
+
+.cc-live-call-accept svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.cc-live-call.has-no-action .cc-live-call-accept {
+  display: none;
+}
+
+.cc-live-call-hint {
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--cc-muted);
+}
+
+.cc-live-call-compact-time {
+  display: none;
+}
+
+@keyframes cc-live-call-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--cc-primary) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes cc-live-call-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-live-call::after,
+  .cc-live-call-dot {
+    animation: none;
+  }
+}
+
+/* Collapsed cockpit rail: keep a clear icon-only accept button at the bottom. */
+.cc-dock-right.is-collapsed .cc-live-call {
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call::after {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call > :not(.cc-live-call-accept):not(.cc-live-call-compact-time) {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call-compact-time {
+  display: block;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--cc-chip-bg);
+  color: var(--cc-chip-text);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call.is-talking .cc-live-call-accept {
+  animation: none;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call.has-no-action .cc-live-call-accept {
+  display: inline-flex;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call-accept {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px var(--cc-focus-shadow);
+  animation: cc-live-call-ring 1.8s ease-out infinite;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call-accept-label {
+  display: none;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call-accept svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-dock-right.is-collapsed .cc-live-call-accept::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--cc-surface);
+  border-radius: 50%;
+  background: var(--cc-danger);
+}
+
+html[data-animations='off'] .cc-live-call::after,
+html[data-animations='off'] .cc-live-call-dot,
+html[data-animations='off'] .cc-dock-right.is-collapsed .cc-live-call-accept {
+  animation: none;
+}

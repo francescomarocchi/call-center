@@ -2,9 +2,11 @@ using System.Text.Json;
 using CallCenter.Contracts;
 using CallCenter.Core.Features.Calls;
 using CallCenter.Core.Features.Calls.Domain;
+using CallCenter.Core.Features.Calls.Infrastructure;
 using CallCenter.Core.Features.Cases.Domain;
 using CallCenter.Core.Features.Prompts.Domain;
 using CallCenter.Core.Features.Shared.Infrastructure.Persistence;
+using CallCenter.Core.Features.Telephony.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace CallCenter.Core.Features.Prompts.Infrastructure;
@@ -127,7 +129,7 @@ public sealed class CaseSelectionPromptHandler(
 
             await db.SaveChangesAsync(ct);
 
-            inboundTracker.SetCase(recordId, caseRow.Id);
+            await inboundTracker.SetCaseAsync(recordId, caseRow.Id, ct);
 
             var views = await registry.ForAsync(operatorId, ct);
             var view = views.FirstOrDefault(x => x.RecordId == recordId);

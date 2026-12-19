@@ -1,4 +1,4 @@
-using CallCenter.PbxEdge;
+using CallCenter.Core.Features.Telephony.Infrastructure;
 
 namespace CallCenter.Core.Features.Telephony;
 
@@ -12,11 +12,6 @@ public static class GetActiveCalls
         IActiveCallsQuery activeCalls,
         CancellationToken ct)
     {
-        if (activeCalls.TryGetFresh(out var cached) && cached is { } value)
-        {
-            return Results.Ok(value);
-        }
-
         var calls = await activeCalls.GetActiveCallsAsync(ct);
         return calls is null
             ? Results.Problem(

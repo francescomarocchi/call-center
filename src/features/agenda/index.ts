@@ -1,9 +1,9 @@
 export { AgendaDrawer } from './AgendaDrawer';
 export {
   agendaUrgency,
+  callbackBadgeTone,
   callbackTime,
   callbackUrgency,
-  nearestCallbacks,
   thresholdsFromMe,
   urgencyForTime,
   DEFAULT_CALLBACK_THRESHOLDS,

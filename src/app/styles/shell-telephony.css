@@ -29,6 +29,7 @@
   font-size: 12px;
   font-weight: 600;
   padding: 4px 9px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: var(--cc-chip-bg);
   color: var(--cc-muted);
@@ -40,6 +41,7 @@
 }
 
 .cc-telephony.is-off {
+  border-color: var(--cc-danger);
   background: var(--cc-danger-bg);
   color: var(--cc-danger);
 }

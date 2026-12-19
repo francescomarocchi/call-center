@@ -1,5 +1,10 @@
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Contracts.Pbx;
 
+/// <summary>
+/// 3CX connection and routing settings shared by the on-prem PBX edge and the
+/// core routing configuration. Kept transport-neutral in contracts so both
+/// sides bind the same options without referencing each other's projects.
+/// </summary>
 public sealed class TelephonyOptions
 {
     public const string SectionName = "Telephony";
@@ -78,3 +83,10 @@ public sealed record TelephonyStatusSnapshot(
     string Extension,
     string? LastError,
     DateTime UpdatedAtUtc);
+
+public sealed class ThreeCxException(string message, int? statusCode = null, object? payload = null)
+    : Exception(message)
+{
+    public int? StatusCode { get; } = statusCode;
+    public object? Payload { get; } = payload;
+}

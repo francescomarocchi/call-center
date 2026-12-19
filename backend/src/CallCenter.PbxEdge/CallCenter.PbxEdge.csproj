@@ -18,12 +18,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CallCenter.Contracts\CallCenter.Contracts.csproj" />
-    <ProjectReference Include="..\CallCenter.Realtime\CallCenter.Realtime.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="CallCenter.Contracts" />
-    <Using Include="CallCenter.Realtime" />
+    <Using Include="CallCenter.Contracts.Pbx" />
+    <Using Include="CallCenter.Contracts.Messaging" />
     <Using Include="Microsoft.Extensions.Hosting" />
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>

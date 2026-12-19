@@ -4,10 +4,11 @@ import { errorMessage } from '../../shared/api';
 import { nextCase } from './api';
 import type { CaseQueue } from './api';
 import { CaseQueueCard } from './CaseQueueCard';
-import { QueueCallbacksBanner } from './QueueCallbacksBanner';
 import { QueueDueIndicator } from './QueueDueIndicator';
+import { findQueueAttention } from './queueAttention';
 import { useElementWidth } from '../../shared/hooks/useElementWidth';
 import {
+  CLOCK_TICK_MS,
   DEFAULT_MAX_ATTEMPTS,
   SEARCH_DEBOUNCE_MS,
 } from '../../shared/lib/constants';
@@ -15,6 +16,8 @@ import { caseStateLabel, priorityLabel } from '../../shared/lib/labels';
 import { readStringPreference, writePreference } from '../../shared/lib/preferences';
 import { navigate } from '../../shared/lib/routing';
 import { useEngineStore } from '../../shared/store';
+import { callbackBadgeTone, callbackUrgency, thresholdsFromMe } from '../agenda';
+import type { CallbackUrgency } from '../agenda';
 
 const FILTERS: Array<{ id: CaseQueue; labelKey: string; hintKey: string; archive?: boolean }> = [
   { id: 'all', labelKey: 'queue.filters.all', hintKey: 'queue.filters.allHint' },
@@ -60,10 +63,10 @@ const PRIORITY_SYMBOL: Record<string, string> = {
   Low: '●',
 };
 
-function stateTone(state: string): string {
+function stateTone(state: string, callbackTone: string): string {
   switch (state) {
     case 'ToCallBack':
-      return 'cc-badge cc-badge-warn';
+      return `cc-badge ${callbackTone}`;
     case 'Channeled':
       return 'cc-badge cc-badge-ok';
     case 'NotChanneled':
@@ -78,6 +81,7 @@ function stateTone(state: string): string {
 export function CasesScreen() {
   const { t } = useTranslation();
   const meId = useEngineStore((s) => s.me?.id ?? null);
+  const me = useEngineStore((s) => s.me);
   const maxAttempts = useEngineStore(
     (s) => s.me?.defaultMaxAttempts ?? DEFAULT_MAX_ATTEMPTS,
   );
@@ -86,6 +90,28 @@ export function CasesScreen() {
   const loadCases = useEngineStore((s) => s.loadCases);
   const companyRevision = useEngineStore((s) => s.companyRevision);
   const busy = useEngineStore((s) => s.incomingCall !== null || s.outboundCall !== null);
+  const thresholds = thresholdsFromMe(me);
+
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const attention = useMemo(
+    () => findQueueAttention(cases, now, thresholds),
+    [cases, now, thresholds.warningMinutes, thresholds.urgentMinutes],
+  );
+  const urgencyLabel = (urgency: CallbackUrgency) =>
+    urgency === 'overdue'
+      ? t('queue.callback.overdue')
+      : urgency === 'urgent'
+        ? t('queue.callback.urgent', { minutes: thresholds.urgentMinutes })
+        : urgency === 'soon'
+          ? t('queue.callback.soon', { minutes: thresholds.warningMinutes })
+          : t('queue.callback.onTime');
+  const attentionLabel = attention ? urgencyLabel(attention.urgency) : '';
 
   const [queue, setQueue] = useState<CaseQueue>(() =>
     readStringPreference('queueFilter', QUEUE_FILTER_IDS, 'all'),
@@ -104,6 +130,18 @@ export function CasesScreen() {
 
     return () => window.clearTimeout(timer);
   }, [queue, search, loadCases, companyRevision]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadCases({ queue, search });
+    };
+    window.addEventListener('cc:agenda-changed', refresh);
+    window.addEventListener('cc:agenda-updated', refresh);
+    return () => {
+      window.removeEventListener('cc:agenda-changed', refresh);
+      window.removeEventListener('cc:agenda-updated', refresh);
+    };
+  }, [queue, search, loadCases]);
 
   const mineCount = useMemo(
     () => cases.filter((item) => item.assignedOperatorId === meId).length,
@@ -166,8 +204,6 @@ export function CasesScreen() {
           <span>{actionError}</span>
         </div>
       ) : null}
-
-      <QueueCallbacksBanner />
 
       <div className="cc-queue-tools">
         <div
@@ -266,8 +302,24 @@ export function CasesScreen() {
                 const lockedByMe = item.lockedByOperatorId === meId;
                 const lockedByOther =
                   item.lockedByOperatorId !== null && item.lockedByOperatorId !== meId;
+                const isAttention = attention?.caseId === item.id;
+                const callbackUrgencyValue = item.callbackAtUtc
+                  ? callbackUrgency(item.callbackAtUtc, now, thresholds)
+                  : null;
+                const callbackTone = callbackBadgeTone(callbackUrgencyValue);
+                const callbackStateHint =
+                  item.state === 'ToCallBack' && callbackUrgencyValue
+                    ? urgencyLabel(callbackUrgencyValue)
+                    : undefined;
                 return (
-                  <tr key={item.id} id={`case-${item.id}`}>
+                  <tr
+                    key={item.id}
+                    id={`case-${item.id}`}
+                    className={
+                      isAttention ? `is-attention is-${attention.tone}` : undefined
+                    }
+                    title={isAttention ? attentionLabel : undefined}
+                  >
                     <td>
                       <span className={`cc-priority is-${item.priority}`}>
                         <span aria-hidden="true">{PRIORITY_SYMBOL[item.priority] ?? '■'}</span>
@@ -304,7 +356,15 @@ export function CasesScreen() {
                       </small>
                     </td>
                     <td>
-                      <span className={stateTone(item.state)}>
+                      <span
+                        className={stateTone(item.state, callbackTone)}
+                        title={callbackStateHint}
+                        aria-label={
+                          callbackStateHint
+                            ? `${caseStateLabel(item.state)} — ${callbackStateHint}`
+                            : undefined
+                        }
+                      >
                         {caseStateLabel(item.state)}
                       </span>
                     </td>
@@ -366,15 +426,31 @@ export function CasesScreen() {
         </div>
       ) : (
         <ul className="cc-queue-cards" aria-label={t('queue.title')}>
-          {cases.map((item) => (
-            <CaseQueueCard
-              key={item.id}
-              item={item}
-              meId={meId}
-              queue={queue}
-              maxAttempts={maxAttempts}
-            />
-          ))}
+          {cases.map((item) => {
+            const callbackUrgencyValue = item.callbackAtUtc
+              ? callbackUrgency(item.callbackAtUtc, now, thresholds)
+              : null;
+            return (
+              <CaseQueueCard
+                key={item.id}
+                item={item}
+                meId={meId}
+                queue={queue}
+                maxAttempts={maxAttempts}
+                callbackTone={callbackBadgeTone(callbackUrgencyValue)}
+                callbackHint={
+                  item.state === 'ToCallBack' && callbackUrgencyValue
+                    ? urgencyLabel(callbackUrgencyValue)
+                    : undefined
+                }
+                attention={
+                  attention?.caseId === item.id
+                    ? { ...attention, label: attentionLabel }
+                    : undefined
+                }
+              />
+            );
+          })}
         </ul>
       )}
       </div>

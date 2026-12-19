@@ -1,7 +1,6 @@
 using System.Globalization;
-using CallCenter.Contracts;
 
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Core.Features.Telephony.Infrastructure;
 
 /// <summary>
 /// Availability window for after-call work, stored in the shared state store so
@@ -15,10 +14,7 @@ public sealed class OperatorWorkState(ISharedStateStore store)
 
     private static string Key(int operatorId) => $"{Prefix}{operatorId}";
 
-    public Task BeginWrapUpAsync(
-        int operatorId,
-        TimeSpan duration,
-        CancellationToken ct = default)
+    public Task BeginWrapUpAsync(int operatorId, TimeSpan duration, CancellationToken ct = default)
     {
         if (duration <= TimeSpan.Zero)
         {
@@ -30,7 +26,8 @@ public sealed class OperatorWorkState(ISharedStateStore store)
             Key(operatorId),
             until.ToString("O", CultureInfo.InvariantCulture),
             duration,
-            ct);
+            ct
+        );
     }
 
     public Task EndWrapUpAsync(int operatorId, CancellationToken ct = default) =>
@@ -45,10 +42,12 @@ public sealed class OperatorWorkState(ISharedStateStore store)
         }
 
         return DateTime.TryParse(
-            raw,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.RoundtripKind,
-            out var until) && until > DateTime.UtcNow;
+                raw,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var until
+            )
+            && until > DateTime.UtcNow;
     }
 
     public async Task<DateTime?> WrapUpUntilAsync(int operatorId, CancellationToken ct = default)
@@ -59,12 +58,15 @@ public sealed class OperatorWorkState(ISharedStateStore store)
             return null;
         }
 
-        return DateTime.TryParse(
-            raw,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.RoundtripKind,
-            out var until) && until > DateTime.UtcNow
-                ? until
-                : null;
+        return
+            DateTime.TryParse(
+                raw,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var until
+            )
+            && until > DateTime.UtcNow
+            ? until
+            : null;
     }
 }

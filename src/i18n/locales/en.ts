@@ -121,8 +121,6 @@ const en: Translation = {
     },
     incoming: {
       title: 'Incoming call',
-      heroTitle: 'Incoming call from {{phone}}',
-      heroSubtitle: 'Answer the phone',
       caseRef: 'Case {{ref}}',
       unknownNumber: 'Unrecognised number',
       openCase: 'Open case',
@@ -131,7 +129,14 @@ const en: Translation = {
     },
     callBanner: {
       outgoing: 'Outgoing call',
-      status: 'Status',
+    },
+    incomingPopup: {
+      acceptAndOpen: 'Accept & open case',
+      noCase: 'No linked case',
+      answerHint: 'Answer on your phone or the 3CX app',
+      inCall: 'Call in progress',
+      talkTime: 'Call duration',
+      onExtension: 'On your extension {{extension}}',
     },
     callWaiting: {
       headlineQueued: 'Incoming call from {{phone}}, moved to queue {{code}}',
@@ -270,6 +275,11 @@ const en: Translation = {
       call: 'Call customer',
       callCustomer: 'Call {{name}} at {{phone}}',
       inCall: 'On a call',
+      endCall: 'End call',
+      rejectCall: 'Reject call',
+      endingCall: 'Ending…',
+      endCallHint: 'End the current call',
+      rejectCallHint: 'Reject the incoming call',
       wrapUp: 'Set status',
       outcomeRecorded: 'Outcome already recorded',
       linked: 'Call linked',
@@ -880,6 +890,7 @@ const en: Translation = {
   },
   errors: {
     noCallToLink: 'No active call to link.',
+    noActiveCall: 'No active call to end.',
     invalidPromptResponse: 'Invalid response.',
     socketClosed: 'WebSocket not connected.',
     pauseQueueStatus:

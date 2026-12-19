@@ -142,23 +142,26 @@ Features/<Feature>/
 
 | Project | Responsibility |
 |---|---|
-| `CallCenter.Contracts` | PBX event/command envelopes, realtime contracts, shared call enums/limits, UTC serialization |
+| `CallCenter.Contracts` | PBX event/command/query envelopes, shared PBX DTOs/options, realtime contracts, shared call enums/limits, UTC serialization |
 | `CallCenter.Realtime` | `IRealtimePublisher` + transport-only `RealtimeHub` and local WebSocket adapter |
-| `CallCenter.PbxEdge` | 3CX edge: Call Control token/socket, XAPI/ActiveCalls, queue services, incoming router, live call trackers, registries and operator work state |
-| `CallCenter.Core` | Web host/APIs, EF Core/MySQL, routing policy, prompts, settings, CDR; implements the edge ports (`IPbxCallStore`, `IPbxRoutingResolver`, `IPbxRuntimeSettings`, `IPbxEventSink`) |
+| `CallCenter.PbxEdge` | On-prem 3CX edge: Call Control token/socket, XAPI/ActiveCalls, queue/status/CDR transport, live call trackers and edge request dispatcher. Depends only on `CallCenter.Contracts`. |
+| `CallCenter.Core` | Web host/APIs, EF Core/MySQL, routing policy, prompts, settings, CDR, registries/work state, realtime push and edge event processing |
 
 ### Important services
 
-- `ThreeCxConnector` (PbxEdge) — persistent Call Control WebSocket, reconnect and event queue behind `IPbxEventSink`.
-- `IncomingCallRouter` (PbxEdge) — app-DN routing, queue-delivered call detection, live banner.
-- `InboundCallTracker` / `OutboundCallService` (PbxEdge) — live call tracking through the shared `ActiveCallsMonitor` snapshot, persisted via `IPbxCallStore`.
-- `ActiveCallHangupService` (PbxEdge) — reject/hang up via XAPI/Call Control.
-- `CdrIngestionService` (Core) — periodic CDR reconciliation.
-- `RoutingResolver` (Core) — caller → case → owner/pool → extension; implements `IPbxRoutingResolver`.
-- `PbxCallStore` (Core) — EF Core adapter for edge call-ledger persistence.
+- `PbxEdge` ↔ `Core` messaging — the edge depends only on `CallCenter.Contracts`. Edge publishes `PbxEventEnvelope` events; core sends `PbxCommandEnvelope` / `PbxQueryEnvelope` requests through `IPbxEventPublisher`, `IPbxCommandClient` and `IPbxQueryClient`. Local hosts use `InMemoryPbxEventBus` / `InMemoryPbxRequestBus`; the same ports can be replaced by SQS/Lambda adapters.
+- `ThreeCxConnector` (PbxEdge) — persistent Call Control WebSocket and reconnect, publishes participant/telephony events.
+- `PbxEdgeRequestDispatcher` (PbxEdge) — handles core commands/queries (make/drop/route, tracking, queues, active calls, CDR fetch).
+- `InboundCallTracker` / `OutboundCallService` (PbxEdge) — live call tracking through the shared `ActiveCallsMonitor` snapshot; publishes state/end events. No DB/shared-state/realtime access.
+- `CorePbxEventProcessor` (Core) — consumes edge events, updates the call ledger, registries, work state, wrap-up and operator realtime.
+- `IncomingCallRouter` (Core) — app-DN routing, queue-delivered call detection, live banner; uses edge commands/queries for 3CX operations.
+- `CallHangupService` / `OutboundCallCoordinator` (Core) — ledger/realtime orchestration around edge drop/make commands.
+- `CdrIngestionService` (Core) — periodic CDR reconciliation; fetches raw rows through the edge CDR query.
+- `RoutingResolver` (Core) — caller → case → owner/pool → extension.
+- `PbxCallStore` (Core) — EF Core persistence for live routing/tracking.
 - `PromptManager` (Core) — operator prompts and case selector.
-- `QueueStatusService` / `QueueDirectoryService` (PbxEdge) — 3CX queue login and membership.
-- `OperatorWorkState` / `IncomingCallRegistry` / `CallWaitingRegistry` (PbxEdge) — store-backed live state via `ISharedStateStore` (MySQL today; Redis/DB-ready port).
+- `QueueDirectoryService` / `QueueStatusService` (PbxEdge) — 3CX queue membership and status transport, exposed through edge queries/commands.
+- `OperatorWorkState` / `IncomingCallRegistry` / `CallWaitingRegistry` (Core) — store-backed live state via `ISharedStateStore` (MySQL today; Redis/DB-ready port).
 
 ---
 
@@ -206,7 +209,8 @@ implementation and registration.
 
 The stable version uses a **shared XAPI `ActiveCalls` snapshot** for live call
 state and **Call Control events** for queue-delivered call detection and immediate
-refreshes.
+refreshes. All core↔edge traffic uses commands, queries and events (in-memory
+transport locally, SQS/Lambda in the target deployment).
 
 | Surface | Use |
 |---|---|

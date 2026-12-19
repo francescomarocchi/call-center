@@ -1,25 +1,26 @@
+using CallCenter.Contracts.Messaging;
+using CallCenter.Contracts.Serialization;
 using CallCenter.Core.Features.Auth;
+using CallCenter.Core.Features.Auth.Infrastructure;
+using CallCenter.Core.Features.Calls;
+using CallCenter.Core.Features.Calls.Infrastructure;
+using CallCenter.Core.Features.Calls.Infrastructure.Cdr;
 using CallCenter.Core.Features.Carbodyshops;
 using CallCenter.Core.Features.Carbodyshops.Infrastructure;
 using CallCenter.Core.Features.Cases;
-using CallCenter.Core.Features.Calls;
 using CallCenter.Core.Features.Insurances;
 using CallCenter.Core.Features.Prompts;
+using CallCenter.Core.Features.Prompts.Infrastructure;
 using CallCenter.Core.Features.Settings;
 using CallCenter.Core.Features.Settings.Domain;
 using CallCenter.Core.Features.Settings.Infrastructure;
-using CallCenter.Core.Features.Telephony;
-using CallCenter.Core.Features.Auth.Infrastructure;
-using CallCenter.Core.Features.Shared.Domain;
 using CallCenter.Core.Features.Shared.Infrastructure.Persistence;
-using CallCenter.Core.Features.Prompts.Infrastructure;
 using CallCenter.Core.Features.Shared.Infrastructure.Realtime;
-using CallCenter.Core.Features.Telephony.Infrastructure;
 using CallCenter.Core.Features.Shared.Infrastructure.Seed;
 using CallCenter.Core.Features.Shared.Infrastructure.State;
-using CallCenter.Contracts.Serialization;
-using CallCenter.Core.Features.Calls.Infrastructure;
-using CallCenter.Core.Features.Calls.Infrastructure.Cdr;
+using CallCenter.Core.Features.Telephony;
+using CallCenter.Core.Features.Telephony.Infrastructure;
+using CallCenter.PbxEdge;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -38,31 +39,41 @@ builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
-var connectionString = builder.Configuration.GetConnectionString("MySql")
+var connectionString =
+    builder.Configuration.GetConnectionString("MySql")
     ?? throw new InvalidOperationException("ConnectionStrings:MySql is required.");
 
-var serverVersion = builder.Configuration["Database:ServerVersion"]
-    ?? AppDefaults.MySqlServerVersion;
+var serverVersion =
+    builder.Configuration["Database:ServerVersion"] ?? AppDefaults.MySqlServerVersion;
 builder.Services.AddDbContext<CallCenterDbContext>(options =>
-    options.UseMySql(connectionString, new MySqlServerVersion(Version.Parse(serverVersion)))
-        .UseSnakeCaseNamingConvention());
+    options
+        .UseMySql(connectionString, new MySqlServerVersion(Version.Parse(serverVersion)))
+        .UseSnakeCaseNamingConvention()
+);
 
 builder.Services.Configure<TelephonyOptions>(
-    builder.Configuration.GetSection(TelephonyOptions.SectionName));
+    builder.Configuration.GetSection(TelephonyOptions.SectionName)
+);
 builder.Services.Configure<PromptOptions>(
-    builder.Configuration.GetSection(PromptOptions.SectionName));
+    builder.Configuration.GetSection(PromptOptions.SectionName)
+);
 builder.Services.Configure<CdrIngestionOptions>(
-    builder.Configuration.GetSection(CdrIngestionOptions.SectionName));
+    builder.Configuration.GetSection(CdrIngestionOptions.SectionName)
+);
 builder.Services.Configure<GeocodingOptions>(
-    builder.Configuration.GetSection(GeocodingOptions.SectionName));
+    builder.Configuration.GetSection(GeocodingOptions.SectionName)
+);
 builder.Services.Configure<RoutingOptions>(
-    builder.Configuration.GetSection(RoutingOptions.SectionName));
+    builder.Configuration.GetSection(RoutingOptions.SectionName)
+);
 
-var geocodingOptions = builder.Configuration
-    .GetSection(GeocodingOptions.SectionName)
-    .Get<GeocodingOptions>() ?? new GeocodingOptions();
-if (geocodingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
-    geocodingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase))
+var geocodingOptions =
+    builder.Configuration.GetSection(GeocodingOptions.SectionName).Get<GeocodingOptions>()
+    ?? new GeocodingOptions();
+if (
+    geocodingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase)
+    || geocodingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase)
+)
 {
     builder.Services.AddSingleton<IGeocodingProvider, DisabledGeocodingProvider>();
 }
@@ -72,25 +83,31 @@ else if (geocodingOptions.Provider.Equals("Nominatim", StringComparison.OrdinalI
     {
         client.Timeout = TimeSpan.FromSeconds(Math.Clamp(geocodingOptions.TimeoutSeconds, 1, 60));
     });
-    builder.Services.AddTransient<IGeocodingProvider>(
-        sp => sp.GetRequiredService<NominatimGeocodingProvider>());
+    builder.Services.AddTransient<IGeocodingProvider>(sp =>
+        sp.GetRequiredService<NominatimGeocodingProvider>()
+    );
 }
 else
 {
     throw new InvalidOperationException(
-        $"Unsupported Geocoding:Provider '{geocodingOptions.Provider}'. Use Nominatim or Disabled.");
+        $"Unsupported Geocoding:Provider '{geocodingOptions.Provider}'. Use Nominatim or Disabled."
+    );
 }
 
-var routingOptions = builder.Configuration
-    .GetSection(RoutingOptions.SectionName)
-    .Get<RoutingOptions>() ?? new RoutingOptions();
-if (routingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
-    routingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase))
+var routingOptions =
+    builder.Configuration.GetSection(RoutingOptions.SectionName).Get<RoutingOptions>()
+    ?? new RoutingOptions();
+if (
+    routingOptions.Provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase)
+    || routingOptions.Provider.Equals("None", StringComparison.OrdinalIgnoreCase)
+)
 {
     builder.Services.AddSingleton<IRoutingProvider, DisabledRoutingProvider>();
 }
-else if (routingOptions.Provider.Equals("Demo", StringComparison.OrdinalIgnoreCase) ||
-         routingOptions.Provider.Equals("Synthetic", StringComparison.OrdinalIgnoreCase))
+else if (
+    routingOptions.Provider.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+    || routingOptions.Provider.Equals("Synthetic", StringComparison.OrdinalIgnoreCase)
+)
 {
     builder.Services.AddSingleton<IRoutingProvider, DemoRoutingProvider>();
 }
@@ -100,60 +117,84 @@ else if (routingOptions.Provider.Equals("Osrm", StringComparison.OrdinalIgnoreCa
     {
         client.Timeout = TimeSpan.FromSeconds(Math.Clamp(routingOptions.TimeoutSeconds, 1, 60));
     });
-    builder.Services.AddTransient<IRoutingProvider>(
-        sp => sp.GetRequiredService<OsrmRoutingProvider>());
+    builder.Services.AddTransient<IRoutingProvider>(sp =>
+        sp.GetRequiredService<OsrmRoutingProvider>()
+    );
 }
-else if (routingOptions.Provider.Equals("OpenRouteService", StringComparison.OrdinalIgnoreCase) ||
-         routingOptions.Provider.Equals("ORS", StringComparison.OrdinalIgnoreCase))
+else if (
+    routingOptions.Provider.Equals("OpenRouteService", StringComparison.OrdinalIgnoreCase)
+    || routingOptions.Provider.Equals("ORS", StringComparison.OrdinalIgnoreCase)
+)
 {
     builder.Services.AddHttpClient<OpenRouteServiceRoutingProvider>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(Math.Clamp(routingOptions.TimeoutSeconds, 1, 60));
     });
-    builder.Services.AddTransient<IRoutingProvider>(
-        sp => sp.GetRequiredService<OpenRouteServiceRoutingProvider>());
+    builder.Services.AddTransient<IRoutingProvider>(sp =>
+        sp.GetRequiredService<OpenRouteServiceRoutingProvider>()
+    );
 }
 else
 {
     throw new InvalidOperationException(
-        $"Unsupported Routing:Provider '{routingOptions.Provider}'. Use Osrm, OpenRouteService, Demo or Disabled.");
+        $"Unsupported Routing:Provider '{routingOptions.Provider}'. Use Osrm, OpenRouteService, Demo or Disabled."
+    );
 }
 
 builder.Services.AddHttpClient("threecx");
+
+// --- PBX edge (3CX transport) ---------------------------------------------
 builder.Services.AddSingleton<ThreeCxTokenProvider>();
-builder.Services.AddSingleton<IQueueStatusService, QueueStatusService>();
-builder.Services.AddSingleton<IQueueDirectoryService, QueueDirectoryService>();
 builder.Services.AddSingleton<TelephonyGateway>();
 builder.Services.AddSingleton<ITelephonyGateway>(sp => sp.GetRequiredService<TelephonyGateway>());
-builder.Services.AddSingleton<ITelephonyStatusSource>(sp => sp.GetRequiredService<TelephonyGateway>());
-builder.Services.AddSingleton<RoutingResolver>();
-builder.Services.AddSingleton<IPbxRoutingResolver>(sp => sp.GetRequiredService<RoutingResolver>());
+builder.Services.AddSingleton<CallControlParticipantService>();
+builder.Services.AddSingleton<ActiveCallsService>();
+builder.Services.AddSingleton<ActiveCallsMonitor>();
+builder.Services.AddSingleton<ThreeCxCdrReportSource>();
+builder.Services.AddSingleton<QueueDirectoryService>();
+builder.Services.AddSingleton<QueueStatusService>();
+builder.Services.AddSingleton<InboundCallTracker>();
+builder.Services.AddSingleton<OutboundCallService>();
+builder.Services.AddSingleton<CallDropService>();
+
+// --- PBX edge <-> core messaging (in-memory queue for local host) ----------
+builder.Services.AddSingleton<PbxEdgeRequestDispatcher>();
+builder.Services.AddSingleton<IPbxCommandHandler>(sp =>
+    sp.GetRequiredService<PbxEdgeRequestDispatcher>()
+);
+builder.Services.AddSingleton<IPbxQueryHandler>(sp =>
+    sp.GetRequiredService<PbxEdgeRequestDispatcher>()
+);
+builder.Services.AddInMemoryPbxMessaging();
+
+// --- Core state, realtime and command/query adapters -----------------------
 builder.Services.AddSingleton<ISharedStateStore, MySqlSharedStateStore>();
 builder.Services.AddSingleton<IOperatorPresence, SharedOperatorPresence>();
 builder.Services.AddSingleton<OperatorWorkState>();
 builder.Services.AddSingleton<RuntimeSettings>();
-builder.Services.AddSingleton<IPbxRuntimeSettings>(sp => sp.GetRequiredService<RuntimeSettings>());
-builder.Services.AddSingleton<IPbxCallStore, PbxCallStore>();
+builder.Services.AddSingleton<PbxCallStore>();
+builder.Services.AddSingleton<CoreTelephonyStatusStore>();
+builder.Services.AddSingleton<ITelephonyStatusSource>(sp =>
+    sp.GetRequiredService<CoreTelephonyStatusStore>()
+);
+builder.Services.AddSingleton<RoutingResolver>();
 builder.Services.AddSingleton<RealtimeConnections>();
-builder.Services.AddSingleton<IRealtimePublisher>(sp => sp.GetRequiredService<RealtimeConnections>());
+builder.Services.AddSingleton<IRealtimePublisher>(sp =>
+    sp.GetRequiredService<RealtimeConnections>()
+);
 builder.Services.AddSingleton<OperatorRealtimeCommands>();
 builder.Services.AddSingleton<IRealtimeCommandHandler, RealtimeCommandHandler>();
 builder.Services.AddScoped<IRealtimeSessionSource, RealtimeSessionSource>();
 builder.Services.AddSingleton<IncomingCallRegistry>();
 builder.Services.AddSingleton<CallWaitingRegistry>();
 builder.Services.AddSingleton<IncomingCallRouter>();
-builder.Services.AddSingleton<IPbxEventSink, LocalPbxEventSink>();
-builder.Services.AddSingleton<OutboundCallService>();
-builder.Services.AddSingleton<IOutboundCallService>(sp => sp.GetRequiredService<OutboundCallService>());
-builder.Services.AddSingleton<ActiveCallHangupService>();
-builder.Services.AddSingleton<ICallHangupService>(sp => sp.GetRequiredService<ActiveCallHangupService>());
-builder.Services.AddSingleton<InboundCallTracker>();
-builder.Services.AddSingleton<IInboundCallTracker>(sp => sp.GetRequiredService<InboundCallTracker>());
-builder.Services.AddSingleton<ActiveCallsService>();
-builder.Services.AddSingleton<ActiveCallsMonitor>();
-builder.Services.AddSingleton<ActiveCallsQuery>();
-builder.Services.AddSingleton<IActiveCallsQuery>(sp => sp.GetRequiredService<ActiveCallsQuery>());
-builder.Services.AddSingleton<ICdrReportSource, ThreeCxCdrReportSource>();
+builder.Services.AddSingleton<IOutboundCallService, OutboundCallCoordinator>();
+builder.Services.AddSingleton<ICallHangupService, CallHangupService>();
+builder.Services.AddSingleton<IInboundCallTracker, BusInboundCallTracker>();
+builder.Services.AddSingleton<IActiveCallsQuery, BusActiveCallsQuery>();
+builder.Services.AddSingleton<IQueueDirectoryService, BusQueueDirectoryService>();
+builder.Services.AddSingleton<IQueueStatusService, BusQueueStatusService>();
+builder.Services.AddSingleton<ICdrReportSource, BusCdrReportSource>();
 var hostEdgeInProcess = builder.Configuration.GetValue("Telephony:HostEdgeInProcess", true);
 if (hostEdgeInProcess)
 {
@@ -176,8 +217,8 @@ if (builder.Configuration.GetValue("CdrIngestion:RunInHost", true))
 var authMode = builder.Configuration["Auth:Mode"] ?? "Dev";
 var useCognito = authMode.Equals("Cognito", StringComparison.OrdinalIgnoreCase);
 
-var authBuilder = builder.Services
-    .AddAuthentication(options =>
+var authBuilder = builder
+    .Services.AddAuthentication(options =>
     {
         options.DefaultScheme = useCognito
             ? JwtBearerDefaults.AuthenticationScheme
@@ -187,20 +228,26 @@ var authBuilder = builder.Services
     })
     .AddScheme<AuthenticationSchemeOptions, DevAuthenticationHandler>(
         DevAuthenticationHandler.SchemeName,
-        _ => { });
+        _ => { }
+    );
 
 if (useCognito)
 {
     var authority = builder.Configuration["Cognito:Authority"];
     if (string.IsNullOrWhiteSpace(authority))
     {
-        throw new InvalidOperationException("Cognito:Authority is required when Auth:Mode=Cognito.");
+        throw new InvalidOperationException(
+            "Cognito:Authority is required when Auth:Mode=Cognito."
+        );
     }
 
     authBuilder.AddJwtBearer(options =>
     {
         options.Authority = authority;
-        options.RequireHttpsMetadata = builder.Configuration.GetValue("Cognito:RequireHttpsMetadata", true);
+        options.RequireHttpsMetadata = builder.Configuration.GetValue(
+            "Cognito:RequireHttpsMetadata",
+            true
+        );
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -208,7 +255,7 @@ if (useCognito)
             ValidateAudience = false,
             ValidateIssuerSigningKey = true,
             NameClaimType = "username",
-            RoleClaimType = "cognito:groups"
+            RoleClaimType = "cognito:groups",
         };
         options.Events = new JwtBearerEvents
         {
@@ -225,16 +272,14 @@ if (useCognito)
                 }
 
                 return Task.CompletedTask;
-            }
+            },
         };
     });
 }
 
 builder.Services.AddAuthorization(options =>
 {
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build();
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
 });
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
@@ -242,10 +287,7 @@ builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials()
-            .WithOrigins(allowedOrigins);
+        policy.AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithOrigins(allowedOrigins);
     });
 });
 
@@ -259,14 +301,20 @@ app.UseAuthorization();
 app.UseWebSockets();
 
 app.MapOpenApi();
-app.MapGet("/health", () => Results.Ok(new { status = "ok", timeUtc = DateTime.UtcNow })).AllowAnonymous();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", timeUtc = DateTime.UtcNow }))
+    .AllowAnonymous();
 
 if (builder.Configuration.GetValue("Realtime:EnableLocalWebSocket", true))
 {
-    app.Map("/ws", branch =>
-    {
-        branch.Run(context => context.RequestServices.GetRequiredService<RealtimeHub>().HandleAsync(context));
-    });
+    app.Map(
+        "/ws",
+        branch =>
+        {
+            branch.Run(context =>
+                context.RequestServices.GetRequiredService<RealtimeHub>().HandleAsync(context)
+            );
+        }
+    );
 }
 
 var api = app.MapGroup("/api");
@@ -344,10 +392,12 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     {
         var maxAttempts = app.Configuration.GetValue(
             "Database:MigrationMaxAttempts",
-            AppLimits.DefaultMigrationMaxAttempts);
+            AppLimits.DefaultMigrationMaxAttempts
+        );
         var retrySeconds = app.Configuration.GetValue(
             "Database:MigrationRetrySeconds",
-            AppLimits.DefaultMigrationRetrySeconds);
+            AppLimits.DefaultMigrationRetrySeconds
+        );
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
@@ -362,7 +412,8 @@ static async Task InitializeDatabaseAsync(WebApplication app)
                     "Database not ready (attempt {Attempt}/{Max}). Retrying in {Seconds}s.",
                     attempt,
                     maxAttempts,
-                    retrySeconds);
+                    retrySeconds
+                );
                 await Task.Delay(TimeSpan.FromSeconds(retrySeconds));
             }
         }
@@ -375,13 +426,14 @@ static async Task InitializeDatabaseAsync(WebApplication app)
     }
 
     var runtime = scope.ServiceProvider.GetRequiredService<RuntimeSettings>();
-    var saved = await db.AppSettings
-        .AsNoTracking()
+    var saved = await db
+        .AppSettings.AsNoTracking()
         .FirstOrDefaultAsync(x => x.Id == AppSettings.SingletonId);
     await runtime.SetWrapUpSecondsAsync(
         saved?.WrapUpSeconds
             ?? app.Configuration.GetValue("WrapUp:Seconds", AppDefaults.WrapUpSeconds),
-        CancellationToken.None);
+        CancellationToken.None
+    );
 }
 
 public partial class Program;

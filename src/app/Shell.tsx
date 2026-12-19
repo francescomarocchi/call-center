@@ -8,8 +8,8 @@ import {
   thresholdsFromMe,
 } from '../features/agenda';
 import {
-  ActiveCallBanner,
   CallWaitingBanner,
+  LiveCallPanel,
 } from '../features/calls';
 import { CallerLookupDialog, PromptCard } from '../features/prompts';
 import { LanguageToggle, NoticeLayer } from '../shared/components';
@@ -73,8 +73,8 @@ export function Shell({ children }: Props) {
   const [reminder, setReminder] = useState<CaseItem | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupDismissedKey, setLookupDismissedKey] = useState<string | null>(null);
+  const [acceptedIncomingKey, setAcceptedIncomingKey] = useState<string | null>(null);
   const dismissedReminders = useRef<Set<string>>(new Set());
-  const autoOpenedCall = useRef<string | null>(null);
   const reminderRefreshMs =
     Math.max(
       MIN_REFRESH_SECONDS,
@@ -199,26 +199,21 @@ export function Shell({ children }: Props) {
     navigate({ name: 'case', id: pendingWrapUp.caseId });
   }, [pendingWrapUp, route]);
 
-  // A matching case is attached by the backend as soon as the call is routed,
-  // including for queue-delivered calls. Open the case detail here.
+  // A new incoming call gets its own action popup; clear the accepted marker
+  // once the call is gone so a later call from the same number is shown too.
   useEffect(() => {
-    if (incomingCall === null || incomingCall.caseId === null) {
-      return;
+    if (!incomingCall) {
+      setAcceptedIncomingKey((current) => (current === null ? current : null));
     }
-
-    const key =
-      incomingCall.interactionId ??
-      (incomingCall.recordId !== null
-        ? `record:${incomingCall.recordId}`
-        : `${incomingCall.phone}:${incomingCall.atUtc}`);
-
-    if (autoOpenedCall.current === key) {
-      return;
-    }
-
-    autoOpenedCall.current = key;
-    navigate({ name: 'case', id: incomingCall.caseId });
   }, [incomingCall]);
+
+  function acceptIncomingCall() {
+    if (!incomingCall || incomingCall.caseId === null) {
+      return;
+    }
+    setAcceptedIncomingKey(incomingKey);
+    navigate({ name: 'case', id: incomingCall.caseId });
+  }
 
   if (!me) {
     return null;
@@ -245,27 +240,6 @@ export function Shell({ children }: Props) {
         ? t('shell.dock.reconnecting')
         : t('shell.dock.disconnected');
   const socketTone = socketStatus === 'open' ? 'is-ok' : socketStatus === 'connecting' ? 'is-warn' : 'is-danger';
-  const activeCall = incomingCall
-    ? {
-        title: incomingCall.callerName || incomingCall.phone,
-        phone: incomingCall.phone,
-        status: incomingCall.status,
-        reference:
-          incomingCall.externalRef ??
-          (incomingCall.caseId !== null ? `#${incomingCall.caseId}` : null),
-      }
-    : outboundCall
-      ? {
-          title:
-            [outboundCall.lastName, outboundCall.firstName].filter(Boolean).join(' ') ||
-            outboundCall.phone,
-          phone: outboundCall.phone,
-          status: outboundCall.status,
-          reference:
-            outboundCall.externalRef ??
-            (outboundCall.caseId ? `#${outboundCall.caseId}` : null),
-        }
-      : null;
 
   async function handleExtensionSubmit(event: FormEvent) {
     event.preventDefault();
@@ -466,13 +440,6 @@ export function Shell({ children }: Props) {
                   </div>
                 ) : null}
 
-                <ActiveCallBanner
-                  incomingCall={incomingCall}
-                  outboundCall={outboundCall}
-                  currentCaseId={currentCaseId}
-                  onLookup={() => setLookupOpen(true)}
-                />
-
                 <CallWaitingBanner notices={callWaiting} onDismiss={dismissCallWaiting} />
               </>
             }
@@ -546,54 +513,32 @@ export function Shell({ children }: Props) {
               </div>
             </section>
 
-            <section
-              className={`cc-dock-card cc-dock-active-call${
-                activeCall ? '' : ' is-empty'
-              }`}
-              title={
-                activeCall
-                  ? `${activeCall.title} · ${activeCall.phone} · ${activeCall.status}`
-                  : t('shell.dock.noCall')
-              }
-            >
-              <span
-                className={`cc-dock-card-icon cc-dock-call-icon${
-                  activeCall?.status === 'Active' ? ' is-live' : ''
-                }`}
-                aria-hidden="true"
+            {busy ? null : (
+              <section
+                className="cc-dock-card cc-dock-active-call is-empty"
+                title={t('shell.dock.noCall')}
               >
-                <PhoneIcon />
-                {activeCall ? (
-                  <span
-                    className={`cc-dock-icon-dot ${
-                      activeCall.status === 'Active' ? 'is-ok' : 'is-warn'
-                    }`}
-                  />
-                ) : null}
-              </span>
-              <div className="cc-dock-card-body">
-                <span className="cc-dock-label">{t('shell.dock.activeCall')}</span>
-                {activeCall ? (
-                  <>
-                    <strong className="cc-dock-call-title">{activeCall.title}</strong>
-                    <span className="cc-dock-call-phone">{activeCall.phone}</span>
-                    <div className="cc-dock-row">
-                      <span>{t('shell.dock.status')}</span>
-                      <span className="cc-badge">{activeCall.status}</span>
-                    </div>
-                    <div className="cc-dock-row">
-                      <span>{t('shell.dock.case')}</span>
-                      <strong className="cc-mono">
-                        {activeCall.reference ?? t('common.dash')}
-                      </strong>
-                    </div>
-                  </>
-                ) : (
+                <span className="cc-dock-card-icon cc-dock-call-icon" aria-hidden="true">
+                  <PhoneIcon />
+                </span>
+                <div className="cc-dock-card-body">
+                  <span className="cc-dock-label">{t('shell.dock.activeCall')}</span>
                   <span className="cc-muted cc-small-text">{t('shell.dock.noCall')}</span>
-                )}
-              </div>
-            </section>
+                </div>
+              </section>
+            )}
           </div>
+          {incomingCall || outboundCall ? (
+            <LiveCallPanel
+              incomingCall={incomingCall}
+              outboundCall={outboundCall}
+              currentCaseId={currentCaseId}
+              accepted={acceptedIncomingKey === incomingKey}
+              onAccept={acceptIncomingCall}
+              onOpenCase={(caseId) => navigate({ name: 'case', id: caseId })}
+              onFindCase={() => setLookupOpen(true)}
+            />
+          ) : null}
         </aside>
       </div>
 

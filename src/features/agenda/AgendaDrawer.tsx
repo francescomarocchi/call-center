@@ -50,8 +50,8 @@ export function AgendaDrawer() {
       setError(false);
       setNow(Date.now());
       if (hasLoadedRef.current) {
-        // Let the queue callbacks banner and reminder consumers refresh from
-        // the same agenda update, whether it came from a poll or a mutation.
+        // Let callback consumers refresh from the same agenda update, whether
+        // it came from a poll or a mutation.
         window.dispatchEvent(new Event('cc:agenda-updated'));
       } else {
         hasLoadedRef.current = true;

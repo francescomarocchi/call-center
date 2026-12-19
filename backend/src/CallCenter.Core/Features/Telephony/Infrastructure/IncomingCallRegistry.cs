@@ -2,7 +2,7 @@ using System.Text.Json;
 using CallCenter.Contracts;
 using CallCenter.Contracts.Serialization;
 
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Core.Features.Telephony.Infrastructure;
 
 public sealed record IncomingCallView(
     int ParticipantId,

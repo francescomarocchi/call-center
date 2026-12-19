@@ -4,101 +4,6 @@
   align-items: center;
 }
 
-.cc-callbacks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 20px;
-}
-
-.cc-callback {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 14px;
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius);
-}
-
-.cc-callback.is-agreed {
-  background: var(--cc-warn-bg);
-  border-color: var(--cc-warn-border);
-  color: var(--cc-warn-text);
-}
-
-.cc-callback.is-mine {
-  background: var(--cc-info-bg);
-  border-color: var(--cc-info);
-  color: var(--cc-info);
-}
-
-.cc-callback-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cc-callback-main strong {
-  font-size: 13px;
-}
-
-.cc-callback-sub {
-  font-size: 12px;
-  opacity: 0.85;
-}
-
-.cc-callback .cc-secondary {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  background: var(--cc-surface);
-  color: var(--cc-text);
-}
-
-.cc-callback-urgency {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  margin-top: 3px;
-  padding: 3px 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.cc-callback-urgency-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.cc-callback-urgency.is-calm {
-  border-color: var(--cc-ok);
-  background: var(--cc-ok-bg);
-  color: var(--cc-ok);
-}
-
-.cc-callback-urgency.is-soon {
-  border-color: var(--cc-warn-border);
-  background: var(--cc-warn-bg);
-  color: var(--cc-warn-text);
-}
-
-.cc-callback-urgency.is-urgent,
-.cc-callback-urgency.is-overdue {
-  border-color: var(--cc-danger);
-  background: var(--cc-danger-bg);
-  color: var(--cc-danger);
-}
-
 .cc-filters {
   display: flex;
   flex-wrap: wrap;
@@ -259,6 +164,68 @@
   font-size: 11px;
 }
 
+/* One-shot attention pulse on the single most important imminent/overdue
+   callback row; the colored outline stays until the condition changes. */
+@keyframes cc-attention-pulse-warn {
+  from {
+    background-color: color-mix(in srgb, var(--cc-warn-border) 24%, var(--cc-chip-bg));
+  }
+  to {
+    background-color: var(--cc-chip-bg);
+  }
+}
+
+@keyframes cc-attention-pulse-danger {
+  from {
+    background-color: color-mix(in srgb, var(--cc-danger) 24%, var(--cc-chip-bg));
+  }
+  to {
+    background-color: var(--cc-chip-bg);
+  }
+}
+
+.cc-queue-table tbody tr.is-attention > td {
+  background-color: var(--cc-chip-bg);
+  box-shadow:
+    inset 0 2px 0 var(--cc-attention-color),
+    inset 0 -2px 0 var(--cc-attention-color);
+}
+
+.cc-queue-table tbody tr.is-attention.is-warn {
+  --cc-attention-color: var(--cc-warn-border);
+}
+
+.cc-queue-table tbody tr.is-attention.is-danger {
+  --cc-attention-color: var(--cc-danger);
+}
+
+.cc-queue-table tbody tr.is-attention > td:first-child {
+  box-shadow:
+    inset 2px 0 0 var(--cc-attention-color),
+    inset 0 2px 0 var(--cc-attention-color),
+    inset 0 -2px 0 var(--cc-attention-color);
+}
+
+.cc-queue-table tbody tr.is-attention > td:last-child {
+  box-shadow:
+    inset -2px 0 0 var(--cc-attention-color),
+    inset 0 2px 0 var(--cc-attention-color),
+    inset 0 -2px 0 var(--cc-attention-color);
+}
+
+.cc-queue-table tbody tr.is-attention.is-warn > td {
+  animation: cc-attention-pulse-warn 1.8s ease-out 1;
+}
+
+.cc-queue-table tbody tr.is-attention.is-danger > td {
+  animation: cc-attention-pulse-danger 1.8s ease-out 1;
+}
+
+html[data-animations='off'] .cc-queue-table tbody tr.is-attention > td,
+html[data-animations='off'] .cc-queue-card.is-attention {
+  animation: none !important;
+}
+
 .cc-queue-client {
   min-width: 190px;
 }
@@ -295,7 +262,7 @@
 
 .cc-due-indicator.is-overdue {
   background: var(--cc-danger-bg);
-  border-color: color-mix(in srgb, var(--cc-danger) 35%, transparent);
+  border-color: var(--cc-danger);
   color: var(--cc-danger);
 }
 
@@ -305,7 +272,12 @@
   color: var(--cc-warn-text);
 }
 
-.cc-due-indicator.is-future,
+.cc-due-indicator.is-future {
+  background: var(--cc-chip-bg);
+  border-color: var(--cc-ok);
+  color: var(--cc-ok);
+}
+
 .cc-due-indicator.is-muted {
   background: var(--cc-chip-bg);
   color: var(--cc-muted);

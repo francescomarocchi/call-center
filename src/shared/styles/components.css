@@ -244,11 +244,13 @@
 }
 
 .cc-badge-danger {
+  border: 1px solid var(--cc-danger);
   background: var(--cc-danger-bg);
   color: var(--cc-danger);
 }
 
 .cc-badge-warn {
+  border: 1px solid var(--cc-warn-border);
   background: var(--cc-warn-bg);
   color: var(--cc-warn-text);
 }

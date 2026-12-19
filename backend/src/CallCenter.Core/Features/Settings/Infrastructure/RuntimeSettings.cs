@@ -8,7 +8,7 @@ namespace CallCenter.Core.Features.Settings.Infrastructure;
 /// The database remains the source of truth; the value is mirrored into the
 /// shared state store so every instance sees settings updates immediately.
 /// </summary>
-public sealed class RuntimeSettings(ISharedStateStore store) : IPbxRuntimeSettings
+public sealed class RuntimeSettings(ISharedStateStore store)
 {
     private const string WrapUpKey = "settings:wrapupSeconds";
 

@@ -17,6 +17,7 @@
 @import '../../features/case-detail/claim-card.css';
 @import './reminder.css';
 @import '../../features/calls/call-banner.css';
+@import '../../features/calls/live-call-panel.css';
 @import '../../features/prompts/lookup.css';
 @import '../../features/settings/settings.css';
 @import '../../features/prompts/prompt.css';

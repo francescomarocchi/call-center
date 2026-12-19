@@ -20,7 +20,7 @@
 
   <ItemGroup>
     <Using Include="CallCenter.Contracts" />
-    <Using Include="CallCenter.PbxEdge" />
+    <Using Include="CallCenter.Contracts.Pbx" />
     <Using Include="CallCenter.Realtime" />
   </ItemGroup>
 

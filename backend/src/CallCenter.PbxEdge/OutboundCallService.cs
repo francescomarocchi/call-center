@@ -5,58 +5,29 @@ using Microsoft.Extensions.Options;
 
 namespace CallCenter.PbxEdge;
 
-public sealed record OutboundCallRequest(
-    int OperatorId,
-    string Extension,
-    int CaseId,
-    int InsuranceId,
-    string Phone,
-    string? ExternalRef,
-    string? FirstName,
-    string? LastName);
-
-public sealed record OutboundCallStartResult(
-    long RecordId,
-    string Phone,
-    string Extension,
-    CallLifecycle Status,
-    DateTime StartedAtUtc);
-
 /// <summary>
-/// Places an outbound call from the operator's current extension and tracks it
-/// to completion through the shared ActiveCalls snapshot (the call socket is the
-/// fallback when that snapshot is stale) while persisting the record and pushing
-/// state to the operator.
+/// PBX-edge outbound call executor: sends the 3CX makecall, tracks the call
+/// through the shared ActiveCalls snapshot and publishes state/end events.
+/// The core owns the ledger, realtime push and wrap-up policy.
 /// </summary>
 public sealed class OutboundCallService(
-    IPbxCallStore store,
     ThreeCxTokenProvider tokens,
     IHttpClientFactory httpClientFactory,
     ActiveCallsMonitor activeCalls,
-    IRealtimePublisher realtime,
-    OperatorWorkState workState,
-    IPbxRuntimeSettings runtime,
+    IPbxEventPublisher events,
     IOptions<TelephonyOptions> options,
-    ILogger<OutboundCallService> logger) : IOutboundCallService
+    ILogger<OutboundCallService> logger)
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
     private const int MakeCallTimeoutSeconds = 60;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(30);
 
-    public async Task<OutboundCallStartResult> StartAsync(
-        OutboundCallRequest request,
+    public async Task StartAsync(
+        PbxMakeOutboundCallCommand request,
         CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
-        var recordId = await store.CreateOutboundRecordAsync(
-            new PbxOutboundRecordDraft(
-                request.CaseId,
-                request.InsuranceId,
-                request.OperatorId,
-                request.Phone,
-                request.Extension,
-                now),
-            ct);
+        var now = request.StartedAtUtc == default ? DateTime.UtcNow : request.StartedAtUtc;
+        var recordId = request.RecordId;
 
         CallControlConnection connection;
         try
@@ -71,7 +42,6 @@ public sealed class OutboundCallService(
             }
             catch (Exception second)
             {
-                await UpdateAsync(recordId, CallLifecycle.Failed, null, DateTime.UtcNow, 0, null, ErrorText(second), ct);
                 throw new ThreeCxException($"Could not open a 3CX call socket: {ErrorText(second)}", null, first);
             }
         }
@@ -122,29 +92,24 @@ public sealed class OutboundCallService(
         }
         catch (Exception ex)
         {
-            await UpdateAsync(recordId, CallLifecycle.Failed, null, DateTime.UtcNow, 0, null, ErrorText(ex), ct);
             await connection.DisposeAsync();
             throw new ThreeCxException($"3CX rejected the outbound call: {ErrorText(ex)}");
         }
 
-        await realtime.SendToOperatorAsync(
-            request.OperatorId,
-            new
-            {
-                type = "outbound-call",
-                call = new
-                {
+        await events.PublishAsync(
+            PbxMessageSerializer.Event(
+                PbxEventTypes.OutboundStarted,
+                new PbxOutboundStartedPayload(
                     recordId,
-                    caseId = request.CaseId,
-                    externalRef = request.ExternalRef,
-                    firstName = request.FirstName,
-                    lastName = request.LastName,
-                    phone = request.Phone,
-                    extension = request.Extension,
-                    status = CallLifecycle.Dialing.ToString(),
-                    startedAtUtc = now
-                }
-            },
+                    request.OperatorId,
+                    request.CaseId,
+                    request.ExternalRef,
+                    request.FirstName,
+                    request.LastName,
+                    request.Phone,
+                    request.Extension,
+                    now),
+                operatorId: request.OperatorId),
             ct);
 
         _ = Task.Run(
@@ -158,12 +123,6 @@ public sealed class OutboundCallService(
                 acceptedAttempt,
                 CancellationToken.None),
             CancellationToken.None);
-        return new OutboundCallStartResult(
-            recordId,
-            request.Phone,
-            request.Extension,
-            CallLifecycle.Dialing,
-            now);
     }
 
     private async Task TrackAsync(
@@ -292,25 +251,21 @@ public sealed class OutboundCallService(
                             activeMatch.Status,
                             activeStatus);
                         lastStatus = activeStatus;
-                        await UpdateAsync(
-                            recordId,
-                            activeStatus,
-                            answeredAt,
-                            null,
-                            null,
-                            callId,
-                            null,
-                            timeout.Token);
-                        await realtime.SendToOperatorAsync(
-                            operatorId,
-                            new
-                            {
-                                type = "call-state",
-                                recordId,
-                                callId,
-                                status = activeStatus.ToString(),
-                                rawStatus = activeMatch.Status
-                            },
+                        await events.PublishAsync(
+                            PbxMessageSerializer.Event(
+                                PbxEventTypes.CallStateChanged,
+                                new PbxCallStatePayload(
+                                    CallDirection.Outbound,
+                                    recordId,
+                                    operatorId,
+                                    extension,
+                                    phone,
+                                    callId,
+                                    activeStatus.ToString(),
+                                    activeMatch.Status,
+                                    answeredAt),
+                                operatorId: operatorId,
+                                callId: callId),
                             timeout.Token);
                     }
 
@@ -376,19 +331,23 @@ public sealed class OutboundCallService(
                 if (status != lastStatus)
                 {
                     lastStatus = status;
-                    await UpdateAsync(recordId, status, answeredAt, null, null, callId, null, timeout.Token);
-                    await realtime.SendToOperatorAsync(
-                        operatorId,
-                        new
-                        {
-                            type = "call-state",
-                            recordId,
-                            callId,
-                            status = status.ToString(),
-                            rawStatus = participants
-                                .Select(x => x.Status)
-                                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
-                        },
+                    await events.PublishAsync(
+                        PbxMessageSerializer.Event(
+                            PbxEventTypes.CallStateChanged,
+                            new PbxCallStatePayload(
+                                CallDirection.Outbound,
+                                recordId,
+                                operatorId,
+                                extension,
+                                phone,
+                                callId,
+                                status.ToString(),
+                                participants
+                                    .Select(x => x.Status)
+                                    .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
+                                answeredAt),
+                            operatorId: operatorId,
+                            callId: callId),
                         timeout.Token);
                 }
             }
@@ -405,41 +364,31 @@ public sealed class OutboundCallService(
         finally
         {
             var endedAt = DateTime.UtcNow;
-            var finalStatus = failed ? CallLifecycle.Failed : CallLifecycle.Ended;
             var duration = answeredAt is null
                 ? 0
                 : (int)Math.Max(0, (endedAt - answeredAt.Value).TotalSeconds);
 
-            await UpdateAsync(
-                recordId,
-                finalStatus,
-                answeredAt,
-                endedAt,
-                duration,
-                callId,
-                failed ? failureReason : null,
+            await events.PublishAsync(
+                PbxMessageSerializer.Event(
+                    PbxEventTypes.CallEnded,
+                    new PbxCallEndedPayload(
+                        CallDirection.Outbound,
+                        recordId,
+                        operatorId,
+                        extension,
+                        phone,
+                        callId,
+                        null,
+                        null,
+                        null,
+                        duration,
+                        endedAt,
+                        answeredAt,
+                        failed,
+                        failed ? failureReason : null),
+                    operatorId: operatorId,
+                    callId: callId),
                 CancellationToken.None);
-
-            await realtime.SendToOperatorAsync(
-                operatorId,
-                new
-                {
-                    type = "call-ended",
-                    recordId,
-                    callId,
-                    durationSeconds = duration,
-                    direction = nameof(CallDirection.Outbound)
-                },
-                CancellationToken.None);
-
-            if (!failed && !appStopping.IsCancellationRequested)
-            {
-                var wrapUpSeconds = await runtime.GetWrapUpSecondsAsync(CancellationToken.None);
-                await workState.BeginWrapUpAsync(
-                    operatorId,
-                    TimeSpan.FromSeconds(wrapUpSeconds),
-                    CancellationToken.None);
-            }
 
             try
             {
@@ -740,29 +689,6 @@ public sealed class OutboundCallService(
             destination,
             (int)response.StatusCode,
             body.Length > 300 ? body[..300] : body);
-    }
-
-    private async Task UpdateAsync(
-        long recordId,
-        CallLifecycle status,
-        DateTime? answeredAt,
-        DateTime? endedAt,
-        int? duration,
-        long? callId,
-        string? error,
-        CancellationToken ct)
-    {
-        try
-        {
-            await store.UpdateCallRecordAsync(
-                recordId,
-                new CallRecordUpdate(status, answeredAt, endedAt, duration, callId, error),
-                ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not update call record {RecordId}.", recordId);
-        }
     }
 
     internal static List<OutboundParticipant> ExtractParticipants(JsonElement? response, string extension)

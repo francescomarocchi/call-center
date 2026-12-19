@@ -1,4 +1,4 @@
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Core.Features.Telephony.Infrastructure;
 
 public sealed record RoutingCase(
     int Id,
@@ -25,17 +25,3 @@ public sealed record RoutingResolution(
     RoutingOperator? Operator,
     string Reason,
     RoutingOperator? PreferredOwner = null);
-
-/// <summary>
-/// Routing-decision port used by the PBX edge. The business policy and data
-/// access remain in the core; the edge only asks where an inbound call should
-/// be routed.
-/// </summary>
-public interface IPbxRoutingResolver
-{
-    Task<RoutingResolution> ResolveAsync(
-        string phone,
-        CancellationToken ct,
-        IReadOnlyCollection<string>? allowedExtensions = null,
-        bool allowUnassignedCases = false);
-}

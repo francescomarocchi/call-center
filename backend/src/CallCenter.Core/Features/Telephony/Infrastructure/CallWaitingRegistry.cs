@@ -1,8 +1,7 @@
 using System.Text.Json;
-using CallCenter.Contracts;
 using CallCenter.Contracts.Serialization;
 
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Core.Features.Telephony.Infrastructure;
 
 /// <summary>
 /// A call that rang while the case owner was busy and was not routed to them.
@@ -24,7 +23,8 @@ public sealed record CallWaitingView(
     string? HandledByName,
     int OperatorId,
     DateTime AtUtc,
-    string? HistoryId);
+    string? HistoryId
+);
 
 /// <summary>
 /// Keeps the busy-owner notices until the operator dismisses them, so a
@@ -50,7 +50,8 @@ public sealed class CallWaitingRegistry(ISharedStateStore store)
             $"{Prefix}{notice.Id}",
             JsonSerializer.Serialize(notice, JsonOptions),
             Ttl,
-            ct);
+            ct
+        );
 
     public async Task<bool> RemoveAsync(string id, int operatorId, CancellationToken ct = default)
     {
@@ -66,13 +67,11 @@ public sealed class CallWaitingRegistry(ISharedStateStore store)
 
     public async Task<IReadOnlyList<CallWaitingView>> ForAsync(
         int operatorId,
-        CancellationToken ct = default)
+        CancellationToken ct = default
+    )
     {
         var notices = await LoadAllAsync(ct);
-        return notices
-            .Where(x => x.OperatorId == operatorId)
-            .OrderBy(x => x.AtUtc)
-            .ToList();
+        return notices.Where(x => x.OperatorId == operatorId).OrderBy(x => x.AtUtc).ToList();
     }
 
     /// <summary>
@@ -82,7 +81,8 @@ public sealed class CallWaitingRegistry(ISharedStateStore store)
     /// </summary>
     public async Task<CallWaitingView?> FindByPhoneAsync(
         string phone,
-        CancellationToken ct = default)
+        CancellationToken ct = default
+    )
     {
         var cutoff = DateTime.UtcNow - MatchWindow;
         var notices = await LoadAllAsync(ct);
@@ -99,14 +99,15 @@ public sealed class CallWaitingRegistry(ISharedStateStore store)
     public async Task<CallWaitingView?> RemoveByPhoneAsync(
         int operatorId,
         string phone,
-        CancellationToken ct = default)
+        CancellationToken ct = default
+    )
     {
         var cutoff = DateTime.UtcNow - MatchWindow;
         var notices = await LoadAllAsync(ct);
         var match = notices
-            .Where(x => x.OperatorId == operatorId
-                && x.AtUtc >= cutoff
-                && SamePhone(x.Phone, phone))
+            .Where(x =>
+                x.OperatorId == operatorId && x.AtUtc >= cutoff && SamePhone(x.Phone, phone)
+            )
             .OrderByDescending(x => x.AtUtc)
             .FirstOrDefault();
 

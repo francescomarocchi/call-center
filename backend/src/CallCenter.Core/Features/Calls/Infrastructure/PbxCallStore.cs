@@ -8,12 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace CallCenter.Core.Features.Calls.Infrastructure;
 
 /// <summary>
-/// Core-side persistence adapter for the PBX edge ports. All database access
-/// for live routing/tracking stays in the core behind <see cref="IPbxCallStore"/>.
+/// Core-side persistence adapter for live routing and call tracking. All
+/// database access stays in the core; the PBX edge only sends commands/events.
 /// </summary>
 public sealed class PbxCallStore(
     IServiceScopeFactory scopes,
-    ILogger<PbxCallStore> logger) : IPbxCallStore
+    ILogger<PbxCallStore> logger)
 {
     public async Task<PbxOperatorTarget?> FindOperatorByExtensionAsync(
         string extension,

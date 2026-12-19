@@ -1,23 +1,26 @@
 using System.Text.Json;
+using CallCenter.Core.Features.Calls.Infrastructure;
+using CallCenter.Core.Features.Settings.Infrastructure;
+using CallCenter.Realtime;
 using Microsoft.Extensions.Options;
 
-namespace CallCenter.PbxEdge;
+namespace CallCenter.Core.Features.Telephony.Infrastructure;
 
 /// <summary>
-/// Turns an incoming Call Control participant into a routing decision:
-/// caller phone -> open case -> case owner (or pool) -> current extension,
-/// then executes `routeto` and notifies the operator over /ws.
+/// Core-side incoming routing orchestrator. It consumes participant events
+/// published by the PBX edge, applies routing policy and ledger persistence,
+/// and asks the edge to route/query legs through commands and queries.
 /// </summary>
 public sealed class IncomingCallRouter(
-    IPbxCallStore store,
-    ITelephonyGateway gateway,
+    PbxCallStore store,
+    IPbxEdgeGateway edge,
     IRealtimePublisher realtime,
     IncomingCallRegistry registry,
     CallWaitingRegistry callWaiting,
-    InboundCallTracker inboundTracker,
+    IInboundCallTracker inboundTracker,
     OperatorWorkState workState,
-    IPbxRuntimeSettings runtime,
-    IPbxRoutingResolver resolver,
+    RuntimeSettings runtime,
+    RoutingResolver resolver,
     IOptions<TelephonyOptions> options,
     ILogger<IncomingCallRouter> logger)
 {
@@ -355,13 +358,14 @@ public sealed class IncomingCallRouter(
             new { type = "incoming-call", call = view },
             ct);
 
-        inboundTracker.Start(
+        await inboundTracker.StartAsync(
             interactionId,
             record.Id,
             operatorTarget.Id,
             dn,
             caller,
-            record.CaseId);
+            record.CaseId,
+            ct);
 
         logger.LogInformation(
             "Queue call from {Phone} delivered to operator {OperatorId} on {Extension} (record {RecordId}).",
@@ -463,26 +467,12 @@ public sealed class IncomingCallRouter(
         CancellationToken ct)
     {
         var appDn = options.Value.ResolvedAppDn;
-        var response = await gateway.RequestAsync(
-            $"/callcontrol/{appDn}/participants/{incoming.ParticipantId}/routeto",
-            new
-            {
-                destination,
-                reason = "BasedOnDID",
-                timeout = 60
-            },
+        var result = await edge.RouteParticipantAsync(
+            new PbxRouteParticipantCommand(appDn, incoming.ParticipantId, destination),
             ct);
-
-        if (response is not { ValueKind: JsonValueKind.Object } document
-            || !document.TryGetProperty("result", out var result)
-            || result.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        return new RoutedResult(
-            ReadInt(result, "id"),
-            ReadLong(result, "callid"));
+        return result is null
+            ? null
+            : new RoutedResult(result.ParticipantId, result.CallId);
     }
 
     private async Task<ParticipantSnapshot?> TryGetParticipantAsync(
@@ -492,27 +482,22 @@ public sealed class IncomingCallRouter(
     {
         try
         {
-            var response = await gateway.RequestAsync(
-                $"/callcontrol/{dn}/participants/{participantId}",
-                null,
+            var participant = await edge.GetParticipantAsync(
+                new PbxGetParticipantQuery(dn, participantId),
                 ct);
-
-            if (response is not { ValueKind: JsonValueKind.Object } participant)
-            {
-                return null;
-            }
-
-            return new ParticipantSnapshot(
-                ReadInt(participant, "id"),
-                ReadLong(participant, "callid"),
-                ReadString(participant, "status"),
-                ReadString(participant, "party_did"),
-                ReadString(participant, "party_caller_id"),
-                ReadString(participant, "party_caller_name"),
-                ReadString(participant, "dn"),
-                ReadString(participant, "originated_by_dn"),
-                ReadString(participant, "party_dn"),
-                ReadString(participant, "party_dn_type"));
+            return participant is null
+                ? null
+                : new ParticipantSnapshot(
+                    participant.Id,
+                    participant.CallId,
+                    participant.Status,
+                    participant.Did,
+                    participant.CallerId,
+                    participant.CallerName,
+                    participant.Dn,
+                    participant.OriginatedByDn,
+                    participant.PartyDn,
+                    participant.PartyDnType);
         }
         catch (Exception ex)
         {
@@ -525,12 +510,11 @@ public sealed class IncomingCallRouter(
     {
         try
         {
-            var response = await gateway.RequestAsync(
-                $"/callcontrol/{routed.Extension}/participants",
-                null,
+            var response = await edge.GetParticipantsAsync(
+                new PbxGetParticipantsQuery(routed.Extension, false),
                 ct);
 
-            if (response is not { ValueKind: JsonValueKind.Array } participants)
+            if (response.ExtensionParticipants is not { ValueKind: JsonValueKind.Array } participants)
             {
                 return;
             }
@@ -580,7 +564,8 @@ public sealed class IncomingCallRouter(
                         participantId = routed.IncomingParticipantId,
                         callId = routed.CallId,
                         status = effectiveStatus,
-                        rawStatus = effectiveStatus
+                        rawStatus = effectiveStatus,
+                        answeredAtUtc = routed.AnsweredAtUtc
                     },
                     ct);
             }

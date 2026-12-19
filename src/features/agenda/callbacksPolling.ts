@@ -6,7 +6,7 @@ type Subscriber = {
   intervalMs: number;
 };
 
-// Shared callbacks poller: Shell's reminder check and the queue banner both
+// Shared callbacks poller: Shell's reminder check and agenda updates both
 // need the same endpoint. A ref-counted subscriber list + one interval + one
 // in-flight request guarantees one GET /cases/callbacks per refresh tick,
 // including under React StrictMode's setup/cleanup/setup cycle.
